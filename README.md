@@ -1,14 +1,14 @@
-# SonicWorks Studio — 0.1.1 development test
+# SonicWorks Studio — 0.2.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
 ## Test scope
 - Local WAV import: mono/stereo RIFF PCM 16/24/32-bit or IEEE float 32-bit; 8–192 kHz, maximum 26.5 million interleaved samples. Non-RIFF audio (including FLAC and platform-supported compressed audio) is imported through Android MediaExtractor/MediaCodec, with native sample rate/channel checks and decoded precision shown. Known native FLAC bit-depth loss is rejected; RF64 support is device-dependent. WAV export only.
 - Stereo waveform, seek/play/pause, trim range, fades, broad EQ, gain, strength, target loudness and peak ceiling. Render from immutable source; undo/redo edit settings during the session.
-- Auto Studio: conservative conditional broad EQ, DC correction and gain management. Auto Repair: DC correction and peak safety. Auto Master: global loudness/peak optimisation. These are adaptive DSP, not a trained AI model. No denoising, declipping, compression or spectral repair yet.
-- K-weighted gated loudness estimator (short clips use ungated approximation); 4x 16-tap sinc intersample peak estimator, not certified true peak. No limiter: the ceiling takes priority over reaching target loudness. Peak estimates have a conservative 0.2 dB margin.
+- Auto Studio and Auto Master: conditional five-band bell EQ, bounded stereo balance, linked RMS compression and 4x interpolated lookahead peak detection with bounded gain reduction. Preservation and adaptive candidates are compared using a transparent heuristic score; objective technical checks are not proof of musical superiority. Already-near-target material normally takes the preservation path. Auto Repair remains DC correction and peak safety. No denoising, declipping or spectral repair yet.
+- K-weighted gated loudness estimator (short clips use ungated approximation); 4x 16-tap sinc intersample peak estimator, not certified true peak. The lookahead gain envelope is limited to 2 dB times strength, with independently remeasured global safety trim; no certified true-peak limiter. The ceiling takes priority over reaching target loudness. Peak estimates have a conservative 0.2 dB margin.
 - Loudness-matched A/B preview when measurable, using temporary 16-bit WAVs for playback compatibility. 24-bit PCM WAV export at native sample rate, TPDF dither. No FLAC export yet.
-- Working buffers are in RAM; test on device for memory and speed. No persistent project recovery yet.
+- Working buffers are in RAM; test on device for memory and speed. No persistent project recovery yet. Processing stage percentage is milestone-based, not elapsed-time prediction.
 
 ## Build
 GitHub Actions uses JDK 17, Gradle 8.7 and Android SDK 34. Run tests and assembleDebug; download APK from workflow artifacts. Use Android 10+.

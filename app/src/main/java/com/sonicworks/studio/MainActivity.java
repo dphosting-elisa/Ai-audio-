@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
     }
     private void build(){
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);LinearLayout root=column();root.setPadding(dp(16),dp(16),dp(16),dp(24));scroll.addView(root);
-        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.1.1 TEST",11,MUTED,true);head.addView(version);add(root,head,-2);gap(root,17);
+        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.2.0 TEST",11,MUTED,true);head.addView(version);add(root,head,-2);gap(root,17);
         LinearLayout p=panel(root,"01  /  SOURCE & TRANSPORT");
         title=text(fileName,18,TEXT,true);title.setMaxLines(2);add(p,title,-2);subtitle=text("Import WAV, FLAC or supported audio",12,MUTED,false);add(p,subtitle,-2);gap(p,12);
         open=button("Open audio",true,this::pick);add(p,open,48);gap(p,12);
@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
         strength=slider(auto,"Auto strength",100,80,v->v+"%");
         target=spinner(auto,"Target loudness",new String[]{"-19","-16","-14","-12","-11"},2);
         ceiling=spinner(auto,"Estimated peak ceiling",new String[]{"-1","-1.5","-2","-3"},0);
-        add(auto,text("Loudness is a goal, not a requirement. Peak safety takes priority. Auto modes use adaptive DSP, not a neural model.",12,MUTED,false),-2);
+        add(auto,text("Loudness is a goal, not a requirement. Peak safety takes priority. Auto modes compare conservative and adaptive DSP when justified; no neural model.",12,MUTED,false),-2);
         LinearLayout edit=panel(root,"04  /  PRECISION EDITOR");
         selection=text("Full source range",13,MUTED,false);add(edit,selection,-2);gap(edit,8);
         start=slider(edit,"Trim start",1000,0,v->String.format(Locale.US,"%.1f%%",v/10.0));
@@ -94,12 +94,12 @@ public class MainActivity extends Activity {
         LinearLayout ex=panel(root,"06  /  EXPORT");
         add(ex,text("24-bit PCM WAV  •  Native sample rate  •  TPDF dither",13,MUTED,false),-2);gap(ex,10);
         export=button("Export rendered WAV",true,this::save);add(ex,export,50);gap(ex,8);
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));progress.setVisibility(View.GONE);add(ex,progress,8);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));progress.setProgressTintList(ColorStateList.valueOf(ACCENT));progress.setVisibility(View.GONE);add(ex,progress,8);
         status=text("Ready. Source files are never overwritten.",12,MUTED,false);add(ex,status,-2);setContentView(scroll);enable();
     }
     private void enable(){for(View v:controls){boolean enabled=!busy&&(source!=null||v==open);v.setEnabled(enabled);v.setAlpha(enabled?1f:.46f);}ab.setEnabled(!busy&&rendered!=null);ab.setAlpha(ab.isEnabled()?1f:.46f);export.setEnabled(!busy&&rendered!=null);export.setAlpha(export.isEnabled()?1f:.46f);undoButton.setEnabled(!busy&&!undo.isEmpty());undoButton.setAlpha(undoButton.isEnabled()?1f:.46f);redoButton.setEnabled(!busy&&!redo.isEmpty());redoButton.setAlpha(redoButton.isEnabled()?1f:.46f);}
-    private void setBusy(boolean b,String message){busy=b;status.setText(message);progress.setVisibility(b?View.VISIBLE:View.GONE);if(b){pause();title.setText(fileName+" • processing");Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}else title.setText(fileName);enable();}
-    private void error(Throwable t){setBusy(false,"Operation failed: "+(t.getMessage()==null?t.getClass().getSimpleName():t.getMessage()));new AlertDialog.Builder(this).setTitle("Audio operation failed").setMessage(status.getText()).setPositiveButton("OK",null).show();}
+    private void setBusy(boolean b,String message){busy=b;status.setText(message);progress.setVisibility(b?View.VISIBLE:View.GONE);progress.setIndeterminate(true);if(b){pause();title.setText(fileName+" • processing");Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}else title.setText(fileName);enable();}
+    private void error(Throwable t){if(rendered!=null)report.setText("Last successful render retained.\n"+rendered.report());setBusy(false,"Operation failed: "+(t.getMessage()==null?t.getClass().getSimpleName():t.getMessage()));new AlertDialog.Builder(this).setTitle("Audio operation failed").setMessage(status.getText()).setPositiveButton("OK",null).show();}
     private void pick(){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/octet-stream"});startActivityForResult(i,1);}
     private void save(){if(rendered==null||busy)return;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("audio/wav");i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("(?i)\\\\.[a-z0-9]+$","")+" - SonicWorks.wav");startActivityForResult(i,2);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();if(request==1)importAudio(uri);if(request==2&&rendered!=null)exportAudio(uri);}
@@ -121,9 +121,9 @@ public class MainActivity extends Activity {
     private void setWidgets(AudioEngine.Edit e){setting=true;start.setProgress((int)Math.round(e.start()*1000.0/source.frames()));end.setProgress((int)Math.round(e.end()*1000.0/source.frames()));fadeIn.setProgress((int)Math.round(e.fadeIn()*10));fadeOut.setProgress((int)Math.round(e.fadeOut()*10));bass.setProgress(60+(int)Math.round(e.bass()*10));treble.setProgress(60+(int)Math.round(e.treble()*10));gain.setProgress(120+(int)Math.round(e.gain()*10));strength.setProgress((int)Math.round(e.strength()*100));double[] t={-19,-16,-14,-12,-11},c={-1,-1.5,-2,-3};for(int i=0;i<t.length;i++)if(t[i]==e.target())target.setSelection(i);for(int i=0;i<c.length;i++)if(c[i]==e.ceiling())ceiling.setSelection(i);mode=e.mode();modeLabel.setText(mode+" • applied settings");setting=false;updateSelection();}
     private void renderMode(String m){if(source!=null&&!busy){AudioEngine.Edit e=requested(m);if(e.start()>=e.end()){error(new IOException("Trim end must be after trim start."));return;}startRender(e,0);}}
     private void history(boolean forward){if(busy)return;ArrayDeque<AudioEngine.Edit> stack=forward?redo:undo;if(!stack.isEmpty())startRender(stack.peek(),forward?2:1);}
-    private void startRender(AudioEngine.Edit edit,int history){if(source==null||busy)return;AudioEngine.Audio a=source;AudioEngine.Metrics original=sourceMetrics;setBusy(true,"Rendering "+edit.mode()+"…");worker.execute(()->{
+    private void startRender(AudioEngine.Edit edit,int history){if(source==null||busy)return;AudioEngine.Audio a=source;AudioEngine.Metrics original=sourceMetrics;setBusy(true,"Rendering "+edit.mode()+"…");progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);report.setText("Processing current request. Previous render is retained until verification succeeds.");worker.execute(()->{
         File op=null,mp=null;try{
-            AudioEngine.Result r=AudioEngine.render(a,edit);double before=r.before().lufs(),after=r.after().lufs();boolean match=before>-70&&after>-70;
+            AudioEngine.Result r=AudioEngine.render(a,edit,(percent,stage)->runOnUiThread(()->{if(!closed&&busy){progress.setProgress(percent);status.setText(percent+"% • "+stage);title.setText(stage+" • "+percent+"%");}}));double before=r.before().lufs(),after=r.after().lufs();boolean match=before>-70&&after>-70;
             double og=match?Math.min(1,AudioEngine.amp(after-before)):1,mg=match?Math.min(1,AudioEngine.amp(before-after)):1;
             og=Math.min(og,AudioEngine.amp(-.2-original.estimatedPeak()));mp=preview(r.audio(),mg);op=preview(a,og);float[][] w=AudioEngine.waveform(r.audio(),512);
             File f1=op,f2=mp;runOnUiThread(()->{if(closed){f1.delete();f2.delete();return;}

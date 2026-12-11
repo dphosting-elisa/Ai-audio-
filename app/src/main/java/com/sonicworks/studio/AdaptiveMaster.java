@@ -1,0 +1,198 @@
+package com.sonicworks.studio;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import static com.sonicworks.studio.AudioEngine.*;
+
+/** Conservative deterministic mastering. All decisions are inspectable, no trained model. */
+final class AdaptiveMaster {
+    private record Profile(double[] eq, double balance, double crest, boolean musicEvidence) {}
+    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable) {}
+    private static final double[] FREQ={85,280,1000,3200,8500};
+    private static final Locale LOCALE=Locale.US;
+    private static Biquad band(int rate,double hz,double q){
+        double w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
+        return new Biquad(al,0,-al,1+al,-2*c,1-al);
+    }
+    private static Biquad bell(int rate,double hz,double gain,double q){
+        double A=Math.pow(10,gain/40),w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
+        return new Biquad(1+al*A,-2*c,1-al*A,1+al/A,-2*c,1-al/A);
+    }
+    private static Profile profile(Audio a, Metrics before,double strength)throws IOException{
+        int rate=a.rate(),ch=a.channels(),frames=a.frames();
+        Biquad[][] filters=new Biquad[ch][5];double[] power=new double[5],channel=new double[ch];
+        for(int c=0;c<ch;c++)for(int k=0;k<5;k++)filters[c][k]=band(rate,FREQ[k],.8);
+        double total=0;
+        for(int i=0;i<frames;i++){
+            if((i&16383)==0)interrupt();
+            for(int c=0;c<ch;c++){double x=a.pcm()[i*ch+c];total+=x*x;channel[c]+=x*x;for(int k=0;k<5;k++){double y=filters[c][k].tick(x);power[k]+=y*y;}}
+        }
+        double[] eq=new double[5];int active=0;
+        for(int k=0;k<5;k++)if(power[k]>total*.015)active++;
+        boolean evidence=frames>=rate*2L&&active>=3&&before.lufs()>-55;
+        if(evidence){
+            // Only cut pronounced local excesses; no forced genre curve or high-frequency boosts.
+            for(int k=1;k<4;k++){
+                double left=power[k-1],right=power[k+1];
+                if(left>total*.006&&right>total*.006){
+                    double excess=10*Math.log10(Math.max(1e-20,power[k])/Math.sqrt(left*right));
+                    eq[k]=-clamp((excess-7)*.20,0,1.6)*strength;
+                }
+            }
+            if(rate>=32000&&power[4]>total*.23&&power[3]>total*.025)eq[4]=-clamp((power[4]/total-.23)*5,0,1.2)*strength;
+            if(power[0]>total*.58&&power[1]>total*.02)eq[0]=-clamp((power[0]/total-.58)*5,0,1.5)*strength;
+        }
+        double balance=0;
+        if(evidence&&ch==2&&before.correlation()>.45&&Math.min(channel[0],channel[1])>total*.10){
+            double delta=10*Math.log10(channel[0]/channel[1]);
+            if(Math.abs(delta)>3.5)balance=Math.copySign(Math.min(.7,(Math.abs(delta)-3.5)*.15)*strength,delta);
+        }
+        return new Profile(eq,balance,before.samplePeak()-before.rms(),evidence);
+    }
+    private static void prepare(Audio original,Audio a,Edit e,double[] mean,Profile p,boolean adaptive)throws IOException{
+        int ch=a.channels(),rate=a.rate();float[] out=a.pcm(),src=original.pcm();
+        Biquad[] lo=new Biquad[ch],hi=new Biquad[ch];Biquad[][] eq=new Biquad[ch][5];
+        for(int c=0;c<ch;c++){
+            lo[c]=shelf(rate,160,e.bass(),false);hi[c]=shelf(rate,4500,e.treble(),true);
+            if(adaptive)for(int k=0;k<5;k++)if(Math.abs(p.eq[k])>.01&&FREQ[k]<rate*.42)eq[c][k]=bell(rate,FREQ[k],p.eq[k],.85);
+        }
+        double fi=Math.min(a.frames(),Math.max(0,e.fadeIn())*rate),fo=Math.min(a.frames(),Math.max(0,e.fadeOut())*rate);
+        double left=adaptive&&p.balance>0?amp(-p.balance):1,right=adaptive&&p.balance<0?amp(p.balance):1;
+        for(int i=0;i<a.frames();i++){
+            if((i&16383)==0)interrupt();
+            double fade=(fi>0?Math.min(1,i/fi):1)*(fo>0?Math.min(1,(a.frames()-1-i)/fo):1);
+            for(int c=0;c<ch;c++){
+                double x=src[(i+e.start())*ch+c]-mean[c];
+                if(e.bass()!=0)x=lo[c].tick(x);if(e.treble()!=0)x=hi[c].tick(x);
+                if(adaptive)for(int k=0;k<5;k++)if(eq[c][k]!=null)x=eq[c][k].tick(x);
+                out[i*ch+c]=(float)(x*fade*(c==0?left:right));
+            }
+        }
+    }
+    // Linked RMS compressor, no make-up gain; bounded gain reduction and smooth attack/release.
+    private static double compress(Audio a,double threshold,double strength)throws IOException{
+        int rate=a.rate(),ch=a.channels();double env=0,g=1,max=0;
+        double detect=1-Math.exp(-1.0/(rate*.025)),att=1-Math.exp(-1.0/(rate*.018)),rel=1-Math.exp(-1.0/(rate*.22));
+        double min=amp(-1.6*strength),powerThreshold=amp(threshold)*amp(threshold);
+        for(int i=0;i<a.frames();i++){
+            if((i&16383)==0)interrupt();double power=0;
+            for(int c=0;c<ch;c++){double x=a.pcm()[i*ch+c];power+=x*x/ch;}
+            env+=detect*(power-env);
+            double requested=env>powerThreshold?Math.max(min,Math.pow(env/powerThreshold,-.16*strength)):1;
+            g+=(requested<g?att:rel)*(requested-g);
+            max=Math.max(max,-db(g));
+            for(int c=0;c<ch;c++)a.pcm()[i*ch+c]*=(float)g;
+        }return max;
+    }
+    // 4x interpolated peak detector and linked lookahead gain envelope.
+    // The final output is measured separately; this is not a certified true-peak limiter.
+    private static double limit(Audio a,double drive,double ceiling,double maxReduction)throws IOException{
+        int frames=a.frames(),ch=a.channels(),block=Math.max(1,a.rate()/1000),n=(frames+block-1)/block;
+        double gain=amp(drive),limit=amp(ceiling-.25),minGain=amp(-maxReduction);
+        double[][] k=new double[3][16];double weight=0;
+        for(int p=0;p<3;p++){
+            double norm=0,abs=0;double frac=(p+1)*.25;
+            for(int t=0;t<16;t++){double x=t-7-frac;double v=Math.sin(Math.PI*x)/(Math.PI*x)*(.5+.5*Math.cos(Math.PI*x/8));k[p][t]=v;norm+=v;}
+            for(int t=0;t<16;t++){k[p][t]/=norm;abs+=Math.abs(k[p][t]);}weight=Math.max(weight,abs);
+        }
+        double[] needed=new double[n],ahead=new double[n];
+        for(int b=0;b<n;b++){
+            if((b&127)==0)interrupt();
+            int start=b*block,end=Math.min(frames,start+block);double bound=0,peak=0;
+            for(int i=Math.max(0,start-7)*ch;i<Math.min(frames,end+8)*ch;i++)bound=Math.max(bound,Math.abs(a.pcm()[i]));
+            if(bound*weight*gain<=limit){needed[b]=1;continue;}
+            for(int i=start;i<end;i++)for(int c=0;c<ch;c++){
+                peak=Math.max(peak,Math.abs(a.pcm()[i*ch+c]));
+                for(int p=0;p<3;p++){double v=0;for(int t=0;t<16;t++){int j=i+t-7;if(j>=0&&j<frames)v+=a.pcm()[j*ch+c]*k[p][t];}peak=Math.max(peak,Math.abs(v));}
+            }
+            needed[b]=Math.max(minGain,Math.min(1,limit/Math.max(1e-20,peak*gain)));
+        }
+        // Anticipate upcoming peaks by five blocks (approx. 5 ms).
+        for(int b=0;b<n;b++){double g=1;for(int j=b;j<Math.min(n,b+6);j++)g=Math.min(g,needed[j]);ahead[b]=g;}
+        double current=ahead[0],release=1-Math.exp(-block/(a.rate()*.085)),max=0;
+        for(int b=0;b<n;b++){
+            if((b&127)==0)interrupt();double goal=ahead[b];
+            double next=goal<current?goal:Math.min(goal,current+release*(1-current));
+            int start=b*block,end=Math.min(frames,start+block);
+            for(int i=start;i<end;i++){
+                double g=current+(next-current)*(i-start+1)/(end-start);
+                max=Math.max(max,-db(g));for(int c=0;c<ch;c++)a.pcm()[i*ch+c]*=(float)(gain*g);
+            }
+            current=next;
+        }
+        return max;
+    }
+    private static void gain(Audio a,double db)throws IOException{
+        float g=(float)amp(db);for(int i=0;i<a.pcm().length;i++){if((i&65535)==0)interrupt();a.pcm()[i]*=g;}
+    }
+    private static Candidate candidate(Audio original,Audio a,Edit e,Metrics before,double[] mean,Profile p,boolean adaptive)throws IOException{
+        double strength=clamp(e.strength(),0,1);
+        boolean mastering=e.mode().equals("Auto Studio")||e.mode().equals("Auto Master");
+        prepare(original,a,e,mean,p,adaptive);
+        double compression=0;
+        Metrics mid=analyse(a,false);
+        // Never compress an already dense or quiet recording purely to hit a target.
+        if(adaptive&&mastering&&p.musicEvidence&&p.crest>14&&mid.lufs()>-45&&e.target()-mid.lufs()>1.5)
+            compression=compress(a,mid.rms()+7,strength);
+        if(compression>.001)mid=analyse(a,false);
+        double wanted=e.gain();
+        if(mastering&&mid.lufs()>-70)wanted+=clamp((e.target()-mid.lufs())*strength,-24,12);
+        double limiting=0,applied=wanted,trim=0;
+        if(adaptive&&mastering&&wanted>0&&strength>0&&p.crest>10){
+            // Maximum 2 dB local reduction. Anything beyond that becomes global attenuation.
+            limiting=limit(a,wanted,e.ceiling(),2*strength);
+        }else{
+            Metrics peak=analyse(a);
+            if(peak.estimatedPeak()>-299)applied=Math.min(wanted,e.ceiling()-.2-peak.estimatedPeak());
+            gain(a,applied);
+        }
+        Metrics after=analyse(a);
+        if(after.estimatedPeak()>e.ceiling()-.15){
+            trim=e.ceiling()-.2-after.estimatedPeak();gain(a,trim);after=analyse(a);
+        }
+        boolean pass=after.estimatedPeak()<=e.ceiling()+.01&&after.clips()==0&&Double.isFinite(after.rms());
+        double eqCost=0;for(double v:p.eq)eqCost+=Math.abs(v);
+        double crestLoss=Math.max(0,p.crest-(after.samplePeak()-after.rms()));
+        double targetError=mastering&&after.lufs()>-70?Math.abs(e.target()-after.lufs()):0;
+        // A measurable loudness benefit may justify bounded dynamics; EQ only when a strong excess exists.
+        double score=targetError+.55*compression+.55*limiting+.25*crestLoss+(adaptive?.12*eqCost+.2*Math.abs(p.balance):0);
+        if(adaptive&&p.musicEvidence)score-=Math.min(.9,eqCost*.27+Math.abs(p.balance)*.25);
+        if(adaptive&&(crestLoss>3.5||after.correlation()<before.correlation()-.10))pass=false;
+        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass);
+    }
+    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress)throws IOException{
+        if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
+        progress.accept(5,"Analysing selected source");
+        int ch=original.channels();float[] data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);Audio a=new Audio(data,original.rate(),ch);
+        Metrics before=analyse(a);double strength=clamp(e.strength(),0,1);double[] mean=new double[ch];
+        if(!e.mode().equals("Manual")&&before.dc()>.001){
+            for(int i=0;i<data.length;i++){if((i&65535)==0)interrupt();mean[i%ch]+=data[i];}
+            for(int c=0;c<ch;c++)mean[c]=mean[c]/a.frames()*strength;
+        }
+        boolean mastering=e.mode().equals("Auto Master")||e.mode().equals("Auto Studio");
+        boolean near=before.lufs()>-70&&Math.abs(e.target()-before.lufs())<1.0;
+        progress.accept(18,"Assessing tonal balance and dynamics");
+        Profile p=mastering&&strength>0?profile(a,before,strength):new Profile(new double[5],0,before.samplePeak()-before.rms(),false);
+        boolean tonal=Arrays.stream(p.eq).anyMatch(v->Math.abs(v)>.2)||Math.abs(p.balance)>.2;
+        boolean tryAdaptive=mastering&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||(e.mode().equals("Auto Studio")&&tonal&&p.crest>8));
+        progress.accept(30,"Rendering preservation candidate");
+        Candidate base=candidate(original,a,e,before,mean,p,false),chosen=base;
+        String decision="Preservation path; adaptive processing not required.";
+        if(tryAdaptive){
+            progress.accept(52,"Evaluating adaptive EQ and dynamics");
+            Candidate alt=candidate(original,a,e,before,mean,p,true);
+            if(alt.acceptable&&(!base.acceptable||alt.score<base.score-.12)){chosen=alt;decision="Adaptive candidate selected by bounded technical score; confirm by listening.";}
+            else{progress.accept(72,"Restoring safer preservation candidate");chosen=candidate(original,a,e,before,mean,p,false);decision="Adaptive candidate rejected: no sufficient technical advantage or safety guard triggered.";}
+        }
+        progress.accept(88,"Verifying output");
+        if(!chosen.acceptable)throw new IOException("Output quality guard failed; previous render retained");
+        Metrics after=chosen.metrics;
+        String report=String.format(LOCALE,"%s • %s candidate\n%s\nIntegrated loudness: %.2f → %.2f LUFS (target %.1f)\nEstimated peak: %.2f → %.2f dBTP\nGlobal gain %+.2f dB · final safety trim %+.2f dB\nCompressor max reduction %.2f dB · limiter max reduction %.2f dB\nAdaptive bell EQ (85 / 280 / 1k / 3.2k / 8.5k Hz): %+.1f / %+.1f / %+.1f / %+.1f / %+.1f dB\nManual shelves %+.1f / %+.1f dB · stereo correction %+.2f dB\nPeak guard passed. %s%s",
+            e.mode(),chosen.name,decision,before.lufs(),after.lufs(),e.target(),before.estimatedPeak(),after.estimatedPeak(),chosen.gain,chosen.trim,chosen.compression,chosen.limiting,chosen.eq[0],chosen.eq[1],chosen.eq[2],chosen.eq[3],chosen.eq[4],e.bass(),e.treble(),chosen.balance,
+            mastering&&Math.abs(after.lufs()-e.target())>1?"Loudness target not forced. ":"",before.clips()>0?"Near-full-scale input samples detected; this does not restore clipped detail.":"");
+        progress.accept(92,"Preparing preview");
+        return new Result(a,before,after,report);
+    }
+}

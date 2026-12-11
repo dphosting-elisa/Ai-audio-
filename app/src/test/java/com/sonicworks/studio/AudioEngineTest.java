@@ -10,4 +10,22 @@ public class AudioEngineTest {
     @Test public void trimAndFade() throws Exception {var a=tone(.2);var e=new AudioEngine.Edit(100,10000,.01,.01,0,0,0,0,-14,-1,"Manual");var r=AudioEngine.render(a,e);assertEquals(9900,r.audio().frames());assertEquals(0,r.audio().pcm()[0],0);assertEquals(0,r.audio().pcm()[r.audio().pcm().length-1],0);}
     @Test public void silenceStable() throws Exception {var a=new AudioEngine.Audio(new float[48000],48000,1);var r=AudioEngine.render(a,AudioEngine.Edit.initial(a));assertEquals(-300,r.after().lufs(),0);assertEquals(0,r.after().clips());}
     @Test public void oddMonoDataPadding() throws Exception {var a=new AudioEngine.Audio(new float[]{.2f},44100,1);File f=File.createTempFile("odd","wav");try{try(var o=new FileOutputStream(f)){AudioEngine.writeWav(o,a,24,1,false);}assertEquals(48,f.length());assertEquals(.2f,AudioEngine.readWav(f).pcm()[0],1.3e-7f);}finally{f.delete();}}
+    @Test public void adaptiveMasterPreservesSourceAndCeiling() throws Exception {
+        int rate=44100,n=rate*3;float[] x=new float[n*2];
+        for(int i=0;i<n;i++){double t=i/(double)rate;float v=(float)(.035*Math.sin(t*2*Math.PI*1000)+.024*Math.sin(t*2*Math.PI*270)+.02*Math.sin(t*2*Math.PI*80));if(i%11025<5)v+=.85f;x[2*i]=x[2*i+1]=v;}
+        var a=new AudioEngine.Audio(x,rate,2);var original=x.clone();
+        var e=new AudioEngine.Edit(0,n,0,0,0,0,0,.8,-14,-1,"Auto Studio");
+        java.util.ArrayList<Integer> progress=new java.util.ArrayList<>();
+        var r=AudioEngine.render(a,e,(p,s)->progress.add(p));
+        assertArrayEquals(original,a.pcm(),0);assertTrue(r.after().estimatedPeak()<=-1);assertEquals(0,r.after().clips());
+        assertTrue(r.after().correlation()>.99);assertEquals(n,r.audio().frames());assertTrue(progress.size()>=5);
+    }
+    @Test public void zeroStrengthDoesNotColourQuietSource() throws Exception {
+        var a=tone(.1);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Auto Studio");
+        var r=AudioEngine.render(a,e);assertArrayEquals(a.pcm(),r.audio().pcm(),0);assertTrue(r.report().contains("Preservation"));
+    }
+    @Test public void nearTargetPreservesTone() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,1,-14,-1,"Auto Master");
+        var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Preservation"));assertEquals(a.frames(),r.audio().frames());
+    }
 }
