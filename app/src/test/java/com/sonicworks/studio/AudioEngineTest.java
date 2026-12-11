@@ -28,4 +28,22 @@ public class AudioEngineTest {
         var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,1,-14,-1,"Auto Master");
         var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Preservation"));assertEquals(a.frames(),r.audio().frames());
     }
+    @Test public void flacFixture() throws Exception {
+        var a=tone(.3);
+        File folder=new File(System.getProperty("user.dir"),"build/codec-fixtures");folder.mkdirs();
+        File f=new File(folder,"studio-24.flac"),w=new File(folder,"studio-24.wav");
+        try(var o=new FileOutputStream(f)){FlacWriter.write(o,a);}
+        try(var o=new FileOutputStream(w)){AudioEngine.writeWav(o,a,24,1,true);}
+        assertTrue(f.length()>42);
+        try(var in=new RandomAccessFile(f,"r")){assertEquals(0x664c6143,in.readInt());in.seek(18);long p=in.readLong();assertEquals(48000,(int)(p>>>44));assertEquals(23,(p>>>36)&31);assertEquals(48000,p&0xfffffffffL);}
+    }
+    @Test public void dynamicEqZeroStrengthIsBitExact() throws Exception {
+        var a=tone(.1);float[] old=a.pcm().clone();
+        AdaptiveMaster.dynamicEq(a,new double[5],0);
+        assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void adaptiveAuditionRemainsPeakSafe() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Adaptive Preview");
+        var r=AudioEngine.render(a,e);assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Adaptive trial:"));
+    }
 }

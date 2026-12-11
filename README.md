@@ -1,14 +1,17 @@
-# SonicWorks Studio — 0.2.0 development test
+# SonicWorks Studio — 0.3.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
 ## Test scope
-- Local WAV import: mono/stereo RIFF PCM 16/24/32-bit or IEEE float 32-bit; 8–192 kHz, maximum 26.5 million interleaved samples. Non-RIFF audio (including FLAC and platform-supported compressed audio) is imported through Android MediaExtractor/MediaCodec, with native sample rate/channel checks and decoded precision shown. Known native FLAC bit-depth loss is rejected; RF64 support is device-dependent. WAV export only.
+- Local WAV import: mono/stereo RIFF PCM 16/24/32-bit or IEEE float 32-bit; 8–192 kHz, maximum 26.5 million interleaved samples. Non-RIFF audio (including FLAC and platform-supported compressed audio) is imported through Android MediaExtractor/MediaCodec, with native sample rate/channel checks and decoded precision shown. Known native FLAC bit-depth loss is rejected; RF64 support is device-dependent. WAV and native 24-bit FLAC export (verbatim frames, lossless but not compressed).
 - Stereo waveform, seek/play/pause, trim range, fades, broad EQ, gain, strength, target loudness and peak ceiling. Render from immutable source; undo/redo edit settings during the session.
-- Auto Studio and Auto Master: conditional five-band bell EQ, bounded stereo balance, linked RMS compression and 4x interpolated lookahead peak detection with bounded gain reduction. Preservation and adaptive candidates are compared using a transparent heuristic score; objective technical checks are not proof of musical superiority. Already-near-target material normally takes the preservation path. Auto Repair remains DC correction and peak safety. No denoising, declipping or spectral repair yet.
+- Auto Studio and Auto Master: conditional five-band bell EQ, bounded stereo balance, linked RMS compression and 4x interpolated lookahead peak detection with bounded gain reduction. Preservation and adaptive candidates are compared using a transparent heuristic score; objective technical checks are not proof of musical superiority. Tonal evaluation is independent of loudness; adaptive preview permits a technically safe alternate candidate. Local dynamic EQ attenuates excessive low-mid and high-band energy with linked smooth envelopes. Candidate reports show both scores, attempted EQ and exact safety-rejection reason. Auto Repair remains DC correction and peak safety. No denoising, declipping or spectral repair yet.
 - K-weighted gated loudness estimator (short clips use ungated approximation); 4x 16-tap sinc intersample peak estimator, not certified true peak. The lookahead gain envelope is limited to 2 dB times strength, with independently remeasured global safety trim; no certified true-peak limiter. The ceiling takes priority over reaching target loudness. Peak estimates have a conservative 0.2 dB margin.
-- Loudness-matched A/B preview when measurable, using temporary 16-bit WAVs for playback compatibility. 24-bit PCM WAV export at native sample rate, TPDF dither. No FLAC export yet.
+- Loudness-matched A/B preview when measurable, using temporary 16-bit WAVs for playback compatibility. 24-bit PCM WAV export at native sample rate, TPDF dither. Native FLAC writer uses 24-bit dithered PCM, STREAMINFO MD5 and frame CRCs; CI checks reference FLAC decoding against WAV PCM.
 - Working buffers are in RAM; test on device for memory and speed. No persistent project recovery yet. Processing stage percentage is milestone-based, not elapsed-time prediction.
+
+## Interface
+Four workspaces (Studio, Editor, Analysis, Export), explicit mode selection, persistent stage status and copyable analysis report. No neural model or stem processing.
 
 ## Build
 GitHub Actions uses JDK 17, Gradle 8.7 and Android SDK 34. Run tests and assembleDebug; download APK from workflow artifacts. Use Android 10+.
