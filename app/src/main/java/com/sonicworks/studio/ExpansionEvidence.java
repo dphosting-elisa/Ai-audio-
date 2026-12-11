@@ -69,9 +69,9 @@ final class ExpansionEvidence {
     record Stereo(double[] sideShare,double[] corr,double[] totalShare){}
     static Stereo stereo(Audio a)throws IOException{
         double[] side=new double[3],mid=new double[3],l2=new double[3],r2=new double[3],cross=new double[3];double total=0;
-        Biquad[][] f=new Biquad[2][3];for(int c=0;c<2;c++){f[c][0]=QualityIntelligence.lowpass(a.rate(),130);f[c][1]=ProcessorTrials.band(a.rate(),500,.7);f[c][2]=QualityIntelligence.highpass(a.rate(),2000);}
+        Biquad[][] f=new Biquad[2][3];Biquad[][] midBand=new Biquad[2][2];for(int c=0;c<2;c++){f[c][0]=QualityIntelligence.lowpass(a.rate(),130);f[c][1]=QualityIntelligence.highpass(a.rate(),250);midBand[c][0]=QualityIntelligence.highpass(a.rate(),250);midBand[c][1]=QualityIntelligence.lowpass(a.rate(),1500);f[c][2]=QualityIntelligence.highpass(a.rate(),2000);}
         for(int i=0;i<a.frames();i++){if((i&16383)==0)interrupt();double x=a.pcm()[i*a.channels()],y=a.channels()==2?a.pcm()[i*2+1]:x;total+=(x*x+y*y)*.5;
-            for(int k=0;k<3;k++){double l=f[0][k].tick(x),r=f[1][k].tick(y),m=(l+r)*.5,s=(l-r)*.5;side[k]+=s*s;mid[k]+=m*m;l2[k]+=l*l;r2[k]+=r*r;cross[k]+=l*r;}}
+            for(int k=0;k<3;k++){double l=f[0][k].tick(x),r=f[1][k].tick(y);if(k==1){l=midBand[0][1].tick(midBand[0][0].tick(l));r=midBand[1][1].tick(midBand[1][0].tick(r));}double m=(l+r)*.5,s=(l-r)*.5;side[k]+=s*s;mid[k]+=m*m;l2[k]+=l*l;r2[k]+=r*r;cross[k]+=l*r;}}
         double[] corr=new double[3],share=new double[3];for(int k=0;k<3;k++){corr[k]=l2[k]*r2[k]>1e-20?cross[k]/Math.sqrt(l2[k]*r2[k]):1;share[k]=(side[k]+mid[k])/Math.max(1e-20,total);side[k]/=Math.max(1e-20,side[k]+mid[k]);}
         return new Stereo(side,corr,share);
     }
@@ -80,9 +80,18 @@ final class ExpansionEvidence {
         double reduction=ratio(s.sideShare()[0],out.sideShare()[0]),mid=Math.abs(ratio(s.sideShare()[1],out.sideShare()[1])),hi=Math.abs(ratio(s.sideShare()[2],out.sideShare()[2]));
         return new Check(stereoEligible(s)&&reduction>=.15&&mid<=.35&&hi<=.20&&out.corr()[0]>=s.corr()[0],String.format(Locale.US,"low-band side fraction reduction %.3f dB; mid/high side change %.3f / %.3f dB; LF correlation %.3f → %.3f",reduction,mid,hi,s.corr()[0],out.corr()[0]));
     }
-    static void stereoApply(Audio a,double strength)throws IOException{
-        if(a.channels()!=2)return;Biquad low=QualityIntelligence.lowpass(a.rate(),130);double mix=amp(-Math.min(1.5,1.5*strength))-1;
-        for(int i=0;i<a.frames();i++){if((i&16383)==0)interrupt();int j=i*2;double l=a.pcm()[j],r=a.pcm()[j+1],d=low.tick((l-r)*.5)*mix;a.pcm()[j]=(float)(l+d);a.pcm()[j+1]=(float)(r-d);}
+    static boolean stereoApply(Audio a,double strength)throws IOException{
+        if(a.channels()!=2||strength<=0)return false;
+        // Forward/backward low-pass: avoid phase rotation of the side component.
+        // Use only a mono temporary buffer; refuse the stage if the heap reserve is insufficient.
+        Runtime rt=Runtime.getRuntime();long free=rt.maxMemory()-(rt.totalMemory()-rt.freeMemory());
+        if(free<a.frames()*4L+16L*1024*1024)return false;
+        float[] filtered;try{filtered=new float[a.frames()];}catch(OutOfMemoryError ignored){return false;}
+        Biquad low=QualityIntelligence.lowpass(a.rate(),130);double mix=amp(-Math.min(1.5,1.5*strength))-1;
+        for(int i=0;i<a.frames();i++){if((i&16383)==0)interrupt();int j=i*2;filtered[i]=(float)low.tick((a.pcm()[j]-a.pcm()[j+1])*.5);}
+        Biquad reverse=QualityIntelligence.lowpass(a.rate(),130);
+        for(int i=a.frames()-1;i>=0;i--){if((i&16383)==0)interrupt();int j=i*2;double d=reverse.tick(filtered[i])*mix;a.pcm()[j]=(float)(a.pcm()[j]+d);a.pcm()[j+1]=(float)(a.pcm()[j+1]-d);}
+        return true;
     }
     // Paired stationary line power relative to total window energy, identical time/frequency positions.
     static double lineShare(Audio a,double hz)throws IOException{

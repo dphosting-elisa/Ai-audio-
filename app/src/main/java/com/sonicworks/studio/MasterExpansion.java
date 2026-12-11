@@ -74,7 +74,7 @@ final class MasterExpansion {
             progress.accept(75,"Verifying low-band stereo");var stereo=ExpansionEvidence.stereo(s.current);
             if(s.current.channels()!=2||!ExpansionEvidence.stereoEligible(stereo))s.skip("Spectral stereo","no qualifying low-frequency side excess");
             else if(auto&&base.report().contains("v4 selected processor: Stereo Precision"))s.skip("Spectral stereo","foundation already selected Stereo Precision");
-            else s.trial("Spectral stereo",a->{ExpansionEvidence.stereoApply(a,strength);return String.format(Locale.US,"Linked low-side correction below 130 Hz, maximum component cut %.2f dB",1.5*strength);},(a,sig)->ExpansionEvidence.stereoCheck(stereo,ExpansionEvidence.stereo(a)));
+            else s.trial("Spectral stereo",a->{if(!ExpansionEvidence.stereoApply(a,strength))return "Skipped: mono temporary buffer unavailable or zero strength.";return String.format(Locale.US,"Forward/backward low-side filter at 130 Hz, maximum component cut %.2f dB",1.5*strength);},(a,sig)->ExpansionEvidence.stereoCheck(stereo,ExpansionEvidence.stereo(a)));
         }
         if(mode.equals("Reference Master")){
             progress.accept(64,"Fitting and verifying reference tone");var src=StudioDiagnostics.scan(s.current);var target=ExpansionEvidence.referenceTarget(src,ref.scan(),s.current.rate(),ref.rate());

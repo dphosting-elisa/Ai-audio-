@@ -471,8 +471,9 @@ public class AudioEngineTest {
         int rate=16000;float[] x=new float[rate*5*2];
         for(int i=0;i<rate*5;i++){double t=i/(double)rate,m=.15*Math.sin(2*Math.PI*1000*t)+.07*Math.sin(2*Math.PI*3000*t)+.04*Math.sin(2*Math.PI*90*t),side=.06*Math.sin(2*Math.PI*90*t)+.02*Math.sin(2*Math.PI*2600*t);x[2*i]=(float)(m+side);x[2*i+1]=(float)(m-side);}
         var a=new AudioEngine.Audio(x,rate,2);float[] old=x.clone();var base=ExpansionEvidence.stereo(a);assertTrue(ExpansionEvidence.stereoEligible(base));
-        var out=new AudioEngine.Audio(x.clone(),rate,2);ExpansionEvidence.stereoApply(out,.8);
-        assertTrue(ExpansionEvidence.stereoCheck(base,ExpansionEvidence.stereo(out)).pass());assertArrayEquals(old,x,0);
+        var out=new AudioEngine.Audio(x.clone(),rate,2);assertTrue(ExpansionEvidence.stereoApply(out,.8));
+        var check=ExpansionEvidence.stereoCheck(base,ExpansionEvidence.stereo(out));assertTrue(check.description(),check.pass());assertArrayEquals(old,x,0);
+        for(int i=0;i<x.length;i+=2)assertEquals(x[i]+x[i+1],out.pcm()[i]+out.pcm()[i+1],3e-7);
     }
     @Test public void verifiedModesPreserveZeroStrength() throws Exception {
         var a=tone(.1);for(String mode:new String[]{"Auto Producer Pro v7","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"}){
