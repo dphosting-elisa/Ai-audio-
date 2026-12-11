@@ -348,4 +348,32 @@ public class AudioEngineTest {
         int rate=16000;float[] x=new float[rate*12];java.util.Random rng=new java.util.Random(52);for(int i=0;i<x.length;i++)x[i]=(float)(.1*rng.nextGaussian());
         float[] old=x.clone();var a=new AudioEngine.Audio(x,rate,1);assertFalse(WhistleRepair.apply(a,1).applied());assertArrayEquals(old,x,0);
     }
+    @Test public void v4RejectsUnchangedAndAcceptsTargetedBass(){
+        int n=12;double[] b=new double[n],l=new double[n],h=new double[n],p=new double[n],r=new double[n],z=new double[n];boolean[] valid=new boolean[n],weak=new boolean[n],events=new boolean[n];
+        for(int i=0;i<n;i++){b[i]=i<6?.04:.2;l[i]=.1;h[i]=.05;p[i]=.1;r[i]=.03;valid[i]=true;weak[i]=i<6;}
+        var s=new ProducerV4.Stats(b,l,h,p,r,z,z,z);var c=new ProducerV4.Context(new int[]{0},0,s,valid,events,events,weak);
+        assertFalse(ProducerV4.evaluate(c,s,"Dynamic Bass").eligible());
+        double[] boost=b.clone();for(int i=0;i<6;i++)boost[i]*=1.10;
+        assertTrue(ProducerV4.evaluate(c,new ProducerV4.Stats(boost,l,h,p,r,z,z,z),"Dynamic Bass").eligible());
+        for(int i=6;i<n;i++)boost[i]*=1.10;
+        assertFalse(ProducerV4.evaluate(c,new ProducerV4.Stats(boost,l,h,p,r,z,z,z),"Dynamic Bass").eligible());
+    }
+    @Test public void v4NarrowbandPreservation() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v4"));assertTrue(r.report().contains("Preservation"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void v4TrialsKeepSourceAndBoundStrength() throws Exception {
+        int rate=16000;float[] x=new float[rate*8];for(int i=0;i<x.length;i++){double t=i/(double)rate;x[i]=(float)(.16*Math.sin(2*Math.PI*330*t)+.06*Math.sin(2*Math.PI*2400*t));}
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var c=ProducerV4.context(a);
+        var out=ProducerV4.trial(a,c,"Dynamic Presence",.65*.8,1);assertTrue(ProducerV4.evaluate(c,out,"Dynamic Presence").eligible());assertArrayEquals(old,x,0);
+    }
+    @Test public void externalMeterFixtures() throws Exception {
+        File folder=new File(System.getProperty("user.dir"),"build/meter-fixtures");folder.mkdirs();
+        for(int rate:new int[]{44100,48000})for(int ch:new int[]{1,2}){
+            float[] x=new float[rate*8*ch];
+            for(int i=0;i<rate*8;i++){double t=i/(double)rate,env=t<1?0:t<3?.035:t<6?.18:.08;for(int c=0;c<ch;c++)x[i*ch+c]=(float)(env*(Math.sin(2*Math.PI*1000*t)+.3*Math.sin(2*Math.PI*311*t+c*.3)));}
+            var a=new AudioEngine.Audio(x,rate,ch);String name="gated-"+rate+"-"+ch;
+            File wav=new File(folder,name+".wav");try(var o=new FileOutputStream(wav)){AudioEngine.writeWav(o,a,24,1,false);}
+            var m=AudioEngine.analyse(AudioEngine.readWav(wav));try(var o=new java.io.PrintWriter(new File(folder,name+".txt"))){o.printf(java.util.Locale.US,"%.6f %.6f%n",m.lufs(),m.estimatedPeak());}
+        }
+    }
 }

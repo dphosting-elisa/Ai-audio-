@@ -43,9 +43,9 @@ final class ProducerV4 {
         Stats s=measure(a,starts,length);int n=s.rms().length;boolean[] valid=new boolean[n],low=new boolean[n],high=new boolean[n],weak=new boolean[n];
         double max=0;for(double x:s.rms())max=Math.max(max,x);
         double[] l=new double[n],h=new double[n];int used=0;
-        for(int i=0;i<n;i++)if(s.rms()[i]>Math.max(1e-8,max*.003)){valid[i]=true;l[used]=s.low()[i];h[used++]=s.high()[i];}
-        double lowThreshold=Math.max(.08,QualityIntelligence.percentile(l,used,.5)*2),highThreshold=Math.max(.045,QualityIntelligence.percentile(h,used,.5)*2);
-        for(int i=0;i<n;i++)if(valid[i]){low[i]=s.low()[i]>=lowThreshold;high[i]=s.high()[i]>=highThreshold;weak[i]=s.bass()[i]>=.015&&s.bass()[i]<.085;}
+        for(int i=0;i<n;i++)if(s.rms()[i]>Math.max(1e-8,max*.003)){valid[i]=true;l[used]=s.bass()[i];h[used++]=s.high()[i];}
+        double lowThreshold=Math.max(.05,QualityIntelligence.percentile(l,used,.5)*2),highThreshold=Math.max(.045,QualityIntelligence.percentile(h,used,.5)*2);
+        for(int i=0;i<n;i++)if(valid[i]){low[i]=s.bass()[i]>=lowThreshold;high[i]=s.high()[i]>=highThreshold;weak[i]=s.bass()[i]>=.015&&s.bass()[i]<.085;}
         return new Context(starts,length,s,valid,low,high,weak);
     }
     static void apply(Audio a,String mode,double amount,double corr)throws IOException{
@@ -67,7 +67,7 @@ final class ProducerV4 {
                 case "Dynamic Presence" -> {v=d(out.presence()[i]/Math.max(1e-9,out.low()[i]),s.presence()[i]/Math.max(1e-9,s.low()[i]));target=s.low()[i]>.02&&s.presence()[i]>.005;}
                 case "Harshness Control","Intelligent De-Esser" -> {v=d(s.high()[i],out.high()[i]);target=c.highEvents()[i];}
                 case "Dynamic Bass" -> {v=d(out.bass()[i],s.bass()[i]);target=c.bassWeak()[i];}
-                case "Multiband Control" -> {boolean lo=c.lowEvents()[i],hi=c.highEvents()[i];v=lo&&hi?(d(s.low()[i],out.low()[i])+d(s.high()[i],out.high()[i]))*.5:lo?d(s.low()[i],out.low()[i]):hi?d(s.high()[i],out.high()[i]):(Math.abs(d(s.low()[i],out.low()[i]))+Math.abs(d(s.high()[i],out.high()[i])))*.5;target=lo||hi;}
+                case "Multiband Control" -> {boolean lo=c.lowEvents()[i],hi=c.highEvents()[i];v=lo&&hi?(d(s.bass()[i],out.bass()[i])+d(s.high()[i],out.high()[i]))*.5:lo?d(s.low()[i],out.low()[i]):hi?d(s.high()[i],out.high()[i]):(Math.abs(d(s.low()[i],out.low()[i]))+Math.abs(d(s.high()[i],out.high()[i])))*.5;target=lo||hi;}
                 case "Stereo Precision" -> {v=d(out.side()[i]/Math.max(1e-9,out.mid()[i]),s.side()[i]/Math.max(1e-9,s.mid()[i]));target=s.side()[i]>.0005&&s.mid()[i]>.005;if(s.lowSide()[i]>.0001){lowSide+=d(out.lowSide()[i],s.lowSide()[i]);stereoN++;}}
                 default -> {return new Check(0,0,false,"Unknown trial.");}
             }

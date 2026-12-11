@@ -66,3 +66,6 @@ Auto Producer Pro v3 screens proposed mix and de-esser processors individually o
 
 ### v0.14.1
 Correct whistle detector contrast to compare per-bin mean energy (16:1 stronger-flank threshold). Keep 85% persistence and energy bounds; original stationary-line test retained and strengthened with measured amplitude reduction, plus broadband-noise negative control. No mastering or export changes.
+
+## v0.15
+Separate Auto Producer Pro v4 tests up to four evidence-proposed processors on six distributed four-second excerpts at 40/70/100% of allowed DSP amount (user strength × 0.65). It selects the first passing strength per processor and one winner by bounded normalized proxy merit, not subjective quality. Adds bass, stereo and multiband trial eligibility to the previous presence/harshness/de-esser proposals. Verifies matching source masks on full rendered audio with global guards, retains preservation if rejected. V3 unchanged. Single winner only; automatic section/reference/resonance selection deferred. FFmpeg loudnorm cross-check reports four mono/stereo gated 44.1/48 kHz fixtures with provisional tolerances 0.35 LU/0.5 dB; diagnostic only, not standards certification. Four new regression tests.
