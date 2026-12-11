@@ -213,4 +213,28 @@ public class AudioEngineTest {
                 assertTrue(min>0);assertTrue(max>=min);assertTrue(max<25000);}
         }
     }
+    @Test public void restorationSkipsOrdinaryTone() throws Exception {
+        int rate=16000;float[] x=new float[rate*8];for(int i=0;i<x.length;i++)x[i]=(float)(.2*Math.sin(2*Math.PI*700*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);assertFalse(Restoration.assess(a).active());
+    }
+    @Test public void restorationFindsPersistentHumAndRumble() throws Exception {
+        int rate=16000;float[] x=new float[rate*8];
+        for(int i=0;i<x.length;i++){double t=i/(double)rate;x[i]=(float)(.15*Math.sin(2*Math.PI*700*t)+.055*Math.sin(2*Math.PI*50*t)+.025*Math.sin(2*Math.PI*100*t)+.06*Math.sin(2*Math.PI*7*t));}
+        var a=new AudioEngine.Audio(x,rate,1);var p=Restoration.assess(a);assertEquals(50,p.humHz());assertTrue(p.rumble());
+        double old=p.rumbleShare();Restoration.apply(a,p,1);assertTrue(Restoration.assess(a).rumbleShare()<old);
+    }
+    @Test public void restorationRenderPreservesCleanSource() throws Exception {
+        var a=tone(.2);var copy=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,1,-14,-1,"Smart Restore");
+        var r=AudioEngine.render(a,e);assertArrayEquals(copy,a.pcm(),0);assertArrayEquals(copy,r.audio().pcm(),0);assertTrue(r.report().contains("No restoration applied"));
+    }
+    @Test public void productionProfilesBoundedAndDistinct() throws Exception {
+        var a=tone(.2);var b=new AudioEngine.Audio(a.pcm().clone(),a.rate(),a.channels());var c=new AudioEngine.Audio(a.pcm().clone(),a.rate(),a.channels());
+        ProductionProfiles.apply(b,"Profile Rock",1,.8);ProductionProfiles.apply(c,"Profile Vintage",1,.8);
+        assertFalse(java.util.Arrays.equals(b.pcm(),c.pcm()));assertEquals(0,ProductionProfiles.settings("Profile Pop",1,2,.2).sideDb(),0);
+        var old=a.pcm().clone();ProductionProfiles.apply(a,"Profile Pop",0,.8);assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void productionProfileRenderPeakSafe() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Profile Acoustic");
+        var r=AudioEngine.render(a,e);assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Production profile"));
+    }
 }
