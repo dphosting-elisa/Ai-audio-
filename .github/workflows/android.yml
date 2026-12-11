@@ -36,7 +36,7 @@ jobs:
         run: |
           if ! command -v flac >/dev/null; then sudo apt-get update && sudo apt-get install -y flac; fi
           mapfile -t fixtures < <(find . -path '*/codec-fixtures/*.flac')
-          test "${#fixtures[@]}" -ge 7
+          test "${#fixtures[@]}" -ge 9
           for f in "${fixtures[@]}"; do
             flac -t "$f"
             flac -d -f --force-raw-format --endian=little --sign=signed -o /tmp/studio-decoded.raw "$f"
@@ -44,7 +44,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v0.9.2-test
+          name: SonicWorks-Studio-v0.9.3-test
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

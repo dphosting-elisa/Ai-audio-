@@ -45,3 +45,6 @@ Automatically saves the last-project checkpoint after successful import/render a
 
 ## v0.9.2 FLAC header compatibility
 Write explicit sample-rate frame codes whenever representable and standard block-size codes when available (rather than always using STREAMINFO rate and explicit 16-bit block length). Retain 24-bit predictive compression and PCM/dither identity. Addresses a streaming-subset compatibility weakness, not a confirmed diagnosis of Samsung playback failure. Includes v0.9.1 recovery and export preflight fixes.
+
+## v0.9.3 FLAC compatibility test
+Both exported FLAC variants now stage a temporary file and fill actual min/max encoded frame sizes in STREAMINFO before verified delivery. FLAC compatible uses 1024-sample verbatim frames, regular FLAC keeps compressed 4096-sample frames. Both retain native sample rate and same deterministic 24-bit PCM. Additional reference decode fixtures include long compatible streams and very short final blocks. A device-specific playback fix is not yet established.

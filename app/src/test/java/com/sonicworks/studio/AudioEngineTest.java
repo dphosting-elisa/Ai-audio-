@@ -199,4 +199,18 @@ public class AudioEngineTest {
         assertEquals(9,FlacWriter.rateCode(44100));assertEquals(11,FlacWriter.rateCode(96000));assertEquals(12,FlacWriter.rateCode(64000));assertEquals(13,FlacWriter.rateCode(12345));assertEquals(14,FlacWriter.rateCode(123450));
         assertEquals(6,FlacWriter.blockCode(37));assertEquals(7,FlacWriter.blockCode(1000));
     }
+    @Test public void fileFlacMetadataAndCompatibilityFixtures() throws Exception {
+        File folder=new File(System.getProperty("user.dir"),"build/codec-fixtures");folder.mkdirs();
+        int rate=48000,frames=1024*150+5;float[] x=new float[frames*2];java.util.Random rng=new java.util.Random(100);
+        for(int i=0;i<x.length;i++)x[i]=(float)(.2*Math.sin(i*Math.PI*2*800/(rate*2))+.03*rng.nextGaussian());
+        var a=new AudioEngine.Audio(x,rate,2);
+        for(boolean compatible:new boolean[]{false,true}){
+            String name=compatible?"compatible-file":"compressed-file";
+            File flac=new File(folder,name+".flac");FlacWriter.writeFile(flac,a,compatible);
+            try(var o=new FileOutputStream(new File(folder,name+".wav"))){AudioEngine.writeWav(o,a,24,1,true);}
+            try(var in=new RandomAccessFile(flac,"r")){in.seek(8);assertEquals(compatible?1024:4096,in.readUnsignedShort());assertEquals(compatible?1024:4096,in.readUnsignedShort());
+                int min=(in.readUnsignedByte()<<16)|(in.readUnsignedByte()<<8)|in.readUnsignedByte(),max=(in.readUnsignedByte()<<16)|(in.readUnsignedByte()<<8)|in.readUnsignedByte();
+                assertTrue(min>0);assertTrue(max>=min);assertTrue(max<25000);}
+        }
+    }
 }

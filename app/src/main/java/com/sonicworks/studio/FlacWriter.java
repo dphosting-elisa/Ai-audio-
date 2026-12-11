@@ -52,10 +52,15 @@ public final class FlacWriter {
         for(int k=2;k<=5;k++)if(n==(576<<(k-2)))return k;
         return n<=256?6:7;
     }
-    public static void write(OutputStream dest,Audio a)throws IOException{
+    public static void write(OutputStream dest,Audio a)throws IOException{encode(dest,a,false);}
+    public static void writeFile(File file,Audio a,boolean compatible)throws IOException{
+        int[] sizes;try(OutputStream out=new FileOutputStream(file)){sizes=encode(out,a,compatible);}
+        try(RandomAccessFile raf=new RandomAccessFile(file,"rw")){raf.seek(12);for(int n:sizes){raf.writeByte(n>>>16);raf.writeByte(n>>>8);raf.writeByte(n);}}
+    }
+    private static int[] encode(OutputStream dest,Audio a,boolean compatible)throws IOException{
         int ch=a.channels(),frames=a.frames(),rate=a.rate();
         if(ch<1||ch>2||rate<8000||rate>192000||frames<16)throw new IOException("FLAC requires mono/stereo and at least 16 samples per channel");
-        int block=Math.min(BLOCK,frames);
+        int block=Math.min(compatible?1024:BLOCK,frames);int minFrame=Integer.MAX_VALUE,maxFrame=0;
         MessageDigest md;
         try{md=MessageDigest.getInstance("MD5");}catch(NoSuchAlgorithmException e){throw new IOException(e);}
         Random rng=new Random(0x534f4e49);
@@ -79,8 +84,8 @@ public final class FlacWriter {
             if(rc==12)h.writeByte(rate/1000);else if(rc==13)h.writeShort(rate);else if(rc==14)h.writeShort(rate/10);
             byte[] hb=header.toByteArray();ByteArrayOutputStream body=new ByteArrayOutputStream(n*ch*3+32);DataOutputStream d=new DataOutputStream(body);
             d.write(hb);d.writeByte(crc8(hb));
-            Bits bits=new Bits(body);for(int c=0;c<ch;c++)subframe(bits,pcm[c],n);bits.finish();
-            byte[] bytes=body.toByteArray();o.write(bytes);o.writeShort(crc16(bytes));
-        }o.flush();
+            Bits bits=new Bits(body);for(int c=0;c<ch;c++){if(compatible){bits.put(2,8);for(int i=0;i<n;i++)bits.put(pcm[c][i],24);}else subframe(bits,pcm[c],n);}bits.finish();
+            byte[] bytes=body.toByteArray();int size=bytes.length+2;minFrame=Math.min(minFrame,size);maxFrame=Math.max(maxFrame,size);o.write(bytes);o.writeShort(crc16(bytes));
+        }o.flush();return new int[]{minFrame,maxFrame};
     }
 }
