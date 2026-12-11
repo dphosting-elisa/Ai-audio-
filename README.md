@@ -63,3 +63,6 @@ Auto Producer Pro v2 retains the v0.12 trial DSP but adds separate creative elig
 
 ## v0.14
 Auto Producer Pro v3 screens proposed mix and de-esser processors individually on up to eight distributed four-second excerpts of the preservation candidate. Uses fixed high-band event masks and paired gain-invariant ratios, checks incremental benefit if both individual trials pass, renders one chosen chain, then verifies the same excerpts plus whole-track technical guards. No extra automatic EQ, broadband compression or limiting in v3 (manual edits and peak-safe gain retained); no auto processing if benefit not established. Excerpt tests can miss rare events and do not prove perceptual quality. Explicit Whistle Repair auditions a single persistent narrow line from 1–10 kHz with a bounded notch blend; possible false positives on music. Preference suggestion uses exact saved range or at least three votes for a unique most-preferred mode, requires confirmation and does not change DSP. Six new tests; old modes retained.
+
+### v0.14.1
+Correct whistle detector contrast to compare per-bin mean energy (16:1 stronger-flank threshold). Keep 85% persistence and energy bounds; original stationary-line test retained and strengthened with measured amplitude reduction, plus broadband-noise negative control. No mastering or export changes.

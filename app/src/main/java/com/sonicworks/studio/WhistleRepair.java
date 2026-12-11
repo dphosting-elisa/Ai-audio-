@@ -21,7 +21,10 @@ final class WhistleRepair {
             for(int k=Math.max(12,lo);k<=hi;k++){
                 if(power[k]<power[k-1]||power[k]<power[k+1])continue;
                 double line=power[k-1]+power[k]+power[k+1],left=0,right=0;for(int j=4;j<=10;j++){left+=power[k-j];right+=power[k+j];}
-                if(line<total*.0002||line>total*.06||Math.min(left,right)<total*.0000003||line<25*Math.max(left,right))continue;
+                // Compare mean energy per bin: three line bins versus seven bins in each flank.
+                // Require at least 12 dB (16:1) contrast against the stronger flank.
+                double contrast=(line/3)/Math.max(1e-20,Math.max(left,right)/7);
+                if(line<total*.0002||line>total*.06||Math.min(left,right)<total*.0000003||contrast<16)continue;
                 double a0=Math.log(Math.max(1e-20,power[k-1])),a1=Math.log(Math.max(1e-20,power[k])),a2=Math.log(Math.max(1e-20,power[k+1])),den=a0-2*a1+a2;
                 double delta=Math.abs(den)>1e-12?clamp(.5*(a0-a2)/den,-.5,.5):0;votes[k]++;peakSum[k]+=k+delta;
             }

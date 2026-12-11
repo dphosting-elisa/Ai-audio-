@@ -339,6 +339,13 @@ public class AudioEngineTest {
     }
     @Test public void whistleRepairFindsStationaryLineInBroadband() throws Exception {
         int rate=16000;float[] x=new float[rate*12];java.util.Random rng=new java.util.Random(51);for(int i=0;i<x.length;i++)x[i]=(float)(.1*rng.nextGaussian()+.022*Math.sin(2*Math.PI*2100*i/rate));
-        var a=new AudioEngine.Audio(x,rate,1);var out=WhistleRepair.apply(a,1);assertTrue(out.applied());assertEquals(2100,out.frequency(),5);assertTrue(out.maximum()<=3.4);
+        var a=new AudioEngine.Audio(x,rate,1);double before=whistleAmplitude(x,rate,2100);var out=WhistleRepair.apply(a,1);assertTrue(out.applied());assertEquals(2100,out.frequency(),5);assertTrue(out.persistence()>=.85);assertTrue(out.maximum()<=3.4);assertTrue(whistleAmplitude(x,rate,2100)<before*.8);
+    }
+    private static double whistleAmplitude(float[] x,int rate,int hz){
+        double re=0,im=0;for(int i=rate;i<x.length;i++){double w=2*Math.PI*hz*i/rate;re+=x[i]*Math.cos(w);im+=x[i]*Math.sin(w);}return Math.hypot(re,im);
+    }
+    @Test public void whistleRepairRejectsBroadbandNoise() throws Exception {
+        int rate=16000;float[] x=new float[rate*12];java.util.Random rng=new java.util.Random(52);for(int i=0;i<x.length;i++)x[i]=(float)(.1*rng.nextGaussian());
+        float[] old=x.clone();var a=new AudioEngine.Audio(x,rate,1);assertFalse(WhistleRepair.apply(a,1).applied());assertArrayEquals(old,x,0);
     }
 }
