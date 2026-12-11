@@ -30,6 +30,11 @@ final class ProducerV5 {
         // Require each processor to meet its own threshold both in total and marginally.
         return new PairCheck(ta,tb,ma,mb,ta.eligible()&&tb.eligible()&&ma.eligible()&&mb.eligible());
     }
+    static PairCheck pairCheckFixed(ProducerV4.Context c,ProducerV4.Qualified a,ProducerV4.Qualified b,ProducerV4.Stats combined){
+        var ta=ProducerV4.evaluate(c,combined,a.choice().mode());var tb=ProducerV4.evaluate(c,combined,b.choice().mode());
+        var ma=ProducerV4.evaluateAnchored(anchored(c,b.stats()),combined,a.choice().mode(),c.baseline());var mb=ProducerV4.evaluateAnchored(anchored(c,a.stats()),combined,b.choice().mode(),c.baseline());
+        return new PairCheck(ta,tb,ma,mb,ta.eligible()&&tb.eligible()&&ma.eligible()&&mb.eligible());
+    }
     static void apply(Audio a,Plan plan,double strength,double corr)throws IOException{
         if(!plan.active())return;
         ProducerV4.apply(a,plan.first().mode(),strength*.65*plan.first().fraction(),corr);

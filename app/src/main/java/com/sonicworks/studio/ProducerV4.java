@@ -60,15 +60,18 @@ final class ProducerV4 {
     }
     static double d(double a,double b){return 10*Math.log10(Math.max(1e-9,a)/Math.max(1e-9,b));}
     static Check evaluate(Context c,Stats out,String mode){
+        return evaluateAnchored(c,out,mode,c.baseline());
+    }
+    static Check evaluateAnchored(Context c,Stats out,String mode,Stats anchor){
         Stats s=c.baseline();double benefit=0,bg=0,lowSide=0;int n=0,other=0,stereoN=0;
         for(int i=0;i<c.valid().length;i++)if(c.valid()[i]){
             double v=0;boolean target=true;
             switch(mode){
-                case "Dynamic Presence" -> {v=d(out.presence()[i]/Math.max(1e-9,out.low()[i]),s.presence()[i]/Math.max(1e-9,s.low()[i]));target=s.low()[i]>.02&&s.presence()[i]>.005;}
+                case "Dynamic Presence" -> {v=d(out.presence()[i]/Math.max(1e-9,out.low()[i]),s.presence()[i]/Math.max(1e-9,s.low()[i]));target=anchor.low()[i]>.02&&anchor.presence()[i]>.005;}
                 case "Harshness Control","Intelligent De-Esser" -> {v=d(s.high()[i],out.high()[i]);target=c.highEvents()[i];}
                 case "Dynamic Bass" -> {v=d(out.bass()[i],s.bass()[i]);target=c.bassWeak()[i];}
                 case "Multiband Control" -> {boolean lo=c.lowEvents()[i],hi=c.highEvents()[i];v=lo&&hi?(d(s.bass()[i],out.bass()[i])+d(s.high()[i],out.high()[i]))*.5:lo?d(s.low()[i],out.low()[i]):hi?d(s.high()[i],out.high()[i]):(Math.abs(d(s.low()[i],out.low()[i]))+Math.abs(d(s.high()[i],out.high()[i])))*.5;target=lo||hi;}
-                case "Stereo Precision" -> {v=d(out.side()[i]/Math.max(1e-9,out.mid()[i]),s.side()[i]/Math.max(1e-9,s.mid()[i]));target=s.side()[i]>.0005&&s.mid()[i]>.005;if(s.lowSide()[i]>.0001){lowSide+=d(out.lowSide()[i],s.lowSide()[i]);stereoN++;}}
+                case "Stereo Precision" -> {v=d(out.side()[i]/Math.max(1e-9,out.mid()[i]),s.side()[i]/Math.max(1e-9,s.mid()[i]));target=anchor.side()[i]>.0005&&anchor.mid()[i]>.005;if(anchor.lowSide()[i]>.0001){lowSide+=d(out.lowSide()[i],s.lowSide()[i]);stereoN++;}}
                 default -> {return new Check(0,0,false,"Unknown trial.");}
             }
             if(target){benefit+=v;n++;}else{bg+=Math.abs(v);other++;}

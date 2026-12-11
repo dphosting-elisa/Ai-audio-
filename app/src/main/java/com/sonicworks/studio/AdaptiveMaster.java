@@ -12,7 +12,7 @@ final class AdaptiveMaster {
     private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise,CreativeTone.Outcome creative,ProducerTone.Focus focus,double producerBenefit,int clicksRepaired,String restoration,ProductionProfiles.Tone production,MixPolish.Outcome polish,DetailDynamics.Outcome detail,SectionIntelligence.Outcome sections,QualityIntelligence.Signature signature,WhistleRepair.Outcome whistle) {}
     private static final double[] FREQ={85,280,1000,3200,8500};
     private static final Locale LOCALE=Locale.US;
-    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Adaptive Sections");}
+    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Auto Producer Pro v6")||e.mode().equals("Adaptive Sections");}
     private static Biquad band(int rate,double hz,double q){
         double w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
         return new Biquad(al,0,-al,1+al,-2*c,1-al);
@@ -165,7 +165,7 @@ final class AdaptiveMaster {
         double strength=clamp(e.strength(),0,1);
         boolean mastering=isMastering(e);
         boolean pure=!adaptive&&e.fadeIn()==0&&e.fadeOut()==0&&e.bass()==0&&e.treble()==0&&e.bellDb()==0&&e.bell2Db()==0&&e.bell3Db()==0&&Arrays.stream(mean).allMatch(v->v==0)&&!e.mode().startsWith("Hum Repair")&&!e.mode().equals("Rumble Repair")&&!e.mode().equals("Noise Repair")&&!e.mode().equals("Click Repair")&&!e.mode().equals("Whistle Repair");
-        boolean v5=e.mode().equals("Auto Producer Pro v5"),v4=e.mode().equals("Auto Producer Pro v4")||v5,v3=e.mode().equals("Auto Producer Pro v3")||v4;
+        boolean v5=e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Auto Producer Pro v6"),v4=e.mode().equals("Auto Producer Pro v4")||v5,v3=e.mode().equals("Auto Producer Pro v3")||v4;
         prepare(original,a,e,mean,p,adaptive&&!v3);
         if(e.mode().equals("Hum Repair 50 Hz"))StudioDiagnostics.hum(a,50,strength);
         if(e.mode().equals("Hum Repair 60 Hz"))StudioDiagnostics.hum(a,60,strength);
@@ -262,16 +262,16 @@ final class AdaptiveMaster {
         Restoration.Plan restoration=Restoration.enabled(e.mode())&&strength>0?Restoration.assess(a):null;
         boolean restoreTrial=restoration!=null&&restoration.active();
         QualityIntelligence.Plan quality=(mastering||restoreTrial)&&strength>0&&!e.mode().equals("Natural Master")?QualityIntelligence.plan(QualityIntelligence.signature(a),strength):null;
-        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
-        ProducerPro.Plan pro=(e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5"))&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
+        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Auto Producer Pro v6"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
+        ProducerPro.Plan pro=(e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Auto Producer Pro v6"))&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
         boolean producerTrial=producer!=null&&(!producer.mode().equals("None")||(pro!=null&&pro.active()));
         boolean evidence=quality!=null&&(quality.bands().length>0||(quality.source().broadband()&&(quality.source().highEvent()>4||quality.source().lowEvent()>5)));
         boolean tryAdaptive=mastering&&!e.mode().equals("Natural Master")&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||tonal||evidence||(p.musicEvidence&&(e.mode().equals("Auto Studio")||e.mode().equals("Enhanced Master")))||preview||producerTrial)||restoreTrial;
         long analysed=System.nanoTime();
         progress.accept(30,"Rendering preservation candidate");
         Candidate base=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,null,null,false),chosen=base;
-        long baseDone=System.nanoTime();ProcessorTrials.Screening screening=null;boolean v3=e.mode().equals("Auto Producer Pro v3"),v4=e.mode().equals("Auto Producer Pro v4");ProducerV4.Screen v4screen=null;boolean v5=e.mode().equals("Auto Producer Pro v5");ProducerV5.Screen v5screen=null;
-        if(v5){tryAdaptive=false;if(quality!=null&&strength>0&&before.lufs()>-55){progress.accept(42,"Testing verified processor combinations");v5screen=ProducerV5.screen(a,pro,quality.source(),strength,before.correlation());tryAdaptive=v5screen.selected().active();}}
+        long baseDone=System.nanoTime();ProcessorTrials.Screening screening=null;boolean v3=e.mode().equals("Auto Producer Pro v3"),v4=e.mode().equals("Auto Producer Pro v4");ProducerV4.Screen v4screen=null;boolean v5=e.mode().equals("Auto Producer Pro v5")||e.mode().equals("Auto Producer Pro v6");ProducerV5.Screen v5screen=null;
+        if(v5){tryAdaptive=false;if(quality!=null&&strength>0&&before.lufs()>-55){progress.accept(42,"Testing verified processor combinations");v5screen=e.mode().equals("Auto Producer Pro v6")?ProducerV6.screen(a,pro,quality.source(),strength,before.correlation()):ProducerV5.screen(a,pro,quality.source(),strength,before.correlation());tryAdaptive=v5screen.selected().active();}}
         if(v4){tryAdaptive=false;if(quality!=null&&strength>0&&before.lufs()>-55){progress.accept(42,"Searching processor strengths");v4screen=ProducerV4.screen(a,pro,quality.source(),strength,before.correlation());tryAdaptive=v4screen.selected().active();}}
         if(v3){tryAdaptive=false;if(pro!=null&&pro.active()&&strength>0&&before.lufs()>-55){progress.accept(42,"Screening individual processors on excerpts");screening=ProcessorTrials.screen(a,pro,strength,before.correlation());pro=screening.selected();tryAdaptive=pro.active();}else if(pro!=null)pro=new ProducerPro.Plan("","","No eligible source proposal.");}
         Audio alternate=null;Candidate alternateInfo=null;boolean cached=false;
@@ -313,7 +313,7 @@ final class AdaptiveMaster {
         if(producer!=null)report+="\nProducer suggestion: "+producer.describe()+"\nCreative profile selection is heuristic and audition-based; no genre or vocal classification.";
         if(restoration!=null)report+="\n"+restoration.describe()+"\n"+(chosen.restoration!=null?chosen.restoration:"No restoration applied.");
         if(pro!=null&&!v4&&!v5)report+="\n"+pro.describe();
-        if(v5screen!=null)report+="\nv5 selected processor chain: "+(chosen.name.equals("Adaptive")?v5screen.selected().describe():"Preservation; no automatic processor applied.");
+        if(v5screen!=null)report+="\n"+(e.mode().equals("Auto Producer Pro v6")?"v6":"v5")+" selected processor chain: "+(chosen.name.equals("Adaptive")?v5screen.selected().describe():"Preservation; no automatic processor applied.");
         if(v4screen!=null)report+="\nv4 selected processor: "+(chosen.name.equals("Adaptive")?v4screen.selected().describe():"Preservation; no automatic processor applied.");
         if(chosen.sections!=null)report+="\n"+chosen.sections.describe();
         if(chosen.detail!=null)report+="\n"+chosen.detail.describe();
