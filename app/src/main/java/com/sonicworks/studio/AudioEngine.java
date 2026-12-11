@@ -164,10 +164,13 @@ public final class AudioEngine {
     }
     public static Result render(Audio original, Edit e) throws IOException {return render(original,e,(p,s)->{});}
     public static Result render(Audio original, Edit e,java.util.function.BiConsumer<Integer,String> progress) throws IOException {
-        return AdaptiveMaster.render(original,e,progress,null,false);
+        return MasterExpansion.enabled(e.mode())?MasterExpansion.render(original,e,progress,null,false,null):AdaptiveMaster.render(original,e,progress,null,false);
     }
     public static Result renderForStudio(Audio original,Edit e,java.util.function.BiConsumer<Integer,String> progress,Metrics knownSource)throws IOException{
-        return AdaptiveMaster.render(original,e,progress,knownSource,true);
+        return renderForStudio(original,e,progress,knownSource,null);
+    }
+    static Result renderForStudio(Audio original,Edit e,java.util.function.BiConsumer<Integer,String> progress,Metrics knownSource,MasterExpansion.Reference reference)throws IOException{
+        return MasterExpansion.enabled(e.mode())?MasterExpansion.render(original,e,progress,knownSource,true,reference):AdaptiveMaster.render(original,e,progress,knownSource,true);
     }
     public static float[][] waveform(Audio a,int buckets){
         float[][] w=new float[a.channels][buckets];int frames=a.frames();
