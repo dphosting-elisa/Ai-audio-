@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 /** Local/private-runner benchmark, opt in using SONICWORKS_BENCHMARK_DIR. Never commits audio. */
 public class MusicBenchmarkTest {
     @Test public void privateWavBenchmark()throws Exception{
-        String dir=System.getenv("SONICWORKS_BENCHMARK_DIR");if(dir==null||dir.isBlank())return;
+        String dir=System.getenv("SONICWORKS_BENCHMARK_DIR");org.junit.Assume.assumeTrue("Opt-in private WAV benchmark",dir!=null&&!dir.isBlank());
         File[] wav=new File(dir).listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).endsWith(".wav"));
         assertNotNull("Benchmark folder unavailable",wav);assertTrue("No WAV files",wav.length>0);Arrays.sort(wav,Comparator.comparing(File::getName));
         File reports=new File(System.getProperty("user.dir"),"build/private-benchmark");reports.mkdirs();

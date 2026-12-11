@@ -56,7 +56,7 @@ final class MasterExpansion {
         if(mode.equals("Reference Master")&&(ref==null||ref.scan()==null))throw new IOException("Load a comparable reference recording in Analysis before using Reference Master.");
         // v7 uses the faster independently selected v4 candidate, not the expensive v6 pair search.
         Metrics input=known!=null&&e.start()==0&&e.end()==original.frames()?known:null;
-        if(v8&&input==null){if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");input=analyse(new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels()),false);}
+        if(v8&&input==null&&e.start()==0&&e.end()==original.frames())input=analyse(original,false);
         boolean dense=v8&&input!=null&&input.lufs()>-70&&Math.abs(input.lufs()-e.target())<=1.5&&input.samplePeak()-input.rms()<9;
         String baseMode=auto&&!dense?"Auto Producer Pro v4":"Natural Master";
         Result base=AdaptiveMaster.render(original,withMode(e,baseMode),(p,s)->progress.accept(Math.min(48,p/2),"Foundation: "+s),known,false);

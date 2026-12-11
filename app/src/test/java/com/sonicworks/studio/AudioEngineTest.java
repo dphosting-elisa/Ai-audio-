@@ -495,4 +495,45 @@ public class AudioEngineTest {
             var m=AudioEngine.analyse(AudioEngine.readWav(wav));try(var o=new java.io.PrintWriter(new File(folder,name+".txt"))){o.printf(java.util.Locale.US,"%.6f %.6f%n",m.lufs(),m.estimatedPeak());}
         }
     }
+    @Test public void complementarySplitReconstructsUnity(){
+        var split=new ProDynamics.Split(48000);double[] parts=new double[3];java.util.Random rng=new java.util.Random(42);
+        for(int i=0;i<4000;i++){double x=rng.nextDouble()-.5;split.tick(x,parts);assertEquals(x,parts[0]+parts[1]+parts[2],1e-12);}
+    }
+    @Test public void complementaryBandEvidenceRejectsUnchanged(){
+        int n=20;double[][] share=new double[3][n];double[] rms=new double[n];boolean[] valid=new boolean[n];boolean[][] events=new boolean[3][n];
+        for(int i=0;i<n;i++){rms[i]=.05;valid[i]=true;for(int k=0;k<3;k++)share[k][i]=.2;events[0][i]=i<6;}
+        var base=new ProDynamics.Bands(share,rms,valid,events,6);assertFalse(ProDynamics.verify(base,base).pass());
+        double[][] changed={share[0].clone(),share[1].clone(),share[2].clone()};for(int i=0;i<6;i++)changed[0][i]*=.9;
+        assertTrue(ProDynamics.verify(base,new ProDynamics.Bands(changed,rms,valid,events,6)).pass());
+        for(int k=0;k<3;k++)for(int i=0;i<n;i++)changed[k][i]=share[k][i]*.9;
+        assertFalse(ProDynamics.verify(base,new ProDynamics.Bands(changed,rms,valid,events,6)).pass());
+    }
+    @Test public void oversampledResidualBoundedAndZeroStrength() throws Exception {
+        var a=tone(.4);float[] old=a.pcm().clone();
+        assertFalse(OversampledHarmonics.apply(a,0).applied());assertArrayEquals(old,a.pcm(),0);
+        var result=OversampledHarmonics.apply(a,.8);assertTrue(result.applied());assertTrue(result.residualDb()<-32);assertTrue(result.maxChange()<.035);
+        for(int i=0;i<a.pcm().length;i+=2){assertTrue(Float.isFinite(a.pcm()[i]));assertEquals(a.pcm()[i],a.pcm()[i+1],0);}
+    }
+    @Test public void microImpulseRepairReducesIsolatedCandidates() throws Exception {
+        float[] x=new float[16000*5];x[1000]=.4f;x[10000]=-.3f;x[30000]=.35f;x[30001]=.35f;
+        var a=new AudioEngine.Audio(x,16000,1);int before=MicroRepair.count(a);assertEquals(3,before);
+        var out=MicroRepair.apply(a,1);assertEquals(3,out.repaired());assertEquals(0,MicroRepair.count(a));
+    }
+    @Test public void microImpulseDensityGuard(){
+        float[] x=new float[16000*5];for(int i=100;i<x.length-10;i+=100)x[i]=.4f;var a=new AudioEngine.Audio(x,16000,1);float[] original=x.clone();
+        try{assertTrue(MicroRepair.apply(a,1).refused());assertArrayEquals(original,x,0);}catch(IOException e){throw new AssertionError(e);}
+    }
+    @Test public void professionalMeterHistoryStableTone() throws Exception {
+        int rate=48000;float[] x=new float[rate*8*2];for(int i=0;i<x.length/2;i++)x[2*i]=x[2*i+1]=(float)(.1*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,2);var m=MeterHistory.measure(a);assertEquals(-20,m.maxMomentary(),.25);assertEquals(-20,m.maxShort(),.25);assertTrue(m.shortWindows()>=4);assertTrue(m.lra()<.1);
+    }
+    @Test public void professionalMeterShortAudioUnavailable() throws Exception {
+        var a=new AudioEngine.Audio(new float[100],48000,1);var m=MeterHistory.measure(a);assertEquals(-300,m.maxMomentary(),0);assertEquals(0,m.shortWindows());
+    }
+    @Test public void v8DenseSourcePreservation() throws Exception {
+        int rate=16000;float[] x=new float[rate*5];for(int i=0;i<x.length;i++)x[i]=(float)(.28*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);var measured=AudioEngine.analyse(a);float[] original=x.clone();
+        var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,measured.lufs(),-1,"Auto Producer Pro v8"));
+        assertTrue(r.report().contains("near-target low crest"));assertTrue(r.report().contains("Independent 32-tap"));assertArrayEquals(original,x,0);assertTrue(ExportGuard.peak(r.audio())<=-1);
+    }
 }
