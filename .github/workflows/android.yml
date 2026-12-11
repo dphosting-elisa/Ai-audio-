@@ -42,7 +42,7 @@ jobs:
           python3 -c 'import wave,sys; a=wave.open(sys.argv[1]); assert a.readframes(a.getnframes())==open(sys.argv[2],"rb").read()' "${f%.flac}.wav" /tmp/studio-decoded.raw
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v0.3.0-test
+          name: SonicWorks-Studio-v0.4.0-test
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

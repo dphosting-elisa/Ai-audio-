@@ -1,4 +1,4 @@
-# SonicWorks Studio — 0.3.0 development test
+# SonicWorks Studio — 0.4.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
@@ -18,3 +18,6 @@ GitHub Actions uses JDK 17, Gradle 8.7 and Android SDK 34. Run tests and assembl
 
 ## Device test
 Import a 16-bit 44.1 kHz song; listen to original, seek; run all three auto modes; compare A/B; change EQ and trim/fades; apply; undo/redo; export to a NEW filename; re-import export and inspect measurements. Try silence, loud source, 24-bit/48 kHz WAV, 16/24-bit native FLAC, mono and unsupported file. Decoder compatibility requires physical-device tests. Verify target shortfall is reported and no clipping introduced. Measure runtime/heat on longer tracks. This is a prototype, not a validated commercial mastering product.
+
+## v0.4
+Distributed windowed FFT band-energy plot (not a live analyser), full-track stereo and 3-second RMS diagnostics, reference shelf suggestions capped at ±2 dB, explicit 50/60 Hz hum notch modes. Hum spectral contrast is not proof of noise. Reference matching is broad tonal guidance only. Batch processing up to 50 selected files, sequential full-track automatic mastering/repair, lossless export to user-selected folder, CSV report. Batch does not include manual edits. Existing memory limits remain. Test Android folder permissions and high-memory inputs on device. No persistent queue recovery, no stems.

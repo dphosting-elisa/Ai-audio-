@@ -46,4 +46,17 @@ public class AudioEngineTest {
         var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Adaptive Preview");
         var r=AudioEngine.render(a,e);assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Adaptive trial:"));
     }
+    @Test public void diagnosticsTracksKnownFrequencyAndReferenceIdentity() throws Exception {
+        var a=tone(.3);var s=StudioDiagnostics.scan(a);
+        assertTrue(s.bands()[4]+s.bands()[5]>.95);assertEquals(0,s.balance(),.001);
+        assertArrayEquals(new double[2],StudioDiagnostics.referenceShelves(s,s),.000001);
+    }
+    @Test public void humRepairAttenuatesKnownTone() throws Exception {
+        int rate=48000;float[] x=new float[rate*3];for(int i=0;i<x.length;i++)x[i]=(float)(.2*Math.sin(2*Math.PI*50*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);double before=AudioEngine.analyse(a).rms();StudioDiagnostics.hum(a,50,1);
+        assertTrue(AudioEngine.analyse(a).rms()<before-5);
+    }
+    @Test public void diagnosticsSilenceIsFinite() throws Exception {
+        var s=StudioDiagnostics.scan(new AudioEngine.Audio(new float[48000],48000,1));assertEquals(0,s.crest(),0);assertEquals(0,s.bandLimitedShare(),0);assertTrue(Double.isFinite(s.balance()));
+    }
 }
