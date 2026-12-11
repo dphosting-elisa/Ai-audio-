@@ -548,4 +548,25 @@ public class AudioEngineTest {
         try{AudioEngine.checkImport(30_000_000,48000,2,20_000_000);fail("Memory limit bypassed");}catch(IOException expected){assertTrue(expected.getMessage().contains("memory"));}
         assertEquals("10:00 at 48000 Hz stereo",AudioEngine.durationLimit(57_600_000,48000,2));
     }
+    @Test public void diskReferenceMatchesFullSpectrum()throws Exception{
+        for(int rate:new int[]{44100,48000})for(int ch:new int[]{1,2}){
+            float[] x=new float[rate*3*ch];
+            for(int i=0;i<x.length/ch;i++){double t=i/(double)rate;for(int c=0;c<ch;c++)x[i*ch+c]=(float)((.12+.04*Math.sin(2*Math.PI*t))*(Math.sin(2*Math.PI*330*t)+.3*Math.sin(2*Math.PI*3100*t+c*.4)));}
+            var a=new AudioEngine.Audio(x,rate,ch);File f=File.createTempFile("reference-spectrum",".wav");
+            try{
+                try(FileOutputStream out=new FileOutputStream(f)){AudioEngine.writeWav(out,a,24,1,false);}
+                var full=StudioDiagnostics.scan(AudioEngine.readWav(f));var disk=ReferenceReader.wav(f);
+                assertEquals(rate,disk.rate());assertEquals(a.frames(),disk.frames());assertEquals(full.fftWindows(),disk.scan().fftWindows());
+                assertArrayEquals(full.bands(),disk.scan().bands(),1e-12);assertEquals(full.bandLimitedShare(),disk.scan().bandLimitedShare(),1e-12);
+            }finally{f.delete();}
+        }
+    }
+    @Test public void diskReferenceReadsBeyondOldSampleLimit()throws Exception{
+        File f=File.createTempFile("reference-long",".wav");int rate=48000,ch=2,frames=rate*360;int bytes=frames*ch*2;
+        try{
+            try(DataOutputStream o=new DataOutputStream(new FileOutputStream(f))){o.writeBytes("RIFF");AudioEngine.le32(o,36+bytes);o.writeBytes("WAVEfmt ");AudioEngine.le32(o,16);AudioEngine.le16(o,1);AudioEngine.le16(o,ch);AudioEngine.le32(o,rate);AudioEngine.le32(o,rate*ch*2);AudioEngine.le16(o,ch*2);AudioEngine.le16(o,16);o.writeBytes("data");AudioEngine.le32(o,bytes);}
+            try(RandomAccessFile out=new RandomAccessFile(f,"rw")){out.setLength(44L+bytes);}
+            var result=ReferenceReader.wav(f);assertEquals(frames,result.frames());assertEquals(96,result.scan().fftWindows());assertEquals(0,result.scan().bands()[3],0);
+        }finally{f.delete();}
+    }
 }

@@ -87,3 +87,6 @@ Four new modes (53 total). Producer Pro v8 uses the v7 expansion architecture, a
 
 ### v0.19.1
 Increase absolute PCM ceiling to 57.6 million interleaved samples (10 minutes 48 kHz stereo) and input file ceiling to 240 MB. Actual admission uses heap budget for source + render and live heap availability, with extra allowance for compressed decoder block assembly. Mandatory render memory checked before allocation. Errors distinguish invalid WAV, absolute limits and memory. Longer tracks may still be refused on smaller heaps or when previous recordings occupy memory. No resampling, truncation or change to DSP. One regression test for budget and error messages.
+
+### v0.19.2
+Reference-only PCM WAV spectral analysis reads distributed windows directly from the temporary disk file, with a shared WAV parser and the same FFT positions, window shape, power accumulation and band normalization as the in-memory source scan. No full reference PCM allocation. Reference stores spectral values only; full-track reference metrics not computed. Compressed reference formats still use the existing heap-limited decoder. All source/master memory limits and processing remain unchanged. Added mono/stereo spectral equality and long sparse WAV reference regression tests.

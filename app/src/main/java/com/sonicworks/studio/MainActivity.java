@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private void build(){
         LinearLayout shell=column();shell.setBackgroundColor(BG);shell.setPadding(dp(12),dp(10),dp(12),dp(8));
         ScrollView scroll=new ScrollView(this);studioScroll=scroll;scroll.setFillViewport(true);LinearLayout root=column();root.setPadding(dp(3),dp(8),dp(3),dp(12));scroll.addView(root);
-        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.19.1 TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.19.2 TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout studio=column(),editor=column(),analysis=column(),delivery=column();for(LinearLayout page:new LinearLayout[]{studio,editor,analysis,delivery}){pages.add(page);add(root,page,-2);}LinearLayout p=panel(studio,"SOURCE & TRANSPORT");
         title=text(fileName,18,TEXT,true);title.setMaxLines(2);add(p,title,-2);subtitle=text("Import WAV, FLAC or supported audio",12,MUTED,false);add(p,subtitle,-2);gap(p,12);
         open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
@@ -373,17 +373,30 @@ public class MainActivity extends Activity {
         detailScan.setText("SOURCE (full recording)\n"+sourceScan.summary()+(sourceTranslation!=null?"\n"+sourceTranslation.describe():"")+(sourceHistory!=null?"\n"+sourceHistory.describe():"")+(sourceMasking!=null?"\n"+sourceMasking.describe():"")+(outputScan!=null?"\n\nRENDERED (selected range)\n"+outputScan.summary()+(outputTranslation!=null?"\n"+outputTranslation.describe():"")+(outputHistory!=null?"\n"+outputHistory.describe():"")+(outputMasking!=null?"\n"+outputMasking.describe():""):""));
         spectrum.invalidate();sectionView.invalidate();refreshComparison();
     }
-    private AudioImporter.Imported readUri(Uri uri)throws IOException{
-        File tmp=File.createTempFile("studio-import-",".audio",getCacheDir());
+    private File copyAudioUri(Uri uri)throws IOException{
+        File tmp=File.createTempFile("studio-import-",".audio",getCacheDir());boolean complete=false;
         try{try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
             if(in==null)throw new IOException("Cannot open audio");byte[] b=new byte[65536];long bytes=0;int n;
             while((n=in.read(b))!=-1){AudioEngine.interrupt();bytes+=n;if(bytes>AudioEngine.MAX_IMPORT_BYTES)throw new IOException("Input exceeds 240 MB test limit");out.write(b,0,n);}
-        }return AudioImporter.read(tmp);}finally{tmp.delete();}
+        }complete=true;return tmp;}finally{if(!complete)tmp.delete();}
+    }
+    private AudioImporter.Imported readUri(Uri uri)throws IOException{
+        File tmp=copyAudioUri(uri);try{return AudioImporter.read(tmp);}finally{tmp.delete();}
+    }
+    private ReferenceReader.Profile readReferenceUri(Uri uri)throws IOException{
+        File tmp=copyAudioUri(uri);
+        try{
+            boolean wav;try(RandomAccessFile f=new RandomAccessFile(tmp,"r")){wav=f.length()>=4&&f.readInt()==0x52494646;}
+            if(wav)return ReferenceReader.wav(tmp);
+            // Existing platform decode path for compressed references; still subject to heap admission.
+            AudioEngine.Audio ref=AudioImporter.read(tmp).audio();
+            return new ReferenceReader.Profile(StudioDiagnostics.scan(ref),ref.rate(),ref.frames(),"Decoded reference spectrum");
+        }finally{tmp.delete();}
     }
     private void loadReference(Uri uri){
         if(busy||source==null)return;String n=name(uri);setBusy(true,"Analysing reference…");
-        worker.execute(()->{try{AudioEngine.Audio ref=readUri(uri).audio();StudioDiagnostics.Scan s=StudioDiagnostics.scan(ref);int rate=ref.rate();
-            runOnUiThread(()->{if(closed)return;referenceScan=s;referenceRate=rate;referenceLabel.setText(n+" • reference loaded for this session. Review suggestions or run verified reference master.");setBusy(false,"Reference analysed.");});
+        worker.execute(()->{try{ReferenceReader.Profile profile=readReferenceUri(uri);StudioDiagnostics.Scan s=profile.scan();int rate=profile.rate();
+            runOnUiThread(()->{if(closed)return;referenceScan=s;referenceRate=rate;referenceLabel.setText(n+" • "+profile.detail()+" • "+s.fftWindows()+" FFT windows. Reference loaded for this session. Run verified reference master.");setBusy(false,"Reference analysed.");});
         }catch(Throwable t){runOnUiThread(()->{if(!closed)error(t);});}});
     }
     private void applyReference(){
