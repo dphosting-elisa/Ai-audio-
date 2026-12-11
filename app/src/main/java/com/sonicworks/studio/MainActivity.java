@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private TextView title,subtitle,status,metrics,report,time,modeLabel,abLabel,selection;
     private Button play,ab,undoButton,redoButton,export,open,runButton,applyButton; private Spinner modePicker,exportFormat; private final ArrayList<LinearLayout> pages=new ArrayList<>(); private final ArrayList<Button> tabs=new ArrayList<>(); private ScrollView studioScroll;
     private ProgressBar progress; private WaveView wave; private SeekBar seek,start,end,fadeIn,fadeOut,bass,treble,gain,strength;
-    private Spinner target,ceiling; private StudioDiagnostics.Scan sourceScan,outputScan,referenceScan; private TextView detailScan,referenceLabel,batchLabel; private SpectrumView spectrum; private Button referenceApply,batchRun,batchPick; private final ArrayList<Uri> batchUris=new ArrayList<>(); private Uri sourceUri;
+    private Spinner target,ceiling,batchModePicker; private StudioDiagnostics.Scan sourceScan,outputScan,referenceScan; private TextView detailScan,referenceLabel,batchLabel; private SpectrumView spectrum; private SectionView sectionView; private Button referenceApply,batchRun,batchPick; private final ArrayList<Uri> batchUris=new ArrayList<>(); private Uri sourceUri;
     private int position=0;
     private final Runnable ticker=new Runnable(){public void run(){if(closed)return;refreshTransport();handler.postDelayed(this,150);}};
 
@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user)seekFraction(v/10000.0);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
         LinearLayout tr=row();time=text("00:00 / 00:00",13,MUTED,true);tr.addView(time,new LinearLayout.LayoutParams(0,-2,1));abLabel=text("SOURCE",12,ACCENT,true);tr.addView(abLabel);add(p,tr,-2);gap(p,7);
         LinearLayout transport=row();weight(transport,button("Restart",false,()->seekFraction(0)));play=button("Play",true,this::togglePlayback);weight(transport,play);ab=button("A / B",false,this::switchAB);weight(transport,ab);add(p,transport,-2);
-        LinearLayout m=panel(analysis,"AUDIO DIAGNOSTICS");metrics=text("Import audio to measure loudness, peaks and stereo integrity.",14,TEXT,false);metrics.setLineSpacing(dp(4),1);add(m,metrics,-2);gap(m,12);detailScan=text("Detailed measurements appear after import.",13,MUTED,false);add(m,detailScan,-2);gap(m,8);spectrum=new SpectrumView();add(m,spectrum,180);add(m,text("Green: source • blue: rendered | Relative band energy (dB, −45 to 0) | labels are lower band edges in Hz",11,MUTED,false),-2);
+        LinearLayout m=panel(analysis,"AUDIO DIAGNOSTICS");metrics=text("Import audio to measure loudness, peaks and stereo integrity.",14,TEXT,false);metrics.setLineSpacing(dp(4),1);add(m,metrics,-2);gap(m,12);detailScan=text("Detailed measurements appear after import.",13,MUTED,false);add(m,detailScan,-2);gap(m,8);spectrum=new SpectrumView();add(m,spectrum,180);add(m,text("Green: source • blue: rendered | Relative band energy (dB, −45 to 0) | labels are lower band edges in Hz",11,MUTED,false),-2);gap(m,10);sectionView=new SectionView();add(m,sectionView,110);add(m,text("3-second RMS timeline • green source / blue output • −60 to 0 dBFS • horizontal scale is relative duration",11,MUTED,false),-2);
         LinearLayout auto=panel(studio,"INTELLIGENT PROCESSING");
         modeLabel=text("Auto Studio • no render yet",13,MUTED,false);add(auto,modeLabel,-2);gap(auto,9);
         modePicker=spinner(auto,"Processing mode",new String[]{"Auto Studio","Auto Master","Auto Repair","Adaptive Preview","Hum Repair 50 Hz","Hum Repair 60 Hz","Manual"},0);
@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         add(ex,text("24-bit lossless • Native sample rate • TPDF dither",13,MUTED,false),-2);exportFormat=spinner(ex,"File format",new String[]{"WAV","FLAC"},0);gap(ex,10);
         export=button("Export rendered audio",true,this::save);add(ex,export,50);gap(ex,8);
         LinearLayout batch=panel(delivery,"BATCH MASTERING");
-        batchLabel=text("Select recordings to render sequentially using the current strength, target, peak ceiling and export format. Full tracks, no trim or manual EQ.",13,MUTED,false);add(batch,batchLabel,-2);gap(batch,8);
+        batchLabel=text("Select recordings to render sequentially. Uses Studio strength, target and peak ceiling; choose batch mode below. Full tracks, no trim or manual EQ.",13,MUTED,false);add(batch,batchLabel,-2);gap(batch,8);batchModePicker=spinner(batch,"Batch mode",new String[]{"Auto Studio","Auto Master","Auto Repair"},0);
         batchPick=button("Select audio files",false,()->pickAudio(5,true));add(batch,batchPick,46);gap(batch,8);
         batchRun=button("Choose destination & run batch",true,this::chooseBatchFolder);add(batch,batchRun,50);
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));progress.setProgressTintList(ColorStateList.valueOf(ACCENT));progress.setVisibility(View.GONE);add(shell,progress,8);
@@ -111,7 +111,7 @@ public class MainActivity extends Activity {
     private void enable(){for(View v:controls){boolean enabled=!busy&&(source!=null||v==open);v.setEnabled(enabled);v.setAlpha(enabled?1f:.46f);}ab.setEnabled(!busy&&rendered!=null);ab.setAlpha(ab.isEnabled()?1f:.46f);export.setEnabled(!busy&&rendered!=null);export.setAlpha(export.isEnabled()?1f:.46f);undoButton.setEnabled(!busy&&!undo.isEmpty());undoButton.setAlpha(undoButton.isEnabled()?1f:.46f);redoButton.setEnabled(!busy&&!redo.isEmpty());redoButton.setAlpha(redoButton.isEnabled()?1f:.46f);
         referenceApply.setEnabled(!busy&&sourceScan!=null&&referenceScan!=null);referenceApply.setAlpha(referenceApply.isEnabled()?1f:.46f);
         batchPick.setEnabled(!busy);batchPick.setAlpha(busy?.46f:1f);batchRun.setEnabled(!busy&&!batchUris.isEmpty());batchRun.setAlpha(batchRun.isEnabled()?1f:.46f);
-        if(source==null&&!busy){for(View v:new View[]{modePicker,strength,target,ceiling,exportFormat}){v.setEnabled(true);v.setAlpha(1f);}}}
+        if(source==null&&!busy){for(View v:new View[]{modePicker,strength,target,ceiling,exportFormat,batchModePicker}){v.setEnabled(true);v.setAlpha(1f);}}}
     private void setBusy(boolean b,String message){busy=b;status.setText(message);progress.setVisibility(b?View.VISIBLE:View.GONE);progress.setIndeterminate(true);if(b){pause();title.setText(fileName+" • processing");Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}else title.setText(fileName);enable();}
     private void error(Throwable t){if(rendered!=null)report.setText("Last successful render retained.\n"+rendered.report());setBusy(false,"Operation failed: "+(t.getMessage()==null?t.getClass().getSimpleName():t.getMessage()));new AlertDialog.Builder(this).setTitle("Audio operation failed").setMessage(status.getText()).setPositiveButton("OK",null).show();}
     private void pick(){pickAudio(1,false);}
@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
     private void refreshScan(){
         if(sourceScan==null)return;
         detailScan.setText("SOURCE\n"+sourceScan.summary()+(outputScan!=null?"\n\nRENDERED\n"+outputScan.summary():""));
-        spectrum.invalidate();
+        spectrum.invalidate();sectionView.invalidate();
     }
     private AudioImporter.Imported readUri(Uri uri)throws IOException{
         File tmp=File.createTempFile("studio-import-",".audio",getCacheDir());
@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
     private void runBatch(Uri tree){
         if(busy||batchUris.isEmpty())return;
         final ArrayList<Uri> queue=new ArrayList<>(batchUris);final double amount=strength.getProgress()/100.0,t=Double.parseDouble(target.getSelectedItem().toString()),c=Double.parseDouble(ceiling.getSelectedItem().toString());final boolean flac=exportFormat.getSelectedItem().toString().equals("FLAC");
-        final String selectedMode=modePicker.getSelectedItem().toString();final String batchMode=selectedMode.equals("Auto Master")?"Auto Master":selectedMode.equals("Auto Repair")?"Auto Repair":"Auto Studio";
+        final String batchMode=batchModePicker.getSelectedItem().toString();
         setBusy(true,"Batch starting • "+batchMode);progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);
         worker.execute(()->{
             int success=0;StringBuilder csv=new StringBuilder("Source,Output,Status,Before LUFS,After LUFS,Estimated peak dBTP\n");
@@ -223,6 +223,14 @@ public class MainActivity extends Activity {
         });
     }
     private static String csv(String s){return "\""+s.replace("\"","\"\"")+"\"";}
+    private final class SectionView extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        SectionView(){super(MainActivity.this);setBackground(shape(0xff101720,12,LINE));setContentDescription("Three-second RMS timeline");}
+        private void trace(Canvas c,double[] values,int color,float left,float top,float width,float height){if(values.length==0)return;Path p=new Path();
+            for(int i=0;i<values.length;i++){float x=left+width*(i+.5f)/values.length,y=top+height*(1-(float)AudioEngine.clamp((values[i]+60)/60,0,1));if(i==0)p.moveTo(x,y);else p.lineTo(x,y);if(values.length==1){paint.setColor(color);c.drawCircle(x,y,dp(2),paint);}}
+            paint.setColor(color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));c.drawPath(p,paint);paint.setStyle(Paint.Style.FILL);}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);if(sourceScan==null)return;float l=dp(8),t=dp(8),w=getWidth()-2*l,h=getHeight()-2*t;paint.setColor(LINE);paint.setStrokeWidth(dp(1));for(int i=0;i<=3;i++)c.drawLine(l,t+h*i/3,l+w,t+h*i/3,paint);trace(c,sourceScan.sections(),ACCENT,l,t,w,h);if(outputScan!=null)trace(c,outputScan.sections(),0xff77a9e5,l,t,w,h);}
+    }
     private final class SpectrumView extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         SpectrumView(){super(MainActivity.this);setBackground(shape(0xff101720,12,LINE));setContentDescription("Source and rendered spectrum energy distribution");}
