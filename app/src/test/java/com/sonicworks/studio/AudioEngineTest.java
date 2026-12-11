@@ -74,4 +74,34 @@ public class AudioEngineTest {
         var boosted=StudioDiagnostics.scan(a);
         assertEquals(StudioDiagnostics.spread(s.sections()),StudioDiagnostics.spread(boosted.sections()),.0001);
     }
+    @Test public void qualitySignatureRejectsIsolatedTone() throws Exception {
+        var a=tone(.3);var s=QualityIntelligence.signature(a);assertEquals(0,QualityIntelligence.plan(s,1).bands().length);
+    }
+    @Test public void qualityPlanTargetsPersistentExcessOnly(){
+        int n=QualityIntelligence.CENTERS.length;double[] a=new double[n],e=new double[n],p=new double[n];e[7]=10;p[7]=.75;e[9]=12;p[9]=.20;
+        var s=new QualityIntelligence.Signature(a,e,p,0,0,12,40,true);var plan=QualityIntelligence.plan(s,1);
+        assertArrayEquals(new int[]{7},plan.bands());assertTrue(plan.cuts()[0]<0);assertTrue(plan.cuts()[0]>=-1.5);
+        double baseline=QualityIntelligence.residual(plan,s);e=e.clone();e[7]=6;
+        assertTrue(QualityIntelligence.residual(plan,new QualityIntelligence.Signature(a,e,p,0,0,12,40,true))<baseline);
+    }
+    @Test public void translationDetectsAntiphaseAndGainInvariance() throws Exception {
+        int rate=48000;float[] x=new float[rate*2];for(int i=0;i<rate;i++){float v=(float)(.1*Math.sin(2*Math.PI*1000*i/rate));x[2*i]=v;x[2*i+1]=-v;}
+        var a=new AudioEngine.Audio(x,rate,2);var s=QualityIntelligence.translation(a);
+        assertTrue(s.monoLoss()<-60);assertTrue(s.phoneShare()>.7);
+        for(int i=0;i<x.length;i++)x[i]*=1.5f;
+        var b=QualityIntelligence.translation(a);assertEquals(s.phoneShare(),b.phoneShare(),.00001);assertEquals(s.transientIndex(),b.transientIndex(),.00001);
+    }
+    @Test public void rumbleFilterAttenuatesSubsonicTone() throws Exception {
+        int rate=48000;float[] x=new float[rate*2];for(int i=0;i<x.length;i++)x[i]=(float)(.1*Math.sin(2*Math.PI*10*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);double before=AudioEngine.analyse(a).rms();QualityIntelligence.rumble(a,1);
+        assertTrue(AudioEngine.analyse(a).rms()<before-10);
+    }
+    @Test public void clarityPreviewIsPeakSafe() throws Exception {
+        var a=tone(.2);var old=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Clarity Preview");
+        var r=AudioEngine.render(a,e);assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void naturalMasterSkipsAdaptiveTrial() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Natural Master");
+        var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Preservation"));assertFalse(r.report().contains("Adaptive trial:"));
+    }
 }
