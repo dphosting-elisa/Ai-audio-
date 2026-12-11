@@ -1,6 +1,6 @@
 import pathlib, subprocess, re, json
 files=list(pathlib.Path(".").glob("**/meter-fixtures/*.wav"))
-assert len(files)==4, f"Expected 4 meter fixtures, got {len(files)}"
+assert len(files)==10, f"Expected 10 meter fixtures, got {len(files)}"
 rows=[]
 for p in sorted(files):
     lufs, peak=map(float,p.with_suffix(".txt").read_text().split())

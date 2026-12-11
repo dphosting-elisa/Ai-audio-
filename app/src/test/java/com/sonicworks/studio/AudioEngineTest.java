@@ -368,7 +368,7 @@ public class AudioEngineTest {
     }
     @Test public void externalMeterFixtures() throws Exception {
         File folder=new File(System.getProperty("user.dir"),"build/meter-fixtures");folder.mkdirs();
-        for(int rate:new int[]{44100,48000})for(int ch:new int[]{1,2}){
+        for(int rate:new int[]{44100,48000,96000})for(int ch:new int[]{1,2}){
             float[] x=new float[rate*8*ch];
             for(int i=0;i<rate*8;i++){double t=i/(double)rate,env=t<1?0:t<3?.035:t<6?.18:.08;for(int c=0;c<ch;c++)x[i*ch+c]=(float)(env*(Math.sin(2*Math.PI*1000*t)+.3*Math.sin(2*Math.PI*311*t+c*.3)));}
             var a=new AudioEngine.Audio(x,rate,ch);String name="gated-"+rate+"-"+ch;
@@ -438,5 +438,60 @@ public class AudioEngineTest {
     }
     @Test public void v6NarrowbandPreservation() throws Exception {
         var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v6"));assertTrue(r.report().contains("Preservation"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void verifiedRegionsRequireTargetedImprovement(){
+        double[] l={.40,.42,.10,.10,.10,.10},h={.08,.08,.08,.08,.08,.08},level={-20,-20,-20,-20,-20,-20};
+        boolean[] valid={true,true,true,true,true,true},targets={true,true,false,false,false,false},none=new boolean[6];
+        var src=new ExpansionEvidence.Regions(l,h,level,valid,targets,none);
+        assertFalse(ExpansionEvidence.sections(src,src).pass());
+        var good=new ExpansionEvidence.Regions(new double[]{.36,.38,.10,.10,.10,.10},h,level,valid,none,none);
+        assertTrue(ExpansionEvidence.sections(src,good).pass());
+        var bad=new ExpansionEvidence.Regions(new double[]{.36,.38,.09,.09,.09,.09},new double[]{.072,.072,.072,.072,.072,.072},level,valid,none,none);
+        assertFalse(ExpansionEvidence.sections(src,bad).pass());
+    }
+    @Test public void verifiedResonanceRejectsNoBenefit(){
+        double[] average=new double[19],excess=new double[19],persist=new double[19];java.util.Arrays.fill(average,.03);excess[8]=8;persist[8]=.7;
+        var src=new QualityIntelligence.Signature(average,excess,persist,3,3,10,80,true);
+        var plan=QualityIntelligence.plan(src,.8);assertEquals(1,plan.bands().length);
+        assertFalse(ExpansionEvidence.resonance(plan,src).pass());
+        double[] better=excess.clone();better[8]=7.6;
+        assertTrue(ExpansionEvidence.resonance(plan,new QualityIntelligence.Signature(average,better,persist,3,3,10,80,true)).pass());
+    }
+    @Test public void referenceDistanceIsGainInvariantAndFixed(){
+        double[] target={.08,.08,.08,.08,.08,.08,.08,.08,.08,.08},w={1,1,1,1,1,1,1,1,1,1};
+        var ref=new ExpansionEvidence.ReferenceTarget(target,w,10);double[] source=target.clone();source[2]*=2;double before=ExpansionEvidence.distance(ref,source);
+        assertTrue(before>.4);for(int i=0;i<source.length;i++)source[i]*=2;
+        assertEquals(before,ExpansionEvidence.distance(ref,source),1e-8);
+        source[2]*=.5;assertEquals(0,ExpansionEvidence.distance(ref,source),1e-8);
+    }
+    @Test public void referenceMasterRequiresLoadedReference() throws Exception {
+        var a=tone(.2);try{AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Reference Master"));fail("Missing reference accepted");}catch(IOException expected){assertTrue(expected.getMessage().contains("reference"));}
+    }
+    @Test public void spectralStereoProtectsUpperBandsAndSource() throws Exception {
+        int rate=16000;float[] x=new float[rate*5*2];
+        for(int i=0;i<rate*5;i++){double t=i/(double)rate,m=.15*Math.sin(2*Math.PI*1000*t)+.07*Math.sin(2*Math.PI*3000*t)+.04*Math.sin(2*Math.PI*90*t),side=.06*Math.sin(2*Math.PI*90*t)+.02*Math.sin(2*Math.PI*2600*t);x[2*i]=(float)(m+side);x[2*i+1]=(float)(m-side);}
+        var a=new AudioEngine.Audio(x,rate,2);float[] old=x.clone();var base=ExpansionEvidence.stereo(a);assertTrue(ExpansionEvidence.stereoEligible(base));
+        var out=new AudioEngine.Audio(x.clone(),rate,2);ExpansionEvidence.stereoApply(out,.8);
+        assertTrue(ExpansionEvidence.stereoCheck(base,ExpansionEvidence.stereo(out)).pass());assertArrayEquals(old,x,0);
+    }
+    @Test public void verifiedModesPreserveZeroStrength() throws Exception {
+        var a=tone(.1);for(String mode:new String[]{"Auto Producer Pro v7","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"}){
+            var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,mode));assertArrayEquals(a.pcm(),r.audio().pcm(),0);assertTrue(r.report().contains("Expansion skipped"));
+        }
+    }
+    @Test public void verifiedSectionsFlatRecordingRetainsFoundation() throws Exception {
+        int rate=16000;float[] x=new float[rate*8];for(int i=0;i<x.length;i++)x[i]=(float)(.15*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Verified Sections"));
+        assertTrue(r.report().contains("accepted 0 of 0"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,x,0);
+    }
+    @Test public void meterPhaseAndGateFixtures() throws Exception {
+        File folder=new File(System.getProperty("user.dir"),"build/meter-fixtures");folder.mkdirs();
+        for(int rate:new int[]{44100,48000})for(int kind=0;kind<2;kind++){
+            int frames=rate*6;float[] x=new float[frames*2];
+            for(int i=0;i<frames;i++){double t=i/(double)rate;double y=kind==0?.85*Math.sin(Math.PI*.5*i+Math.PI/4):((t<1||t>=2&&t<4)?.001:.14)*Math.sin(2*Math.PI*1000*t);x[i*2]=(float)y;x[i*2+1]=(float)(kind==0?y:.7*y);}
+            var a=new AudioEngine.Audio(x,rate,2);String name=(kind==0?"phase-":"quiet-gaps-")+rate;
+            File wav=new File(folder,name+".wav");try(var o=new FileOutputStream(wav)){AudioEngine.writeWav(o,a,24,1,false);}
+            var m=AudioEngine.analyse(AudioEngine.readWav(wav));try(var o=new java.io.PrintWriter(new File(folder,name+".txt"))){o.printf(java.util.Locale.US,"%.6f %.6f%n",m.lufs(),m.estimatedPeak());}
+        }
     }
 }

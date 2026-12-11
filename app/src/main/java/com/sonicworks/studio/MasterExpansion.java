@@ -16,9 +16,9 @@ final class MasterExpansion {
     interface Effect {String apply(Audio a)throws IOException;}
     interface Evidence {ExpansionEvidence.Check check(Audio a,QualityIntelligence.Signature s)throws IOException;}
     private static final class Session {
-        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final Edit edit;final StringBuilder report=new StringBuilder();final boolean keepAlternate;int accepted=0,tried=0;
+        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;final Edit edit;final StringBuilder report=new StringBuilder();final boolean keepAlternate;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
-            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);
+            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;
         }
         void skip(String name,String reason){report.append(name).append(": skipped — ").append(reason).append('\n');}
         boolean allocate(){
@@ -41,8 +41,10 @@ final class MasterExpansion {
             }
             var sig=QualityIntelligence.signature(scratch);var check=evidence.check(scratch,sig);
             double spectral=drift(anchor,sig),attack=Math.max(0,anchor.transientIndex()-sig.transientIndex()),crestLoss=Math.max(0,(initial.samplePeak()-initial.rms())-(m.samplePeak()-m.rms()));
-            boolean guard=finite(m)&&m.clips()==0&&m.estimatedPeak()<=edit.ceiling()+.01&&Math.abs(m.lufs()-initial.lufs())<=.30&&spectral<=1.25&&attack<=1&&crestLoss<=1.5&&m.correlation()>=initial.correlation()-.06;
+            double lfDrop=0,midDrop=0,highDrop=0;if(stereoAnchor!=null){var bands=ExpansionEvidence.stereo(scratch);lfDrop=Math.max(0,stereoAnchor.corr()[0]-bands.corr()[0]);midDrop=Math.max(0,stereoAnchor.corr()[1]-bands.corr()[1]);highDrop=Math.max(0,stereoAnchor.corr()[2]-bands.corr()[2]);}
+            boolean guard=lfDrop<=.03&&midDrop<=.08&&highDrop<=.08&&finite(m)&&m.clips()==0&&m.estimatedPeak()<=edit.ceiling()+.01&&Math.abs(m.lufs()-initial.lufs())<=.30&&spectral<=1.25&&attack<=1&&crestLoss<=1.5&&m.correlation()>=initial.correlation()-.06;
             report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?"accepted":"rejected"));
+            report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
             if(!check.pass()||!guard)return false;
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;
             if(keepAlternate){alternate=prev;alternateMetrics=prevMetrics;}
