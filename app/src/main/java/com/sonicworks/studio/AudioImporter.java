@@ -14,10 +14,11 @@ public final class AudioImporter {
     private static final int CHUNK=65536;
     private static final class Samples {
         final ArrayList<float[]> blocks=new ArrayList<>();
-        int size=0;
+        int size=0;final int rate,channels,budget;
+        Samples(int rate,int channels){this.rate=rate;this.channels=channels;this.budget=AudioEngine.importBudget(true);}
         void add(float v) throws IOException {
             if(!Float.isFinite(v)||Math.abs(v)>16) throw new IOException("Invalid decoded audio sample");
-            if(size>=AudioEngine.MAX_SAMPLES) throw new IOException("Decoded audio exceeds the test build sample limit");
+            if(size>=budget)AudioEngine.checkImport((long)size+1,rate,channels,budget);
             if(size%CHUNK==0) blocks.add(new float[CHUNK]);
             blocks.get(size/CHUNK)[size%CHUNK]=v;
             size++;
@@ -78,7 +79,7 @@ public final class AudioImporter {
             if(inputChannels<1||inputChannels>2||inputRate<8000||inputRate>192000)throw new IOException("Only mono/stereo audio at 8–192 kHz is supported");
             if(flacBits>24)throw new IOException("FLAC above 24 bits is not supported by this float processing path");
             try{codec=configure(fmt,mime,true);}catch(RuntimeException first){codec=configure(fmt,mime,false);}
-            Samples samples=new Samples();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+            Samples samples=new Samples(inputRate,inputChannels);MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             boolean inputDone=false,outputDone=false;
             int rate=0,channels=0,enc=0;
             long last=android.os.SystemClock.elapsedRealtime();

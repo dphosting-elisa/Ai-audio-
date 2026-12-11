@@ -247,7 +247,7 @@ final class AdaptiveMaster {
         validateBell(e.bell3Hz(),e.bell3Db(),e.bell3Q(),original.rate());
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         progress.accept(5,"Analysing selected source");
-        int ch=original.channels();float[] data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);Audio a=new Audio(data,original.rate(),ch);
+        int ch=original.channels();checkRender((long)(e.end()-e.start())*ch);float[] data;try{data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);}catch(OutOfMemoryError oom){throw new IOException("Not enough memory for a full-length candidate; try a shorter selected range.",oom);}Audio a=new Audio(data,original.rate(),ch);
         Metrics before=knownSource!=null&&e.start()==0&&e.end()==original.frames()?knownSource:analyse(a);double strength=clamp(e.strength(),0,1);double[] mean=new double[ch];
         if(!e.mode().equals("Manual")&&before.dc()>.001){
             for(int i=0;i<data.length;i++){if((i&65535)==0)interrupt();mean[i%ch]+=data[i];}

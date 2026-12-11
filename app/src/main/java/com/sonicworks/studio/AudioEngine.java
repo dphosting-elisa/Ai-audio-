@@ -5,7 +5,29 @@ import java.util.Arrays;
 
 /** Offline stereo DSP. No network, no generative processing. */
 public final class AudioEngine {
-    public static final int MAX_SAMPLES = 26_500_000;
+    public static final int MAX_SAMPLES = 57_600_000;
+    static final long MAX_IMPORT_BYTES=240_000_000L;
+    static final long MIB=1024L*1024;
+    // Account for source + mandatory render in the heap budget, and actual live allocations.
+    static int sampleBudget(long heap,long available,boolean decoder){
+        long future=Math.max(0,heap-80*MIB)/8;
+        long immediate=Math.max(0,available-48*MIB)/(decoder?8:4);
+        return (int)Math.min(MAX_SAMPLES,Math.min(future,immediate));
+    }
+    static long availableHeap(){Runtime r=Runtime.getRuntime();return r.maxMemory()-(r.totalMemory()-r.freeMemory());}
+    static int importBudget(boolean decoder){return sampleBudget(Runtime.getRuntime().maxMemory(),availableHeap(),decoder);}
+    static String durationLimit(long count,int rate,int channels){
+        long seconds=count/Math.max(1L,(long)rate*channels);
+        return String.format(java.util.Locale.US,"%d:%02d at %d Hz %s",seconds/60,seconds%60,rate,channels==2?"stereo":"mono");
+    }
+    static void checkImport(long count,int rate,int channels,int budget)throws IOException{
+        if(count>MAX_SAMPLES)throw new IOException("Recording exceeds the absolute PCM limit ("+durationLimit(MAX_SAMPLES,rate,channels)+"). Split it into shorter tracks.");
+        if(count>budget)throw new IOException("Not enough available processing memory for this recording. Current safe limit: "+durationLimit(budget,rate,channels)+". Reopen the app to release earlier recordings, or use a shorter track.");
+    }
+    static void checkRender(long samples)throws IOException{
+        if(samples<1||samples>MAX_SAMPLES)throw new IOException("Invalid render sample count");
+        if(availableHeap()<samples*4L+48*MIB)throw new IOException("Not enough free processing memory for another full-length render. Reopen the app, or use a shorter selected range.");
+    }
     public record Audio(float[] pcm, int rate, int channels) {
         public int frames() { return pcm.length / channels; }
         public double seconds() { return frames() / (double) rate; }
@@ -51,8 +73,9 @@ public final class AudioEngine {
             }
             if(ch<1||ch>2||rate<8000||rate>192000||pos<0||align!=ch*(bits/8)||!((format==1&&(bits==16||bits==24||bits==32))||(format==3&&bits==32))) throw new IOException("Use mono/stereo PCM 16/24/32-bit or 32-bit float WAV.");
             long count=bytes/align*ch;
-            if(count<ch || bytes%align!=0 || count>MAX_SAMPLES) throw new IOException("Empty, invalid or too long: limit 26.5 million samples (~5 min stereo 44.1 kHz).");
-            float[] data=new float[(int)count]; f.seek(pos);
+            if(count<ch || bytes%align!=0) throw new IOException("Empty WAV or incomplete PCM frame data.");
+            checkImport(count,rate,ch,importBudget(false));
+            float[] data;try{data=new float[(int)count];}catch(OutOfMemoryError oom){throw new IOException("Not enough memory to decode WAV; try a shorter recording.",oom);} f.seek(pos);
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(f.getFD()),65536))){
                 for(int i=0;i<data.length;i++){
                     if((i&65535)==0) interrupt();

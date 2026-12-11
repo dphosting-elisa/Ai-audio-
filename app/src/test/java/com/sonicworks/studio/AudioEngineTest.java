@@ -536,4 +536,16 @@ public class AudioEngineTest {
         var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,measured.lufs(),-1,"Auto Producer Pro v8"));
         assertTrue(r.report().contains("near-target low crest"));assertTrue(r.report().contains("Independent 32-tap"));assertArrayEquals(original,x,0);assertTrue(ExportGuard.peak(r.audio())<=-1);
     }
+    @Test public void importBudgetAdaptsToHeapAndDecoderCopies()throws Exception{
+        long mib=1024L*1024;
+        assertEquals(57_600_000,AudioEngine.sampleBudget(1024*mib,800*mib,false));
+        int nativeBudget=AudioEngine.sampleBudget(512*mib,240*mib,false);
+        int decoderBudget=AudioEngine.sampleBudget(512*mib,240*mib,true);
+        assertTrue(nativeBudget>26_500_000);assertTrue(decoderBudget<nativeBudget);
+        assertEquals(0,AudioEngine.sampleBudget(128*mib,32*mib,false));
+        AudioEngine.checkImport(28_800_000,48000,2,nativeBudget);
+        try{AudioEngine.checkImport(57_600_001,48000,2,57_600_000);fail("Absolute sample limit bypassed");}catch(IOException expected){assertTrue(expected.getMessage().contains("10:00"));}
+        try{AudioEngine.checkImport(30_000_000,48000,2,20_000_000);fail("Memory limit bypassed");}catch(IOException expected){assertTrue(expected.getMessage().contains("memory"));}
+        assertEquals("10:00 at 48000 Hz stereo",AudioEngine.durationLimit(57_600_000,48000,2));
+    }
 }
