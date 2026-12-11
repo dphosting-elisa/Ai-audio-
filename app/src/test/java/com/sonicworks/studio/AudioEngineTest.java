@@ -260,4 +260,28 @@ public class AudioEngineTest {
     @Test public void stereoPrecisionSkipsUpperLiftOnLowCorrelation() throws Exception {
         var a=tone(.2);var r=MixPolish.apply(a,"Stereo Precision",1,.3);assertEquals(0,r.sideChange(),0);
     }
+    @Test public void deltaCancelsConstantGain() throws Exception {
+        var a=tone(.2);float[] b=a.pcm().clone();for(int i=0;i<b.length;i++)b[i]*=1.5f;
+        var d=DeltaMonitor.create(a,new AudioEngine.Audio(b,a.rate(),a.channels()),0);assertEquals(1.5,d.sourceGain(),1e-6);assertTrue(d.residualRms()<-120);
+    }
+    @Test public void deltaHonorsTrimAlignment() throws Exception {
+        var a=tone(.2);float[] b=java.util.Arrays.copyOfRange(a.pcm(),200,2000);
+        var d=DeltaMonitor.create(a,new AudioEngine.Audio(b,a.rate(),a.channels()),100);assertTrue(d.residualRms()<-140);
+    }
+    @Test public void detailModesZeroStrengthExact() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();
+        for(String mode:new String[]{"Intelligent De-Esser","Dynamic Bass","Multiband Control","Harmonic Detail"}){DetailDynamics.apply(a,mode,0);assertArrayEquals(old,a.pcm(),0);}
+    }
+    @Test public void detailModesRenderSafely() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();
+        for(String mode:new String[]{"Intelligent De-Esser","Dynamic Bass","Multiband Control","Harmonic Detail"}){var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,mode));assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Detail dynamics"));assertArrayEquals(old,a.pcm(),0);}
+    }
+    @Test public void deEssDetectsBriefHighBandEvents() throws Exception {
+        int rate=48000;float[] x=new float[rate*3];for(int i=0;i<x.length;i++){double t=i/(double)rate;x[i]=(float)(.1*Math.sin(t*2*Math.PI*1000)+(t>1&&t<1.10?.3:0)*Math.sin(t*2*Math.PI*6800));}
+        var a=new AudioEngine.Audio(x,rate,1);var r=DetailDynamics.apply(a,"Intelligent De-Esser",1);assertTrue(r.deEss()>.2&&r.deEss()<=2.20001);
+    }
+    @Test public void producerProSkipsNonBroadband() throws Exception {
+        var a=tone(.2);var s=QualityIntelligence.signature(a);var m=AudioEngine.analyse(a);
+        assertFalse(ProducerPro.choose(s,ProducerTone.choose(s,m.correlation(),a.channels()),m,a.channels()).active());
+    }
 }

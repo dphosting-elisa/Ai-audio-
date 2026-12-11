@@ -1,0 +1,21 @@
+package com.sonicworks.studio;
+import java.io.IOException;
+import static com.sonicworks.studio.AudioEngine.*;
+/** Gain-aligned residual monitor; never substitutes for the selected master. */
+final class DeltaMonitor {
+    record Result(Audio audio,double sourceGain,double residualRms,double previewGain){}
+    static Result create(Audio source,Audio master,int start)throws IOException{
+        if(source.rate()!=master.rate()||source.channels()!=master.channels()||start<0||start+master.frames()>source.frames())throw new IOException("Delta source/master alignment mismatch");
+        int offset=start*source.channels(),n=master.pcm().length;double xx=0,xy=0;
+        for(int i=0;i<n;i++){if((i&65535)==0)interrupt();double x=source.pcm()[offset+i],y=master.pcm()[i];xx+=x*x;xy+=x*y;}
+        // Least-squares scalar removes constant gain differences; no time shifting or filtering.
+        double gain=xx>1e-20?clamp(xy/xx,0,16):0;
+        Runtime runtime=Runtime.getRuntime();long free=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
+        if(free<(long)n*4+32L*1024*1024)throw new IOException("Not enough memory for full-length delta preview");
+        float[] out=new float[n];double sum=0,peak=0;
+        for(int i=0;i<n;i++){if((i&65535)==0)interrupt();double v=master.pcm()[i]-source.pcm()[offset+i]*gain;out[i]=(float)v;sum+=v*v;peak=Math.max(peak,Math.abs(v));}
+        // Audition at natural residual level; attenuate only for preview safety.
+        Audio result=new Audio(out,master.rate(),master.channels());double ip=estimatedPeak(result,peak);
+        return new Result(result,gain,db(Math.sqrt(sum/Math.max(1,n))),Math.min(1,amp(-1)/Math.max(1e-20,ip)));
+    }
+}

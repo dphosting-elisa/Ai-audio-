@@ -5,8 +5,8 @@ import static com.sonicworks.studio.AudioEngine.*;
 
 /** Bounded stereo-mix production processors. No separated instruments or learned listening model. */
 final class MixPolish {
-    record Outcome(double bassCut,double presenceLift,double harshCut,double sideChange,double attackLift,int activeBlocks){
-        String describe(){return String.format(Locale.US,"Mix Polish: max bass-side cut %.2f dB; center presence lift %.2f dB; high-band cut %.2f dB; upper-side lift %.2f dB; attack lift %.2f dB; %d active control blocks. Band-component gains, not whole-mix gain.",bassCut,presenceLift,harshCut,sideChange,attackLift,activeBlocks);}
+    record Outcome(double bassCut,double presenceLift,double harshCut,double sideChange,double attackLift,int activeBlocks,int controlBlocks){
+        String describe(){return String.format(Locale.US,"Mix Polish: max bass-side cut %.2f dB; center presence lift %.2f dB; high-band cut %.2f dB; upper-side lift %.2f dB; attack lift %.2f dB; %.1f%% active control coverage. Band-component gains, not whole-mix gain.",bassCut,presenceLift,harshCut,sideChange,attackLift,100.0*activeBlocks/Math.max(1,controlBlocks));}
     }
     static boolean enabled(String mode){return switch(mode){case "Stereo Precision","Transient Detail","Dynamic Presence","Harshness Control","Bass Focus","Studio Polish"->true;default->false;};}
     private static Biquad band(int rate,double hz,double q){
@@ -15,7 +15,7 @@ final class MixPolish {
     private static double alpha(int rate,double time){return 1-Math.exp(-1.0/(rate*time));}
     static Outcome apply(Audio a,String mode,double strength,double corr)throws IOException{
         strength=clamp(strength,0,1);
-        if(strength==0||a.rate()<16000||a.frames()<a.rate()/4)return new Outcome(0,0,0,0,0,0);
+        if(strength==0||a.rate()<16000||a.frames()<a.rate()/4)return new Outcome(0,0,0,0,0,0,0);
         int rate=a.rate(),ch=a.channels();
         boolean all=mode.equals("Studio Polish"),stereo=mode.equals("Stereo Precision")||all,bass=mode.equals("Bass Focus")||stereo;
         boolean presence=mode.equals("Dynamic Presence")||all,harsh=mode.equals("Harshness Control")||all,attack=mode.equals("Transient Detail")||all;
@@ -51,6 +51,6 @@ final class MixPolish {
             m+=pr*g[1];s+=ls*g[0]+us*g[3];
             a.pcm()[j]=(float)(m+s+hi[0]*g[2]+att[0]*g[4]);if(ch==2)a.pcm()[j+1]=(float)(m-s+hi[1]*g[2]+att[1]*g[4]);
         }
-        return new Outcome(-db(1-max[0]),db(1+max[1]),-db(1-max[2]),db(1+max[3]),db(1+max[4]),active);
+        return new Outcome(-db(1-max[0]),db(1+max[1]),-db(1-max[2]),db(1+max[3]),db(1+max[4]),active,(a.frames()+31)/32);
     }
 }
