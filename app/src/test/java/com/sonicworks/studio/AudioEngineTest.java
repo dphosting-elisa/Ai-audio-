@@ -284,4 +284,29 @@ public class AudioEngineTest {
         var a=tone(.2);var s=QualityIntelligence.signature(a);var m=AudioEngine.analyse(a);
         assertFalse(ProducerPro.choose(s,ProducerTone.choose(s,m.correlation(),a.channels()),m,a.channels()).active());
     }
+    @Test public void referenceMatchIdenticalIsNeutral(){
+        double[] s={.05,.1,.15,.15,.15,.15,.1,.1,.05};var a=new StudioDiagnostics.Scan(s,new double[0],0,0,0,0,0,0,0,1);
+        var p=ReferenceMatch.fit(a,a,48000,48000,1);assertTrue(p.eligible());assertEquals(0,p.low(),0);assertEquals(0,p.bell2(),0);assertEquals(0,p.high(),0);
+    }
+    @Test public void referenceMatchBoundedAndSparseRejected(){
+        double[] s={.05,.1,.15,.15,.15,.15,.1,.1,.05},r={.01,.02,.04,.08,.13,.15,.17,.2,.2};var a=new StudioDiagnostics.Scan(s,new double[0],0,0,0,0,0,0,0,1);var b=new StudioDiagnostics.Scan(r,new double[0],0,0,0,0,0,0,0,1);
+        var p=ReferenceMatch.fit(a,b,48000,48000,1);assertTrue(p.eligible());assertTrue(p.high()>p.low());for(double v:new double[]{p.low(),p.bell1(),p.bell2(),p.bell3(),p.high()})assertTrue(Math.abs(v)<=1.5);
+        assertFalse(ReferenceMatch.fit(a,b,8000,8000,1).eligible()&&ReferenceMatch.fit(a,b,8000,8000,0).eligible());
+    }
+    @Test public void sectionsSkipConstantTone() throws Exception {
+        int rate=16000;float[] x=new float[rate*10];for(int i=0;i<x.length;i++)x[i]=(float)(.1*Math.sin(2*Math.PI*900*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var out=SectionIntelligence.apply(a,1);assertEquals(0,out.active());assertArrayEquals(old,x,0);
+    }
+    @Test public void sectionsDetectSustainedLowMidExcess() throws Exception {
+        int rate=16000;float[] x=new float[rate*20];for(int i=0;i<x.length;i++){double t=i/(double)rate;x[i]=(float)(.15*Math.sin(2*Math.PI*1000*t)+(t>=8&&t<14?.3:.015)*Math.sin(2*Math.PI*300*t));}
+        var a=new AudioEngine.Audio(x,rate,1);var out=SectionIntelligence.apply(a,1);assertTrue(out.active()>=2);assertTrue(out.maxLow()>0&&out.maxLow()<=1.4);
+    }
+    @Test public void creativeEvaluationRejectsNoBenefit(){
+        double[] bands=new double[19];java.util.Arrays.fill(bands,.04);var s=new QualityIntelligence.Signature(bands,new double[19],new double[19],3,3,10,80,true);var c=new ProducerTone.Choice("Creative Clarity","test",1,1);
+        var m=new AudioEngine.Metrics(-14,-2,-2,-17,0,.9,0);var p=new ProducerPro.Plan("Dynamic Presence","","test");
+        assertFalse(CreativeEvaluation.assess(s,s,p,c,m,m,0,0).eligible());
+    }
+    @Test public void v2PreservesSourceAndCeiling() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v2"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
 }

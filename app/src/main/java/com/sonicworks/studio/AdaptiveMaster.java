@@ -9,10 +9,10 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Conservative deterministic mastering. All decisions are inspectable, no trained model. */
 final class AdaptiveMaster {
     private record Profile(double[] eq, double balance, double crest, boolean musicEvidence, double[] fractions) {}
-    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise,CreativeTone.Outcome creative,ProducerTone.Focus focus,double producerBenefit,int clicksRepaired,String restoration,ProductionProfiles.Tone production,MixPolish.Outcome polish,DetailDynamics.Outcome detail) {}
+    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise,CreativeTone.Outcome creative,ProducerTone.Focus focus,double producerBenefit,int clicksRepaired,String restoration,ProductionProfiles.Tone production,MixPolish.Outcome polish,DetailDynamics.Outcome detail,SectionIntelligence.Outcome sections,QualityIntelligence.Signature signature) {}
     private static final double[] FREQ={85,280,1000,3200,8500};
     private static final Locale LOCALE=Locale.US;
-    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro");}
+    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Adaptive Sections");}
     private static Biquad band(int rate,double hz,double q){
         double w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
         return new Biquad(al,0,-al,1+al,-2*c,1-al);
@@ -181,7 +181,8 @@ final class AdaptiveMaster {
         MixPolish.Outcome polish=adaptive&&MixPolish.enabled(e.mode())?MixPolish.apply(a,e.mode(),strength,before.correlation()):null;
         if(adaptive&&pro!=null&&!pro.mix().isEmpty())polish=MixPolish.apply(a,pro.mix(),strength*.65,before.correlation());
         DetailDynamics.Outcome detail=adaptive&&DetailDynamics.enabled(e.mode())?DetailDynamics.apply(a,e.mode(),strength):adaptive&&pro!=null&&!pro.detail().isEmpty()?DetailDynamics.apply(a,pro.detail(),strength*.65):null;
-        double[] dynamic=adaptive&&p.musicEvidence&&!MixPolish.enabled(e.mode())&&!DetailDynamics.enabled(e.mode())&&(pro==null||!pro.active())?dynamicEq(a,p.fractions,strength):new double[2];
+        SectionIntelligence.Outcome sections=adaptive&&e.mode().equals("Adaptive Sections")?SectionIntelligence.apply(a,strength):null;
+        double[] dynamic=adaptive&&p.musicEvidence&&sections==null&&!MixPolish.enabled(e.mode())&&!DetailDynamics.enabled(e.mode())&&(pro==null||!pro.active())?dynamicEq(a,p.fractions,strength):new double[2];
         double compression=0;
         Metrics mid=pure?before:analyse(a,false);
         // Never compress an already dense or quiet recording purely to hit a target.
@@ -220,16 +221,16 @@ final class AdaptiveMaster {
             score-=Math.min(1.8,improvement*.65);
             score+=.10*(dynamic[0]+dynamic[1]);
         }
-        double residual=0,attackLoss=0,producerBenefit=0;
+        double residual=0,attackLoss=0,producerBenefit=0;QualityIntelligence.Signature measured=null;
         if(quality!=null){
-            QualityIntelligence.Signature measured=pure?quality.source():QualityIntelligence.signature(a);
+            measured=pure?quality.source():QualityIntelligence.signature(a);
             residual=QualityIntelligence.residual(quality,measured);
             if(adaptive&&producer!=null)producerBenefit=pro==null?ProducerTone.benefit(producer,measured,before,after):ProducerPro.benefit(pro,producer,quality.source(),measured,before,after);
             attackLoss=Math.max(0,quality.source().transientIndex()-measured.transientIndex());
             score+=residual+.35*attackLoss;
             if(adaptive&&attackLoss>2){pass=false;guard="short-time attack crest loss > 2 dB";}
         }
-        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss,noise,creative,focus,producerBenefit,clicksRepaired,restorationReport,production,polish,detail);
+        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss,noise,creative,focus,producerBenefit,clicksRepaired,restorationReport,production,polish,detail,sections,measured);
     }
     private static void validateBell(double hz,double gain,double q,int rate)throws IOException{
         if(!Double.isFinite(hz)||!Double.isFinite(gain)||!Double.isFinite(q)||hz<20||hz>20000||Math.abs(gain)>6||q<.3||q>8)throw new IOException("Invalid parametric EQ settings");
@@ -253,12 +254,12 @@ final class AdaptiveMaster {
         progress.accept(18,"Assessing tonal balance and dynamics");
         Profile p=mastering&&strength>0?profile(a,before,strength):new Profile(new double[5],0,before.samplePeak()-before.rms(),false,new double[5]);
         boolean tonal=Arrays.stream(p.eq).anyMatch(v->Math.abs(v)>.2)||Math.abs(p.balance)>.2;
-        boolean preview=e.mode().equals("Adaptive Preview")||e.mode().equals("Clarity Preview")||CreativeTone.creative(e.mode())||e.mode().equals("Section Master")||e.mode().equals("Presence Focus")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode());
+        boolean preview=e.mode().equals("Adaptive Preview")||e.mode().equals("Clarity Preview")||CreativeTone.creative(e.mode())||e.mode().equals("Section Master")||e.mode().equals("Presence Focus")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Adaptive Sections");
         Restoration.Plan restoration=Restoration.enabled(e.mode())&&strength>0?Restoration.assess(a):null;
         boolean restoreTrial=restoration!=null&&restoration.active();
         QualityIntelligence.Plan quality=(mastering||restoreTrial)&&strength>0&&!e.mode().equals("Natural Master")?QualityIntelligence.plan(QualityIntelligence.signature(a),strength):null;
-        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
-        ProducerPro.Plan pro=e.mode().equals("Auto Producer Pro")&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
+        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
+        ProducerPro.Plan pro=(e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2"))&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
         boolean producerTrial=producer!=null&&(!producer.mode().equals("None")||(pro!=null&&pro.active()));
         boolean evidence=quality!=null&&(quality.bands().length>0||(quality.source().broadband()&&(quality.source().highEvent()>4||quality.source().lowEvent()>5)));
         boolean tryAdaptive=mastering&&!e.mode().equals("Natural Master")&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||tonal||evidence||(p.musicEvidence&&(e.mode().equals("Auto Studio")||e.mode().equals("Enhanced Master")))||preview||producerTrial)||restoreTrial;
@@ -279,8 +280,10 @@ final class AdaptiveMaster {
             comparison=String.format(LOCALE,"\nPreservation score %.3f / %s; adaptive score %.3f / %s (lower is preferred).\nAdaptive trial: loudness %.2f LUFS; peak %.2f dBTP; static EQ %s; dynamic reductions %.2f / %.2f dB; compressor %.2f dB; limiter %.2f dB.",base.score,base.guard,alt.score,alt.guard,alt.metrics.lufs(),alt.metrics.estimatedPeak(),Arrays.toString(alt.eq),alt.dynamic[0],alt.dynamic[1],alt.compression,alt.limiting);
             comparison+=String.format(LOCALE,"\nResidual tonal/event penalty: %.3f → %.3f; attack crest loss %.2f / %.2f dB.",base.residual,alt.residual,base.attackLoss,alt.attackLoss);
             boolean creativePass=producerTrial&&alt.producerBenefit>.12&&alt.score<=base.score+.45&&alt.attackLoss<=1.5;
+            if(e.mode().equals("Auto Producer Pro v2")&&pro!=null&&alt.signature!=null){CreativeEvaluation.Assessment assessment=CreativeEvaluation.assess(quality.source(),alt.signature,pro,producer,before,alt.metrics,alt.score-base.score,alt.attackLoss);creativePass=assessment.eligible();comparison+="\n"+assessment.describe();}
             if(alt.polish!=null)comparison+="\nAdaptive trial "+alt.polish.describe();
             if(alt.detail!=null)comparison+="\nAdaptive trial "+alt.detail.describe();
+            if(alt.sections!=null)comparison+="\nAdaptive trial "+alt.sections.describe();
             if(producer!=null)comparison+=String.format(LOCALE,"\nProducer directional benefit %.3f; creative acceptance %s (technical guard also required).",alt.producerBenefit,creativePass?"eligible":"not eligible");
             if(alt.acceptable&&(preview||restoreTrial||creativePass||!base.acceptable||alt.score<base.score-(e.mode().equals("Enhanced Master")?.05:.12))){chosen=alt;if(cached&&keepAlternate&&base.acceptable){alternate=a;alternateInfo=base;}a=trial;decision=preview?"Adaptive audition selected by user; technical safety guards passed.":restoreTrial?"Evidence-gated restoration trial selected; technical guards passed. Confirm by listening.":creativePass?"Producer tonal intent met directional and safety checks; confirm by listening.":"Adaptive candidate selected by bounded technical score; confirm by listening.";}
             else{progress.accept(72,cached?"Retaining preservation candidate":"Restoring preservation candidate (memory fallback)");if(cached){if(keepAlternate&&alt.acceptable){alternate=trial;alternateInfo=alt;}}else chosen=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,false);decision=alt.acceptable?"Adaptive rejected: measured score improvement did not exceed the selection margin.":"Adaptive rejected: "+alt.guard;}
@@ -293,11 +296,12 @@ final class AdaptiveMaster {
             e.mode(),chosen.name,decision,before.lufs(),after.lufs(),e.target(),before.estimatedPeak(),after.estimatedPeak(),chosen.gain,chosen.trim,chosen.compression,chosen.limiting,chosen.eq[0],chosen.eq[1],chosen.eq[2],chosen.eq[3],chosen.eq[4],e.bass(),e.treble(),chosen.balance,
             mastering&&Math.abs(after.lufs()-e.target())>1?"Loudness target not forced. ":"",before.clips()>0?"Near-full-scale input samples detected; this does not restore clipped detail.":"");
         report+=String.format(LOCALE,"\nDynamic low-mid / high-band max reduction %.2f / %.2f dB.\nSource band energy ratios (overlapping filters): %s",chosen.dynamic[0],chosen.dynamic[1],Arrays.toString(Arrays.stream(p.fractions).map(v->Math.round(v*1000)/1000.0).toArray()))+comparison;
-        if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(chosen.name.equals("Adaptive")?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
+        if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(quality.bands().length==0?" (no filters required).":chosen.name.equals("Adaptive")&&mastering?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
         if(e.mode().equals("Clarity Preview")&&chosen.name.equals("Adaptive"))report+="\nCenter-channel low-mid cut and presence lift applied; affects any centered source, not isolated vocals.";
         if(producer!=null)report+="\nProducer suggestion: "+producer.describe()+"\nCreative profile selection is heuristic and audition-based; no genre or vocal classification.";
         if(restoration!=null)report+="\n"+restoration.describe()+"\n"+(chosen.restoration!=null?chosen.restoration:"No restoration applied.");
         if(pro!=null)report+="\n"+pro.describe();
+        if(chosen.sections!=null)report+="\n"+chosen.sections.describe();
         if(chosen.detail!=null)report+="\n"+chosen.detail.describe();
         if(chosen.polish!=null)report+="\n"+chosen.polish.describe();
         if(chosen.production!=null)report+="\n"+chosen.production.describe();
@@ -311,6 +315,7 @@ final class AdaptiveMaster {
         if(e.mode().startsWith("Hum Repair"))report+="\nUser-selected narrow notch at fundamental and first two harmonics. Compare with source; musical bass can be affected.";
         report+=String.format(LOCALE,"\nEngine timing: source analysis %.2f s; preservation %.2f s; adaptive trial / fallback %.2f s.\nSecond candidate buffer: %s. Alternate audition: %s.",(analysed-started)/1e9,(baseDone-analysed)/1e9,(trialsDone-baseDone)/1e9,cached?"retained without re-render":"not allocated",alternate!=null?"available":"not available");
         progress.accept(92,"Preparing preview");
+        report=report.replaceAll("(?<![0-9.])-0\\.0+(?![0-9])", "0.00");
         return new Result(a,before,after,report,alternate,alternateInfo==null?null:alternateInfo.metrics,alternateInfo==null?null:alternateInfo.name);
     }
 }
