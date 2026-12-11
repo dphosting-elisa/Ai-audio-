@@ -122,4 +122,23 @@ public class AudioEngineTest {
     @Test public void monoMonitorCancelsAntiphase() throws Exception {
         var a=tone(.2);for(int i=1;i<a.pcm().length;i+=2)a.pcm()[i]=-a.pcm()[i];MonitorAudio.apply(a,"Mono");for(float v:a.pcm())assertEquals(0,v,0);
     }
+    @Test public void creativeZeroStrengthExact() throws Exception {
+        var a=tone(.2);var original=a.pcm().clone();CreativeTone.apply(a,"Creative Depth",0,1);assertArrayEquals(original,a.pcm(),0);
+    }
+    @Test public void creativeDepthIsBoundedAndSafe() throws Exception {
+        var a=tone(.2);var copy=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,1,-14,-1,"Creative Depth");var r=AudioEngine.render(a,e);
+        assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(copy,a.pcm(),0);assertTrue(r.report().contains("Creative/section processing"));
+    }
+    @Test public void manualBellAttenuatesTarget() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Manual",1000,-4,1);var r=AudioEngine.render(a,e);
+        assertEquals(-4,r.after().rms()-r.before().rms(),.15);
+    }
+    @Test public void sectionAdaptationIsBounded() throws Exception {
+        int rate=16000;float[] x=new float[rate*6];for(int i=0;i<x.length;i++)x[i]=(float)(.08*Math.sin(2*Math.PI*1800*i/rate)+(i>=rate*2&&i<rate*3?.12:.004)*Math.sin(2*Math.PI*300*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);var o=CreativeTone.apply(a,"Section Master",1,1);assertTrue(o.localCut()>=0&&o.localCut()<=1.80001);assertTrue(o.activeBlocks()>0);for(float v:x)assertTrue(Float.isFinite(v));
+    }
+    @Test public void manualBellInvalidRejected() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Manual",1000,9,1);
+        try{AudioEngine.render(a,e);fail("Invalid EQ accepted");}catch(IOException expected){}
+    }
 }

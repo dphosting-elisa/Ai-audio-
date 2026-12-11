@@ -1,4 +1,4 @@
-# SonicWorks Studio — 0.6.0 development test
+# SonicWorks Studio — 0.7.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
@@ -30,3 +30,6 @@ Sampled third-octave spectral analysis, conservative persistent spectral excess 
 
 ## v0.6
 Reuse full-source metrics in studio render, gain-only intermediate/signature reuse, fused three-phase interpolation, conditional second candidate buffer with heap reserve and low-memory fallback, stage timings. Both safe candidates can be auditioned from temporary previews when retained; selected master alone is exported. Mono/small-speaker/phone monitor filters are preview-only; switching A/B resets monitoring. Explicit Noise Repair uses quiet-window spectral estimate, linked STFT attenuation up to 4 dB and overlap-add; it skips insufficient quiet-window evidence and can affect quiet musical content. No semantic separation, no speaker-specific calibration. Actual performance and noise quality require physical-device tests.
+
+## v0.7
+Creative Clarity, Warmth and Depth are explicit intentional tonal modes; they prefer their safe adaptive candidate without requiring a better technical score. Section Master uses one-second low-mid energy blocks with smooth gain transitions, not semantic musical sections. One manual parametric bell (40 Hz–12 kHz UI range, ±6 dB, Q 0.3–8), included in undo/redo. Dynamic EQ control-rate updates every eight samples; no change to final 4x peak estimator. Buffered WAV writes, original preview reused with playback attenuation, alternate preview generated on demand. Verified alternate PCM retained in memory when available until new render/import; separate direct alternate WAV/FLAC export. Detailed diagnostics collapsible; copy report retains all information. Preview-only monitor filters still excluded from export. No persistent project storage or compressed FLAC yet. Measure performance and listen on device.

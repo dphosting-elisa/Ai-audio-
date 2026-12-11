@@ -9,10 +9,10 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Conservative deterministic mastering. All decisions are inspectable, no trained model. */
 final class AdaptiveMaster {
     private record Profile(double[] eq, double balance, double crest, boolean musicEvidence, double[] fractions) {}
-    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise) {}
+    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise,CreativeTone.Outcome creative) {}
     private static final double[] FREQ={85,280,1000,3200,8500};
     private static final Locale LOCALE=Locale.US;
-    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview");}
+    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode());}
     private static Biquad band(int rate,double hz,double q){
         double w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
         return new Biquad(al,0,-al,1+al,-2*c,1-al);
@@ -56,9 +56,9 @@ final class AdaptiveMaster {
     }
     private static void prepare(Audio original,Audio a,Edit e,double[] mean,Profile p,boolean adaptive)throws IOException{
         int ch=a.channels(),rate=a.rate();float[] out=a.pcm(),src=original.pcm();
-        Biquad[] lo=new Biquad[ch],hi=new Biquad[ch];Biquad[][] eq=new Biquad[ch][5];
+        Biquad[] lo=new Biquad[ch],hi=new Biquad[ch],manualBell=new Biquad[ch];Biquad[][] eq=new Biquad[ch][5];
         for(int c=0;c<ch;c++){
-            lo[c]=shelf(rate,160,e.bass(),false);hi[c]=shelf(rate,4500,e.treble(),true);
+            lo[c]=shelf(rate,160,e.bass(),false);hi[c]=shelf(rate,4500,e.treble(),true);if(e.bellDb()!=0)manualBell[c]=bell(rate,e.bellHz(),e.bellDb(),e.bellQ());
             if(adaptive)for(int k=0;k<5;k++)if(Math.abs(p.eq[k])>.01&&FREQ[k]<rate*.42)eq[c][k]=bell(rate,FREQ[k],p.eq[k],.85);
         }
         double fi=Math.min(a.frames(),Math.max(0,e.fadeIn())*rate),fo=Math.min(a.frames(),Math.max(0,e.fadeOut())*rate);
@@ -68,7 +68,7 @@ final class AdaptiveMaster {
             double fade=(fi>0?Math.min(1,i/fi):1)*(fo>0?Math.min(1,(a.frames()-1-i)/fo):1);
             for(int c=0;c<ch;c++){
                 double x=src[(i+e.start())*ch+c]-mean[c];
-                if(e.bass()!=0)x=lo[c].tick(x);if(e.treble()!=0)x=hi[c].tick(x);
+                if(e.bass()!=0)x=lo[c].tick(x);if(e.treble()!=0)x=hi[c].tick(x);if(manualBell[c]!=null)x=manualBell[c].tick(x);
                 if(adaptive)for(int k=0;k<5;k++)if(eq[c][k]!=null)x=eq[c][k].tick(x);
                 out[i*ch+c]=(float)(x*fade*(c==0?left:right));
             }
@@ -81,7 +81,7 @@ final class AdaptiveMaster {
         double[] hz={280,6200},maxDb={1.1,1.4};
         Biquad[][] filters=new Biquad[2][ch];
         for(int k=0;k<2;k++)for(int c=0;c<ch;c++)filters[k][c]=band(rate,hz[k],1.1);
-        double[] env={0,0},g={0,0};double total=0;
+        double[] env={0,0},g={0,0},goals={0,0},mixes={0,0},steps={0,0};double total=0;
         double detect=1-Math.exp(-1.0/(rate*.065)),attack=1-Math.exp(-1.0/(rate*.045)),release=1-Math.exp(-1.0/(rate*.28));
         double[] frame=new double[ch];double[][] filtered=new double[2][ch];
         for(int i=0;i<a.frames();i++){
@@ -93,10 +93,13 @@ final class AdaptiveMaster {
                 double bp=0;for(int c=0;c<ch;c++){filtered[k][c]=filters[k][c].tick(frame[c]);bp+=filtered[k][c]*filtered[k][c]/ch;}
                 env[k]+=detect*(bp-env[k]);
                 double ratio=env[k]/Math.max(1e-12,total),threshold=Math.max(k==0?.24:.07,fractions[k==0?1:4]*2.8);
-                double excess=total>1e-5?10*Math.log10(Math.max(1e-12,ratio/threshold)):0;
-                double goal=clamp(excess*.32,0,maxDb[k]*strength);
-                g[k]+=(goal>g[k]?attack:release)*(goal-g[k]);result[k]=Math.max(result[k],g[k]);
-                double mix=amp(-g[k])-1;
+                if((i&7)==0){
+                    double excess=total>1e-5?10*Math.log10(Math.max(1e-12,ratio/threshold)):0;
+                    goals[k]=clamp(excess*.32,0,maxDb[k]*strength);
+                    steps[k]=(amp(-g[k])-1-mixes[k])/8;
+                }
+                g[k]+=(goals[k]>g[k]?attack:release)*(goals[k]-g[k]);result[k]=Math.max(result[k],g[k]);
+                mixes[k]+=steps[k];double mix=mixes[k];
                 for(int c=0;c<ch;c++)frame[c]+=filtered[k][c]*mix;
             }
             for(int c=0;c<ch;c++)a.pcm()[i*ch+c]=(float)frame[c];
@@ -161,7 +164,7 @@ final class AdaptiveMaster {
     private static Candidate candidate(Audio original,Audio a,Edit e,Metrics before,double[] mean,Profile p,QualityIntelligence.Plan quality,boolean adaptive)throws IOException{
         double strength=clamp(e.strength(),0,1);
         boolean mastering=isMastering(e);
-        boolean pure=!adaptive&&e.fadeIn()==0&&e.fadeOut()==0&&e.bass()==0&&e.treble()==0&&Arrays.stream(mean).allMatch(v->v==0)&&!e.mode().startsWith("Hum Repair")&&!e.mode().equals("Rumble Repair")&&!e.mode().equals("Noise Repair");
+        boolean pure=!adaptive&&e.fadeIn()==0&&e.fadeOut()==0&&e.bass()==0&&e.treble()==0&&e.bellDb()==0&&Arrays.stream(mean).allMatch(v->v==0)&&!e.mode().startsWith("Hum Repair")&&!e.mode().equals("Rumble Repair")&&!e.mode().equals("Noise Repair");
         prepare(original,a,e,mean,p,adaptive);
         if(e.mode().equals("Hum Repair 50 Hz"))StudioDiagnostics.hum(a,50,strength);
         if(e.mode().equals("Hum Repair 60 Hz"))StudioDiagnostics.hum(a,60,strength);
@@ -169,6 +172,7 @@ final class AdaptiveMaster {
         NoiseRepair.Outcome noise=e.mode().equals("Noise Repair")?NoiseRepair.process(a,strength):null;
         if(adaptive&&quality!=null)QualityIntelligence.resonance(a,quality);
         if(adaptive&&e.mode().equals("Clarity Preview"))QualityIntelligence.clarity(a,strength);
+        CreativeTone.Outcome creative=adaptive&&(CreativeTone.creative(e.mode())||e.mode().equals("Section Master"))?CreativeTone.apply(a,e.mode(),strength,before.correlation()):null;
         double[] dynamic=adaptive&&p.musicEvidence?dynamicEq(a,p.fractions,strength):new double[2];
         double compression=0;
         Metrics mid=pure?before:analyse(a,false);
@@ -203,7 +207,7 @@ final class AdaptiveMaster {
         if(adaptive&&crestLoss>3.5){pass=false;guard="crest factor loss > 3.5 dB";}
         if(adaptive&&after.correlation()<before.correlation()-.10){pass=false;guard="stereo correlation fell by > 0.10";}
         if(adaptive&&p.musicEvidence){
-            Profile measured=profile(a,after,strength);double improvement=0;
+            Profile measured=Arrays.stream(p.eq).anyMatch(v->v<-.1)?profile(a,after,strength):null;double improvement=0;
             for(int k=0;k<5;k++)if(p.eq[k]<-.1)improvement+=Math.max(0,Math.min(1.5,10*Math.log10(Math.max(1e-12,p.fractions[k])/Math.max(1e-12,measured.fractions[k]))));
             score-=Math.min(1.8,improvement*.65);
             score+=.10*(dynamic[0]+dynamic[1]);
@@ -216,10 +220,11 @@ final class AdaptiveMaster {
             score+=residual+.35*attackLoss;
             if(adaptive&&attackLoss>2){pass=false;guard="short-time attack crest loss > 2 dB";}
         }
-        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss,noise);
+        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss,noise,creative);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics knownSource,boolean keepAlternate)throws IOException{
         long started=System.nanoTime();
+        if(!Double.isFinite(e.bellHz())||!Double.isFinite(e.bellDb())||!Double.isFinite(e.bellQ())||e.bellHz()<20||e.bellHz()>20000||Math.abs(e.bellDb())>6||e.bellQ()<.3||e.bellQ()>8)throw new IOException("Invalid parametric EQ settings");
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         progress.accept(5,"Analysing selected source");
         int ch=original.channels();float[] data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);Audio a=new Audio(data,original.rate(),ch);
@@ -233,7 +238,7 @@ final class AdaptiveMaster {
         progress.accept(18,"Assessing tonal balance and dynamics");
         Profile p=mastering&&strength>0?profile(a,before,strength):new Profile(new double[5],0,before.samplePeak()-before.rms(),false,new double[5]);
         boolean tonal=Arrays.stream(p.eq).anyMatch(v->Math.abs(v)>.2)||Math.abs(p.balance)>.2;
-        boolean preview=e.mode().equals("Adaptive Preview")||e.mode().equals("Clarity Preview");
+        boolean preview=e.mode().equals("Adaptive Preview")||e.mode().equals("Clarity Preview")||CreativeTone.creative(e.mode())||e.mode().equals("Section Master");
         QualityIntelligence.Plan quality=mastering&&strength>0&&!e.mode().equals("Natural Master")?QualityIntelligence.plan(QualityIntelligence.signature(a),strength):null;
         boolean evidence=quality!=null&&(quality.bands().length>0||(quality.source().broadband()&&(quality.source().highEvent()>4||quality.source().lowEvent()>5)));
         boolean tryAdaptive=mastering&&!e.mode().equals("Natural Master")&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||tonal||evidence||(p.musicEvidence&&(e.mode().equals("Auto Studio")||e.mode().equals("Enhanced Master")))||preview);
@@ -266,6 +271,8 @@ final class AdaptiveMaster {
         report+=String.format(LOCALE,"\nDynamic low-mid / high-band max reduction %.2f / %.2f dB.\nSource band energy ratios (overlapping filters): %s",chosen.dynamic[0],chosen.dynamic[1],Arrays.toString(Arrays.stream(p.fractions).map(v->Math.round(v*1000)/1000.0).toArray()))+comparison;
         if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(chosen.name.equals("Adaptive")?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
         if(e.mode().equals("Clarity Preview")&&chosen.name.equals("Adaptive"))report+="\nCenter-channel low-mid cut and presence lift applied; affects any centered source, not isolated vocals.";
+        if(chosen.creative!=null)report+="\n"+chosen.creative.describe()+"\nUser-selected sound character / local correction; not proof of vocal separation or musical section recognition.";
+        if(e.bellDb()!=0)report+=String.format(LOCALE,"\nManual parametric bell %.0f Hz, %+.1f dB, Q %.2f.",e.bellHz(),e.bellDb(),e.bellQ());
         if(chosen.noise!=null)report+=String.format(LOCALE,"\nNoise repair: %s Quiet-window gap %.1f dB; max spectral cut %.2f dB.",chosen.noise.detail(),chosen.noise.quietGap(),chosen.noise.maxCut());
         if(e.mode().equals("Rumble Repair"))report+="\nUser-selected 25 Hz high-pass blend applied; check sub-bass by listening.";
         if(e.mode().startsWith("Hum Repair"))report+="\nUser-selected narrow notch at fundamental and first two harmonics. Compare with source; musical bass can be affected.";

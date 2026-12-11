@@ -11,7 +11,8 @@ public final class AudioEngine {
         public double seconds() { return frames() / (double) rate; }
     }
     public record Metrics(double lufs, double samplePeak, double estimatedPeak, double rms, double dc, double correlation, int clips) {}
-    public record Edit(int start, int end, double fadeIn, double fadeOut, double bass, double treble, double gain, double strength, double target, double ceiling, String mode) {
+    public record Edit(int start, int end, double fadeIn, double fadeOut, double bass, double treble, double gain, double strength, double target, double ceiling, String mode,double bellHz,double bellDb,double bellQ) {
+        public Edit(int start,int end,double fadeIn,double fadeOut,double bass,double treble,double gain,double strength,double target,double ceiling,String mode){this(start,end,fadeIn,fadeOut,bass,treble,gain,strength,target,ceiling,mode,1000,0,1);}
         public static Edit initial(Audio a) { return new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Manual"); }
     }
     public record Result(Audio audio, Metrics before, Metrics after, String report, Audio alternate, Metrics alternateMetrics, String alternateName) {
@@ -76,11 +77,15 @@ public final class AudioEngine {
         le16(o,1);le16(o,a.channels);le32(o,a.rate);le32(o,a.rate*a.channels*step);le16(o,a.channels*step);le16(o,bits);
         o.writeBytes("data");le32(o,n);
         java.util.Random rng=new java.util.Random(0x534f4e49);
-        for(int i=0;i<a.pcm.length;i++){
-            if((i&65535)==0) interrupt();
-            double x=a.pcm[i]*gain*scale+(dither?rng.nextDouble()-rng.nextDouble():0);
-            int q=(int)clamp(Math.rint(x),-scale,scale-1);
-            o.writeByte(q);o.writeByte(q>>8);if(bits==24)o.writeByte(q>>16);
+        byte[] buffer=new byte[16384*step];
+        for(int base=0;base<a.pcm.length;base+=16384){
+            interrupt();int count=Math.min(16384,a.pcm.length-base),pos=0;
+            for(int i=0;i<count;i++){
+                double x=a.pcm[base+i]*gain*scale+(dither?rng.nextDouble()-rng.nextDouble():0);
+                int q=(int)clamp(Math.rint(x),-scale,scale-1);
+                buffer[pos++]=(byte)q;buffer[pos++]=(byte)(q>>8);if(bits==24)buffer[pos++]=(byte)(q>>16);
+            }
+            o.write(buffer,0,pos);
         }
         if((n&1)!=0)o.writeByte(0);
         o.flush();
