@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private TextView title,subtitle,status,metrics,report,time,modeLabel,abLabel,selection;
     private Button play,ab,undoButton,redoButton,export,open,runButton,applyButton; private Spinner modePicker,exportFormat; private final ArrayList<LinearLayout> pages=new ArrayList<>(); private final ArrayList<Button> tabs=new ArrayList<>(); private ScrollView studioScroll;
     private ProgressBar progress; private WaveView wave; private SeekBar seek,start,end,fadeIn,fadeOut,bass,treble,gain,strength,bellFrequency,bellGain,bellQ,bell2Frequency,bell2Gain,bell2Q,bell3Frequency,bell3Gain,bell3Q; private EqView eqView; private AudioEngine.Audio alternateAudio; private AudioEngine.Metrics alternateMetrics; private double alternateScale=1,sourceVolume=1; private Button exportAlternate; private TextView analysisSummary;
-    private volatile boolean stopBatch=false; private boolean batchActive=false; private Button batchStop; private QualityIntelligence.Translation sourceTranslation,outputTranslation; private TextView modeHelp; private float[][] sourceWave,outputWave; private Spinner target,ceiling,batchModePicker; private StudioDiagnostics.Scan sourceScan,outputScan,referenceScan; private TextView detailScan,referenceLabel,batchLabel; private SpectrumView spectrum; private SectionView sectionView; private Button referenceApply,batchRun,batchPick; private final ArrayList<Uri> batchUris=new ArrayList<>(); private Uri sourceUri; private String sourceHash; private Button checkpointSave,checkpointOpen; private TextView checkpointLabel;
+    private volatile boolean stopBatch=false; private boolean batchActive=false; private Button batchStop; private QualityIntelligence.Translation sourceTranslation,outputTranslation; private TextView modeHelp; private float[][] sourceWave,outputWave; private Spinner target,ceiling,batchModePicker; private StudioDiagnostics.Scan sourceScan,outputScan,referenceScan; private TextView detailScan,referenceLabel,batchLabel; private SpectrumView spectrum; private SectionView sectionView; private Button referenceApply,batchRun,batchPick; private final ArrayList<Uri> batchUris=new ArrayList<>(); private Uri sourceUri; private String sourceHash; private Button checkpointSave,checkpointOpen; private TextView checkpointLabel; private org.json.JSONObject pendingRecovery; private boolean checkpointReady=false; private AudioEngine.Audio checkedExportAudio; private double checkedExportPeak;
     private int position=0;
     private final Runnable ticker=new Runnable(){public void run(){if(closed)return;refreshTransport();handler.postDelayed(this,150);}};
 
@@ -62,10 +62,10 @@ public class MainActivity extends Activity {
     private void build(){
         LinearLayout shell=column();shell.setBackgroundColor(BG);shell.setPadding(dp(12),dp(10),dp(12),dp(8));
         ScrollView scroll=new ScrollView(this);studioScroll=scroll;scroll.setFillViewport(true);LinearLayout root=column();root.setPadding(dp(3),dp(8),dp(3),dp(12));scroll.addView(root);
-        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.9.0 TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.9.1 TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout studio=column(),editor=column(),analysis=column(),delivery=column();for(LinearLayout page:new LinearLayout[]{studio,editor,analysis,delivery}){pages.add(page);add(root,page,-2);}LinearLayout p=panel(studio,"SOURCE & TRANSPORT");
         title=text(fileName,18,TEXT,true);title.setMaxLines(2);add(p,title,-2);subtitle=text("Import WAV, FLAC or supported audio",12,MUTED,false);add(p,subtitle,-2);gap(p,12);
-        open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recover project",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);checkpointLabel=text("Project saves source reference and edit settings; render again after recovery.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
+        open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recover project",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recover project.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
         wave=new WaveView();add(p,wave,136);gap(p,5);
         seek=new SeekBar(this);seek.setMax(10000);seek.setThumbTintList(ColorStateList.valueOf(ACCENT));seek.setProgressTintList(ColorStateList.valueOf(ACCENT));seek.setContentDescription("Playback position");add(p,seek,32);controls.add(seek);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user)seekFraction(v/10000.0);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
@@ -152,12 +152,17 @@ public class MainActivity extends Activity {
     private void pick(){pickAudio(1,false);}
     private void pickAudio(int request,boolean multi){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/octet-stream"});i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi);startActivityForResult(i,request);}
     private void save(){saveCandidate(false);}
-    private void saveCandidate(boolean alt){if(rendered==null||busy||(alt&&alternateAudio==null))return;boolean flac=exportFormat.getSelectedItem().toString().equals("FLAC");Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(flac?"audio/flac":"audio/wav");i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("(?i)[.][a-z0-9]+$","")+" - SonicWorks"+(alt?" - "+alternateName:"")+"."+(flac?"flac":"wav"));startActivityForResult(i,alt?(flac?8:7):(flac?3:2));}
+    private void saveCandidate(boolean alt){if(rendered==null||busy||(alt&&alternateAudio==null))return;boolean flac=exportFormat.getSelectedItem().toString().equals("FLAC");
+        AudioEngine.Audio a=alt?alternateAudio:rendered.audio();double ceiling=applied.ceiling();checkedExportAudio=null;setBusy(true,"Checking export peak before creating file…");
+        worker.execute(()->{try{double peak=ExportGuard.verify(a,ceiling);runOnUiThread(()->{if(!closed){checkedExportAudio=a;checkedExportPeak=peak;setBusy(false,"Peak check passed. Choose export destination.");openExportPicker(alt,flac);}});}
+            catch(Throwable e){runOnUiThread(()->{if(!closed)error(e);});}});
+    }
+    private void openExportPicker(boolean alt,boolean flac){Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(flac?"audio/flac":"audio/wav");i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("(?i)[.][a-z0-9]+$","")+" - SonicWorks"+(alt?" - "+alternateName:"")+"."+(flac?"flac":"wav"));startActivityForResult(i,alt?(flac?8:7):(flac?3:2));}
     @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null)return;
+        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null){if(request==9)pendingRecovery=null;checkedExportAudio=null;return;}
         if(request==5){batchUris.clear();android.content.ClipData clip=data.getClipData();if(clip!=null){for(int i=0;i<clip.getItemCount()&&i<50;i++){Uri u=clip.getItemAt(i).getUri();if(u!=null&&!batchUris.contains(u))batchUris.add(u);}}else if(data.getData()!=null)batchUris.add(data.getData());batchLabel.setText(batchUris.size()+" selected (maximum 50 per batch). Existing studio recording stays unchanged.");enable();return;}
         Uri uri=data.getData();if(uri==null)return;
-        if(request==1){try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}importAudio(uri); }else if((request==2||request==3||request==7||request==8)&&rendered!=null){if(uri.equals(sourceUri)){error(new IOException("Choose a new destination, not the source file."));return;}exportAudio(uri,request==3||request==8,request==7||request==8);}
+        if(request==1){retainSourcePermission(uri,data);importAudio(uri); }else if(request==9){org.json.JSONObject j=pendingRecovery;pendingRecovery=null;if(j!=null){retainSourcePermission(uri,data);importAudio(uri,j);}}else if((request==2||request==3||request==7||request==8)&&rendered!=null){if(uri.equals(sourceUri)){checkedExportAudio=null;error(new IOException("Choose a new destination, not the source file."));return;}exportAudio(uri,request==3||request==8,request==7||request==8);}
         else if(request==4)loadReference(uri);else if(request==6)runBatch(uri);
     }
     private String name(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())return c.getString(0);}catch(Exception ignored){}return "Recording.wav";}
@@ -169,23 +174,25 @@ public class MainActivity extends Activity {
             try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){if(in==null)throw new IOException("Cannot open file");byte[] b=new byte[65536];long total=0;int got;while((got=in.read(b))!=-1){AudioEngine.interrupt();total+=got;if(total>120_000_000)throw new IOException("File exceeds test build import limit (120 MB)");out.write(b,0,got);digest.update(b,0,got);}}
             String hash=hex(digest.digest());if(checkpoint!=null&&!hash.equals(checkpoint.getString("sha256")))throw new IOException("Saved source has changed; project not reopened.");
             AudioImporter.Imported imported=AudioImporter.read(tmp);AudioEngine.Audio audio=imported.audio();AudioEngine.Metrics m=AudioEngine.analyse(audio);StudioDiagnostics.Scan scan=StudioDiagnostics.scan(audio);QualityIntelligence.Translation translation=QualityIntelligence.translation(audio);preview=preview(audio,Math.min(1,AudioEngine.amp(-.2-m.estimatedPeak())));float[][] w=AudioEngine.waveform(audio,512);AudioEngine.Edit restored=checkpoint==null?null:decodeEdit(checkpoint,audio);File p=preview;
-            runOnUiThread(()->{if(closed){p.delete();return;}releasePlayer();delete(originalPreview);delete(masterPreview);clearAlternateAndMonitor();source=audio;sourceVolume=1;sourceUri=uri;sourceHash=hash;sourceMetrics=m;sourceScan=scan;sourceTranslation=translation;outputScan=null;outputTranslation=null;sourceWave=w;outputWave=null;rendered=null;originalPreview=p;masterPreview=null;fileName=n;master=false;position=0;applied=AudioEngine.Edit.initial(audio);mode="Manual";undo.clear();redo.clear();setWidgets(applied);modePicker.setSelection(0);mode="Auto Studio";modeLabel.setText("Auto Studio • ready");if(restored!=null){setWidgets(restored);exportFormat.setSelection("FLAC".equals(checkpoint.optString("format"))?1:0);modeLabel.setText(restored.mode()+" • recovered, not rendered");}wave.data=w;wave.invalidate();subtitle.setText(String.format(Locale.US,"%d Hz  •  %s  •  %.1f seconds",audio.rate(),audio.channels()==2?"Stereo":"Mono",audio.seconds()));metrics.setText(format(m));refreshScan();report.setText(imported.detail()+"\nSource analysed. Choose an automatic mode or apply manual edits.");setBusy(false,restored==null?"Ready to edit.":"Project recovered. Run selected mode to regenerate master.");if(restored!=null)checkpointLabel.setText("Recovered verified source and edit settings. Render not stored.");preparePlayer(0,false);});preview=null;
-        }catch(Throwable e){delete(preview);runOnUiThread(()->{if(!closed)error(e);});}finally{delete(tmp);}
+            runOnUiThread(()->{if(closed){p.delete();return;}releasePlayer();delete(originalPreview);delete(masterPreview);clearAlternateAndMonitor();checkpointReady=false;checkedExportAudio=null;source=audio;sourceVolume=1;sourceUri=uri;sourceHash=hash;sourceMetrics=m;sourceScan=scan;sourceTranslation=translation;outputScan=null;outputTranslation=null;sourceWave=w;outputWave=null;rendered=null;originalPreview=p;masterPreview=null;fileName=n;master=false;position=0;applied=AudioEngine.Edit.initial(audio);mode="Manual";undo.clear();redo.clear();setWidgets(applied);modePicker.setSelection(0);mode="Auto Studio";modeLabel.setText("Auto Studio • ready");if(restored!=null){setWidgets(restored);exportFormat.setSelection("FLAC".equals(checkpoint.optString("format"))?1:0);modeLabel.setText(restored.mode()+" • recovered, not rendered");}wave.data=w;wave.invalidate();subtitle.setText(String.format(Locale.US,"%d Hz  •  %s  •  %.1f seconds",audio.rate(),audio.channels()==2?"Stereo":"Mono",audio.seconds()));metrics.setText(format(m));refreshScan();report.setText(imported.detail()+"\nSource analysed. Choose an automatic mode or apply manual edits.");setBusy(false,restored==null?"Ready to edit.":"Project recovered. Run selected mode to regenerate master.");checkpointReady=true;saveCheckpoint(false);if(restored!=null)status.setText("Project recovered. Run selected mode to regenerate master.");preparePlayer(0,false);});preview=null;
+        }catch(Throwable e){delete(preview);runOnUiThread(()->{if(!closed){error(e);if(checkpoint!=null)checkpointLabel.setText("Recovery failed: "+e.getMessage()+". Tap Recover to retry or locate original.");}});}finally{delete(tmp);}
     });}
     private static String hex(byte[] bytes){StringBuilder s=new StringBuilder(bytes.length*2);for(byte b:bytes)s.append(String.format(Locale.US,"%02x",b&255));return s.toString();}
-    private void saveCheckpoint(){
-        if(source==null||busy||sourceUri==null||sourceHash==null)return;
+    private void retainSourcePermission(Uri uri,Intent data){try{getContentResolver().takePersistableUriPermission(uri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}}
+    private boolean hasSourcePermission(Uri uri){for(android.content.UriPermission perm:getContentResolver().getPersistedUriPermissions())if(perm.getUri().equals(uri)&&perm.isReadPermission())return true;return false;}
+    private void saveCheckpoint(){saveCheckpoint(true);}
+    private void saveCheckpoint(boolean manual){
+        if(source==null||busy||sourceUri==null||sourceHash==null||!checkpointReady||pendingRecovery!=null)return;
         try{
-            boolean granted=false;for(android.content.UriPermission perm:getContentResolver().getPersistedUriPermissions())if(perm.getUri().equals(sourceUri)&&perm.isReadPermission())granted=true;
-            if(!granted)throw new IOException("Source provider did not grant persistent read access. Reopen using Android Files.");
+            boolean granted=hasSourcePermission(sourceUri);
             AudioEngine.Edit e=requested(modePicker.getSelectedItem().toString());
             if(e.start()>=e.end())throw new IOException("Invalid trim range");
-            org.json.JSONObject j=new org.json.JSONObject();j.put("version",1);j.put("uri",sourceUri.toString());j.put("sha256",sourceHash);j.put("rate",source.rate());j.put("channels",source.channels());j.put("frames",source.frames());j.put("mode",e.mode());j.put("format",exportFormat.getSelectedItem().toString());
+            org.json.JSONObject j=new org.json.JSONObject();j.put("version",1);j.put("uri",sourceUri.toString());j.put("name",fileName);j.put("persistent",granted);j.put("sha256",sourceHash);j.put("rate",source.rate());j.put("channels",source.channels());j.put("frames",source.frames());j.put("mode",e.mode());j.put("format",exportFormat.getSelectedItem().toString());
             org.json.JSONArray values=new org.json.JSONArray();for(double v:new double[]{e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),e.target(),e.ceiling(),e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q()})values.put(v);
             j.put("edit",values);
             if(!getPreferences(0).edit().putString("checkpoint",j.toString()).commit())throw new IOException("Checkpoint storage failed");
-            checkpointLabel.setText("Saved: "+fileName+" • edit settings and source identity.");enable();status.setText("Project checkpoint saved.");
-        }catch(Exception e){error(e);}
+            checkpointLabel.setText("Saved: "+fileName+(granted?" • recovery ready.":" • reselect original file when recovering."));enable();if(manual)status.setText("Project checkpoint saved.");
+        }catch(Exception e){checkpointLabel.setText("Checkpoint not saved: "+e.getMessage());if(manual)error(e);}
     }
     private AudioEngine.Edit decodeEdit(org.json.JSONObject j,AudioEngine.Audio a)throws Exception{
         if(j.getInt("version")!=1||j.getInt("rate")!=a.rate()||j.getInt("channels")!=a.channels()||j.getInt("frames")!=a.frames())throw new IOException("Checkpoint source format mismatch");
@@ -196,14 +203,17 @@ public class MainActivity extends Activity {
     }
     private void recoverCheckpoint(){
         if(busy)return;try{org.json.JSONObject j=new org.json.JSONObject(getPreferences(0).getString("checkpoint",""));
-            Runnable load=()->importAudio(Uri.parse(j.optString("uri")),j);
-            if(source!=null)new AlertDialog.Builder(this).setTitle("Recover saved project?").setMessage("This replaces the current in-memory project. Existing exported files remain unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Recover",(d,w)->load.run()).show();else load.run();
+            Uri uri=Uri.parse(j.optString("uri"));
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Recover saved project").setMessage(j.optString("name","Saved recording")+"\nRestores settings and verifies the original file. Render again after recovery.").setNegativeButton("Cancel",null).setNeutralButton("Locate original",(d,w)->locateRecovery(j));
+            if(hasSourcePermission(uri))dialog.setPositiveButton("Recover",(d,w)->importAudio(uri,j));else dialog.setMessage(j.optString("name","Saved recording")+"\nFile access is not persistent. Locate the same original audio to recover settings.");
+            dialog.show();
         }catch(Exception e){error(e);}
     }
+    private void locateRecovery(org.json.JSONObject j){pendingRecovery=j;pickAudio(9,false);}
+    @Override protected void onPause(){if(!busy&&pendingRecovery==null)saveCheckpoint(false);super.onPause();}
     private File preview(AudioEngine.Audio audio,double scale)throws IOException{File f=File.createTempFile("preview-",".wav",getCacheDir());try(OutputStream o=new FileOutputStream(f)){AudioEngine.writeWav(o,audio,16,scale,true);}catch(IOException|RuntimeException e){f.delete();throw e;}return f;}
     private record VerifiedExport(double peak,long bytes,String sha){}
-    private VerifiedExport writeVerified(Uri uri,AudioEngine.Audio a,boolean flac,double ceiling)throws Exception{
-        double peak=ExportGuard.verify(a,ceiling);
+    private VerifiedExport writeVerified(Uri uri,AudioEngine.Audio a,boolean flac,double peak)throws Exception{
         java.security.MessageDigest written=java.security.MessageDigest.getInstance("SHA-256");
         try(OutputStream dest=getContentResolver().openOutputStream(uri,"w")){
             if(dest==null)throw new IOException("Cannot open destination");
@@ -222,8 +232,8 @@ public class MainActivity extends Activity {
     }
     private void exportAudio(Uri uri,boolean flac,boolean alt){
         AudioEngine.Audio a=alt?alternateAudio:rendered.audio();if(a==null){error(new IOException("Alternate candidate no longer available"));return;}
-        double ceiling=applied.ceiling();setBusy(true,"Independent peak check and verified export…");
-        worker.execute(()->{try{VerifiedExport v=writeVerified(uri,a,flac,ceiling);
+        if(checkedExportAudio!=a){error(new IOException("Export preflight no longer matches master; retry export."));return;}double peak=checkedExportPeak;checkedExportAudio=null;setBusy(true,"Writing and verifying export…");
+        worker.execute(()->{try{VerifiedExport v=writeVerified(uri,a,flac,peak);
             runOnUiThread(()->{if(!closed){String info=String.format(Locale.US,"Export verified • %s • independent 32-tap peak %.2f dBTP (estimate) • %,d bytes",flac?"FLAC":"WAV",v.peak(),v.bytes());report.append("\n\n"+info+"\nSHA-256: "+v.sha());setBusy(false,info);}});
         }catch(Throwable e){runOnUiThread(()->{if(!closed){error(new IOException("Export not verified. Check destination for an incomplete file. "+e.getMessage(),e));}});}});
     }
@@ -253,7 +263,7 @@ public class MainActivity extends Activity {
             File f2=mp;String altName=r.alternateName();AudioEngine.Result selected=new AudioEngine.Result(r.audio(),r.before(),r.after(),r.report());runOnUiThread(()->{if(closed){f2.delete();return;}
                 releasePlayer();delete(masterPreview);clearAlternateAndMonitor();masterPreview=f2;sourceVolume=sourceAttenuation;alternateAudio=r.alternate();alternateMetrics=r.alternateMetrics();alternateScale=ag;alternateName=altName==null?"":altName;alternateButton.setText("Audition alternate candidate"+(altName==null?"":" • "+altName));
                 if(history==1){undo.pop();redo.push(applied);}else if(history==2){redo.pop();undo.push(applied);}else if(!edit.equals(applied)){undo.push(applied);redo.clear();}
-                rendered=selected;outputScan=outScan;outputTranslation=outTranslation;outputWave=w;refreshScan();applied=edit;setWidgets(edit);master=true;position=0;wave.data=w;wave.invalidate();metrics.setText("BEFORE (selected source)   "+db(before)+" LUFS\nAFTER\n"+format(r.after()));report.setText(r.report()+String.format(Locale.US,"\nRender and analysis time %.1f seconds.\nSelected preview %.2f s; output diagnostics %.2f s. Alternate preview generated on demand.",elapsed,previewSeconds,diagnosticSeconds)+"\nA/B: "+(match?"loudness matched by attenuation (subject to preview peak safety).":"not matched; source too quiet.")+"\nExport uses full rendered level, not preview attenuation.");setBusy(false,"Render complete. Listen and compare before export.");showPage(2);preparePlayer(0,false);
+                rendered=selected;outputScan=outScan;outputTranslation=outTranslation;outputWave=w;refreshScan();applied=edit;setWidgets(edit);master=true;position=0;wave.data=w;wave.invalidate();metrics.setText("BEFORE (selected source)   "+db(before)+" LUFS\nAFTER\n"+format(r.after()));report.setText(r.report()+String.format(Locale.US,"\nRender and analysis time %.1f seconds.\nSelected preview %.2f s; output diagnostics %.2f s. Alternate preview generated on demand.",elapsed,previewSeconds,diagnosticSeconds)+"\nA/B: "+(match?"loudness matched by attenuation (subject to preview peak safety).":"not matched; source too quiet.")+"\nExport uses full rendered level, not preview attenuation.");setBusy(false,"Render complete. Listen and compare before export.");saveCheckpoint(false);showPage(2);preparePlayer(0,false);
             });mp=null;
         }catch(Throwable e){delete(mp);runOnUiThread(()->{if(!closed){error(e);preparePlayer(0,false);}});}
     });}
@@ -334,9 +344,10 @@ public class MainActivity extends Activity {
                     try{
                         AudioEngine.Audio audio=readUri(input).audio();AudioEngine.Edit edit=new AudioEngine.Edit(0,audio.frames(),0,0,0,0,0,amount,t,c,batchMode);
                         AudioEngine.Result r=AudioEngine.render(audio,edit);
+                        double checkedPeak=ExportGuard.verify(r.audio(),c);
                         output=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,flac?"audio/flac":"audio/wav",outName);
                         if(output==null||output.equals(input))throw new IOException("Destination could not create a new file");
-                        VerifiedExport verified=writeVerified(output,r.audio(),flac,c);
+                        VerifiedExport verified=writeVerified(output,r.audio(),flac,checkedPeak);
                         csv.append(csv(n)).append(',').append(csv(outName)).append(",OK,").append(r.before().lufs()).append(',').append(r.after().lufs()).append(',').append(verified.peak()).append('\n');success++;
                     }catch(Exception err){
                         if(output!=null&&!output.equals(input))try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),output);}catch(Exception ignored){}

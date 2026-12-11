@@ -181,4 +181,15 @@ public class AudioEngineTest {
         var a=tone(.3);ByteArrayOutputStream out=new ByteArrayOutputStream();FlacWriter.write(out,a);
         assertTrue(out.size()<a.pcm().length*3*.9);
     }
+    @Test public void variedFlacFixtures() throws Exception {
+        File folder=new File(System.getProperty("user.dir"),"build/codec-fixtures");folder.mkdirs();
+        for(int rate:new int[]{44100,48000,96000})for(int ch:new int[]{1,2}){
+            int frames=rate==44100&&ch==2?4096*130+37:rate+73;
+            float[] x=new float[frames*ch];java.util.Random random=new java.util.Random(rate+ch);
+            for(int i=0;i<frames;i++)for(int c=0;c<ch;c++){double v=i<frames/3?.25*Math.sin(i*2*Math.PI*(330+c*120)/rate):i<frames*2/3?.8*(random.nextDouble()*2-1):.0001*random.nextGaussian();x[i*ch+c]=(float)v;}
+            var a=new AudioEngine.Audio(x,rate,ch);String name="varied-"+rate+"-"+ch;
+            try(var o=new FileOutputStream(new File(folder,name+".flac"))){FlacWriter.write(o,a);}
+            try(var o=new FileOutputStream(new File(folder,name+".wav"))){AudioEngine.writeWav(o,a,24,1,true);}
+        }
+    }
 }
