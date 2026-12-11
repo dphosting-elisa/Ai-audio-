@@ -79,7 +79,11 @@ final class ProducerV4 {
         boolean eligible=n>=5&&benefit>=threshold&&(!eventMode||(other>=5&&bg<=.20&&benefit-bg>=.12))&&(!mode.equals("Stereo Precision")||lowSide<=.10);
         return new Check(benefit,bg,eligible,String.format(Locale.US,"target %+.3f dB (%d blocks), other-block absolute change %.3f dB (%d blocks)%s",benefit,n,bg,other,mode.equals("Stereo Precision")?String.format(Locale.US,", low-side change %+.3f dB",lowSide):""));
     }
+    record Qualified(Choice choice,Stats stats){}
     static Screen screen(Audio source,ProducerPro.Plan proposed,QualityIntelligence.Signature signature,double strength,double corr)throws IOException{
+        return screen(source,proposed,signature,strength,corr,null);
+    }
+    static Screen screen(Audio source,ProducerPro.Plan proposed,QualityIntelligence.Signature signature,double strength,double corr,List<Qualified> qualified)throws IOException{
         Choice none=new Choice("",0,0,"");
         if(source.rate()<16000||source.frames()<source.rate()*4L||strength<=0||!signature.broadband())return new Screen(none,null,"v4 screening skipped: insufficient broadband evidence or duration.");
         Context c=context(source);LinkedHashSet<String> modes=new LinkedHashSet<>();
@@ -93,7 +97,7 @@ final class ProducerV4 {
             double amount=strength*.65*fraction;Stats out=trial(source,c,mode,amount,corr);Check check=evaluate(c,out,mode);
             report.append(String.format(Locale.US,"%s %.0f%%: %s • %s\n",mode,fraction*100,check.description(),check.eligible()?"eligible":"rejected"));
             if(check.eligible()){double threshold=mode.equals("Dynamic Presence")?.10:mode.equals("Stereo Precision")?.12:.15;double merit=Math.min(3,check.benefit()/threshold)-.25*fraction;
-                if(merit>best.merit())best=new Choice(mode,fraction,merit,check.description());break;}
+                Choice choice=new Choice(mode,fraction,merit,check.description());if(qualified!=null)qualified.add(new Qualified(choice,out));if(merit>best.merit())best=choice;break;}
         }}
         report.append("v4 shortlisted: ").append(best.describe());return new Screen(best,c,report.toString());
     }
