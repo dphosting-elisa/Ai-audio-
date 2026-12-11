@@ -9,7 +9,7 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Conservative deterministic mastering. All decisions are inspectable, no trained model. */
 final class AdaptiveMaster {
     private record Profile(double[] eq, double balance, double crest, boolean musicEvidence, double[] fractions) {}
-    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss) {}
+    private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise) {}
     private static final double[] FREQ={85,280,1000,3200,8500};
     private static final Locale LOCALE=Locale.US;
     private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview");}
@@ -166,6 +166,7 @@ final class AdaptiveMaster {
         if(e.mode().equals("Hum Repair 50 Hz"))StudioDiagnostics.hum(a,50,strength);
         if(e.mode().equals("Hum Repair 60 Hz"))StudioDiagnostics.hum(a,60,strength);
         if(e.mode().equals("Rumble Repair"))QualityIntelligence.rumble(a,strength);
+        NoiseRepair.Outcome noise=e.mode().equals("Noise Repair")?NoiseRepair.process(a,strength):null;
         if(adaptive&&quality!=null)QualityIntelligence.resonance(a,quality);
         if(adaptive&&e.mode().equals("Clarity Preview"))QualityIntelligence.clarity(a,strength);
         double[] dynamic=adaptive&&p.musicEvidence?dynamicEq(a,p.fractions,strength):new double[2];
@@ -215,7 +216,7 @@ final class AdaptiveMaster {
             score+=residual+.35*attackLoss;
             if(adaptive&&attackLoss>2){pass=false;guard="short-time attack crest loss > 2 dB";}
         }
-        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss);
+        return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss,noise);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics knownSource,boolean keepAlternate)throws IOException{
         long started=System.nanoTime();
@@ -265,6 +266,7 @@ final class AdaptiveMaster {
         report+=String.format(LOCALE,"\nDynamic low-mid / high-band max reduction %.2f / %.2f dB.\nSource band energy ratios (overlapping filters): %s",chosen.dynamic[0],chosen.dynamic[1],Arrays.toString(Arrays.stream(p.fractions).map(v->Math.round(v*1000)/1000.0).toArray()))+comparison;
         if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(chosen.name.equals("Adaptive")?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
         if(e.mode().equals("Clarity Preview")&&chosen.name.equals("Adaptive"))report+="\nCenter-channel low-mid cut and presence lift applied; affects any centered source, not isolated vocals.";
+        if(chosen.noise!=null)report+=String.format(LOCALE,"\nNoise repair: %s Quiet-window gap %.1f dB; max spectral cut %.2f dB.",chosen.noise.detail(),chosen.noise.quietGap(),chosen.noise.maxCut());
         if(e.mode().equals("Rumble Repair"))report+="\nUser-selected 25 Hz high-pass blend applied; check sub-bass by listening.";
         if(e.mode().startsWith("Hum Repair"))report+="\nUser-selected narrow notch at fundamental and first two harmonics. Compare with source; musical bass can be affected.";
         report+=String.format(LOCALE,"\nEngine timing: source analysis %.2f s; preservation %.2f s; adaptive trial / fallback %.2f s.\nSecond candidate buffer: %s. Alternate audition: %s.",(analysed-started)/1e9,(baseDone-analysed)/1e9,(trialsDone-baseDone)/1e9,cached?"retained without re-render":"not allocated",alternate!=null?"available":"not available");

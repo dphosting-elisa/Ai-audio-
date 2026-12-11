@@ -1,4 +1,4 @@
-# SonicWorks Studio — 0.5.0 development test
+# SonicWorks Studio — 0.6.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
@@ -27,3 +27,6 @@ Three-second RMS spread uses a relative gate 30 dB below the loudest section rat
 
 ## v0.5 quality intelligence
 Sampled third-octave spectral analysis, conservative persistent spectral excess detection (up to two bounded peaking cuts), fixed-source residual scoring across candidates, short-time attack crest guard, mono fold-down and two bandwidth-limited energy proxies. These are technical proxies, not neural or subjective perceptual models. Explicit Clarity Preview processes the stereo center, not isolated vocals. Rumble Repair is a 25 Hz high-pass blend. Natural Master selects preservation; Enhanced Master lowers selection margin while retaining safety guards. Batch stop is between tracks; current track completes and CSV is saved. Cached A/B waveforms, render timing, full copied diagnostics. No spectral denoising or semantic section detection yet.
+
+## v0.6
+Reuse full-source metrics in studio render, gain-only intermediate/signature reuse, fused three-phase interpolation, conditional second candidate buffer with heap reserve and low-memory fallback, stage timings. Both safe candidates can be auditioned from temporary previews when retained; selected master alone is exported. Mono/small-speaker/phone monitor filters are preview-only; switching A/B resets monitoring. Explicit Noise Repair uses quiet-window spectral estimate, linked STFT attenuation up to 4 dB and overlap-add; it skips insufficient quiet-window evidence and can affect quiet musical content. No semantic separation, no speaker-specific calibration. Actual performance and noise quality require physical-device tests.

@@ -104,4 +104,22 @@ public class AudioEngineTest {
         var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Natural Master");
         var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Preservation"));assertFalse(r.report().contains("Adaptive trial:"));
     }
+    @Test public void studioAlternateRetainsBothSafeCandidates() throws Exception {
+        var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Adaptive Preview");
+        var r=AudioEngine.renderForStudio(a,e,(p,s)->{},AudioEngine.analyse(a));
+        assertTrue(r.after().estimatedPeak()<=-1);assertNotNull(r.alternate());assertTrue(r.alternateMetrics().estimatedPeak()<=-1);
+        assertNotSame(r.audio().pcm(),r.alternate().pcm());
+    }
+    @Test public void noiseRepairSkipsConstantTone() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();assertFalse(NoiseRepair.process(a,1).applied());assertArrayEquals(old,a.pcm(),0);
+    }
+    @Test public void noiseRepairBoundedAndFinite() throws Exception {
+        int rate=16000;float[] x=new float[rate*8];java.util.Random random=new java.util.Random(18);
+        for(int i=0;i<x.length;i++)x[i]=(float)(.001*random.nextGaussian()+(i>rate*2&&i<rate*6?.2*Math.sin(2*Math.PI*700*i/rate):0));
+        var a=new AudioEngine.Audio(x,rate,1);var result=NoiseRepair.process(a,1);assertTrue(result.applied());assertTrue(result.maxCut()<=4.00001);
+        for(float v:x)assertTrue(Float.isFinite(v));assertEquals(rate*8,a.frames());
+    }
+    @Test public void monoMonitorCancelsAntiphase() throws Exception {
+        var a=tone(.2);for(int i=1;i<a.pcm().length;i+=2)a.pcm()[i]=-a.pcm()[i];MonitorAudio.apply(a,"Mono");for(float v:a.pcm())assertEquals(0,v,0);
+    }
 }
