@@ -237,4 +237,27 @@ public class AudioEngineTest {
         var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Profile Acoustic");
         var r=AudioEngine.render(a,e);assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Production profile"));
     }
+    @Test public void polishZeroStrengthIsExact() throws Exception {
+        var a=tone(.2);var original=a.pcm().clone();MixPolish.apply(a,"Studio Polish",0,1);assertArrayEquals(original,a.pcm(),0);
+    }
+    @Test public void bassFocusReducesLowSideWithoutChangingCenter() throws Exception {
+        int rate=16000;float[] x=new float[rate*3*2];
+        for(int i=0;i<rate*3;i++){double m=.1*Math.sin(2*Math.PI*60*i/rate),s=.1*Math.sin(2*Math.PI*65*i/rate);x[2*i]=(float)(m+s);x[2*i+1]=(float)(m-s);}
+        var a=new AudioEngine.Audio(x,rate,2);float[] old=x.clone();var r=MixPolish.apply(a,"Bass Focus",1,.5);assertTrue(r.bassCut()>.2&&r.bassCut()<=2.00001);
+        double source=0,out=0;for(int i=0;i<x.length;i+=2){assertEquals(old[i]+old[i+1],x[i]+x[i+1],1e-7);source+=Math.pow(old[i]-old[i+1],2);out+=Math.pow(x[i]-x[i+1],2);}assertTrue(out<source);
+    }
+    @Test public void harshnessControlAttenuatesStrongHighBand() throws Exception {
+        int rate=48000;float[] x=new float[rate*2];for(int i=0;i<x.length;i++)x[i]=(float)(.12*Math.sin(2*Math.PI*5600*i/rate)+.025*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);double before=AudioEngine.analyse(a).rms();var r=MixPolish.apply(a,"Harshness Control",1,1);assertTrue(r.harshCut()>.3&&r.harshCut()<=2.00001);assertTrue(AudioEngine.analyse(a).rms()<before);
+    }
+    @Test public void polishModesRenderSafely() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();
+        for(String mode:new String[]{"Studio Polish","Stereo Precision","Transient Detail","Dynamic Presence","Harshness Control","Bass Focus"}){
+            var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,mode);var r=AudioEngine.render(a,e);
+            assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Mix Polish"));assertArrayEquals(old,a.pcm(),0);
+        }
+    }
+    @Test public void stereoPrecisionSkipsUpperLiftOnLowCorrelation() throws Exception {
+        var a=tone(.2);var r=MixPolish.apply(a,"Stereo Precision",1,.3);assertEquals(0,r.sideChange(),0);
+    }
 }

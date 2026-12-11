@@ -47,10 +47,10 @@ final class MixPolish {
                 goal[4]=attack&&i>rate/10&&slow>1e-7&&fast>slow*2?amp(clamp(10*Math.log10(fast/(slow*2))*.25,0,1.1*amount))-1:0;
                 if(Math.abs(goal[0])+Math.abs(goal[1])+Math.abs(goal[2])+Math.abs(goal[3])+Math.abs(goal[4])>.002)active++;
             }
-            for(int k=0;k<5;k++){double smoothing=k==4?fa:smooth;g[k]+=smoothing*(goal[k]-g[k]);max[k]=Math.max(max[k],Math.abs(db(1+g[k])));}
+            for(int k=0;k<5;k++){double smoothing=k==4?fa:smooth;g[k]+=smoothing*(goal[k]-g[k]);max[k]=Math.max(max[k],Math.abs(g[k]));}
             m+=pr*g[1];s+=ls*g[0]+us*g[3];
             a.pcm()[j]=(float)(m+s+hi[0]*g[2]+att[0]*g[4]);if(ch==2)a.pcm()[j+1]=(float)(m-s+hi[1]*g[2]+att[1]*g[4]);
         }
-        return new Outcome(max[0],max[1],max[2],max[3],max[4],active);
+        return new Outcome(-db(1-max[0]),db(1+max[1]),-db(1-max[2]),db(1+max[3]),db(1+max[4]),active);
     }
 }
