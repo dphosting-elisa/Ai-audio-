@@ -408,4 +408,35 @@ public class AudioEngineTest {
     @Test public void v5NarrowbandPreservation() throws Exception {
         var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v5"));assertTrue(r.report().contains("Preservation"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
     }
+    @Test public void v6SearchIncludesOrderAndStrengthAlternatives(){
+        var variants=ProducerV6.variants(.7,.7);
+        assertEquals(new ProducerV6.Variant(.7,.7,false),variants.get(0));
+        assertTrue(variants.contains(new ProducerV6.Variant(.7,.7,true)));
+        assertTrue(variants.contains(new ProducerV6.Variant(.7,1,false)));
+        assertTrue(variants.contains(new ProducerV6.Variant(.4,.7,false)));
+        assertTrue(variants.contains(new ProducerV6.Variant(.4,1,false)));
+        for(var v:variants){assertTrue(v.first()>=.4&&v.first()<=1);assertTrue(v.second()>=.4&&v.second()<=1);}
+    }
+    @Test public void v6DoesNotRewardFailedPair(){
+        boolean[] valid=new boolean[12],events=new boolean[12];java.util.Arrays.fill(valid,true);
+        var base=pairStats(.06,.01);var c=new ProducerV4.Context(new int[]{0},0,base,valid,events,events,events);
+        var a=new ProducerV4.Qualified(new ProducerV4.Choice("Dynamic Presence",.7,1,"test"),pairStats(.064,.01));
+        var b=new ProducerV4.Qualified(new ProducerV4.Choice("Stereo Precision",.7,1,"test"),pairStats(.06,.011));
+        var ok=ProducerV5.pairCheckFixed(c,a,b,pairStats(.064,.011));
+        var fail=ProducerV5.pairCheckFixed(c,a,b,pairStats(.064,.01));
+        assertTrue(ok.eligible());assertFalse(fail.eligible());
+        assertTrue(Double.isFinite(ProducerV6.pairMerit(ok,.7,.7,a.choice().mode(),b.choice().mode())));
+        assertEquals(Double.NEGATIVE_INFINITY,ProducerV6.pairMerit(fail,.7,.7,a.choice().mode(),b.choice().mode()),0);
+        assertTrue(ProducerV6.pairMerit(ok,.7,.7,a.choice().mode(),b.choice().mode())>ProducerV6.pairMerit(ok,1,1,a.choice().mode(),b.choice().mode()));
+    }
+    @Test public void v6SourceMasksRemainFixedForMarginalEvaluation(){
+        boolean[] valid=new boolean[12],events=new boolean[12];java.util.Arrays.fill(valid,true);
+        var anchor=pairStats(.06,.01);var changed=pairStats(.06,.0004);var out=pairStats(.06,.00044);
+        var c=new ProducerV4.Context(new int[]{0},0,changed,valid,events,events,events);
+        assertFalse(ProducerV4.evaluate(c,out,"Stereo Precision").eligible());
+        assertTrue(ProducerV4.evaluateAnchored(c,out,"Stereo Precision",anchor).eligible());
+    }
+    @Test public void v6NarrowbandPreservation() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v6"));assertTrue(r.report().contains("Preservation"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
 }
