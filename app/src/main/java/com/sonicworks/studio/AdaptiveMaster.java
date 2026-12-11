@@ -12,7 +12,7 @@ final class AdaptiveMaster {
     private record Candidate(String name, Metrics metrics,double gain,double compression,double limiting,double trim,double[] eq,double balance,double score,boolean acceptable,double[] dynamic,String guard,double residual,double attackLoss,NoiseRepair.Outcome noise,CreativeTone.Outcome creative,ProducerTone.Focus focus,double producerBenefit,int clicksRepaired,String restoration,ProductionProfiles.Tone production,MixPolish.Outcome polish,DetailDynamics.Outcome detail,SectionIntelligence.Outcome sections,QualityIntelligence.Signature signature,WhistleRepair.Outcome whistle) {}
     private static final double[] FREQ={85,280,1000,3200,8500};
     private static final Locale LOCALE=Locale.US;
-    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Adaptive Sections");}
+    private static boolean isMastering(Edit e){return e.mode().equals("Auto Studio")||e.mode().equals("Auto Master")||e.mode().equals("Adaptive Preview")||e.mode().equals("Natural Master")||e.mode().equals("Enhanced Master")||e.mode().equals("Clarity Preview")||e.mode().equals("Section Master")||CreativeTone.creative(e.mode())||e.mode().equals("Auto Producer")||e.mode().equals("Presence Focus")||e.mode().equals("Restore & Master")||ProductionProfiles.enabled(e.mode())||MixPolish.enabled(e.mode())||DetailDynamics.enabled(e.mode())||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4")||e.mode().equals("Adaptive Sections");}
     private static Biquad band(int rate,double hz,double q){
         double w=2*Math.PI*Math.min(hz,rate*.42)/rate,al=Math.sin(w)/(2*q),c=Math.cos(w);
         return new Biquad(al,0,-al,1+al,-2*c,1-al);
@@ -161,11 +161,11 @@ final class AdaptiveMaster {
     private static void gain(Audio a,double db)throws IOException{
         float g=(float)amp(db);for(int i=0;i<a.pcm().length;i++){if((i&65535)==0)interrupt();a.pcm()[i]*=g;}
     }
-    private static Candidate candidate(Audio original,Audio a,Edit e,Metrics before,double[] mean,Profile p,QualityIntelligence.Plan quality,ProducerTone.Choice producer,Restoration.Plan restoration,ProducerPro.Plan pro,boolean adaptive)throws IOException{
+    private static Candidate candidate(Audio original,Audio a,Edit e,Metrics before,double[] mean,Profile p,QualityIntelligence.Plan quality,ProducerTone.Choice producer,Restoration.Plan restoration,ProducerPro.Plan pro,ProducerV4.Choice v4choice,boolean adaptive)throws IOException{
         double strength=clamp(e.strength(),0,1);
         boolean mastering=isMastering(e);
         boolean pure=!adaptive&&e.fadeIn()==0&&e.fadeOut()==0&&e.bass()==0&&e.treble()==0&&e.bellDb()==0&&e.bell2Db()==0&&e.bell3Db()==0&&Arrays.stream(mean).allMatch(v->v==0)&&!e.mode().startsWith("Hum Repair")&&!e.mode().equals("Rumble Repair")&&!e.mode().equals("Noise Repair")&&!e.mode().equals("Click Repair")&&!e.mode().equals("Whistle Repair");
-        boolean v3=e.mode().equals("Auto Producer Pro v3");
+        boolean v4=e.mode().equals("Auto Producer Pro v4"),v3=e.mode().equals("Auto Producer Pro v3")||v4;
         prepare(original,a,e,mean,p,adaptive&&!v3);
         if(e.mode().equals("Hum Repair 50 Hz"))StudioDiagnostics.hum(a,50,strength);
         if(e.mode().equals("Hum Repair 60 Hz"))StudioDiagnostics.hum(a,60,strength);
@@ -176,15 +176,16 @@ final class AdaptiveMaster {
         String restorationReport=adaptive&&restoration!=null&&restoration.active()?Restoration.apply(a,restoration,strength):null;
         if(adaptive&&quality!=null&&mastering&&!v3)QualityIntelligence.resonance(a,quality);
         if(adaptive&&e.mode().equals("Clarity Preview"))QualityIntelligence.clarity(a,strength);
-        String colour=producer!=null?producer.mode():e.mode();if(e.mode().equals("Auto Producer Pro v3")||(pro!=null&&pro.active()&&!colour.equals("Section Master")))colour="None";
+        String colour=producer!=null?producer.mode():e.mode();if(v3||(pro!=null&&pro.active()&&!colour.equals("Section Master")))colour="None";
         CreativeTone.Outcome creative=adaptive&&(CreativeTone.creative(colour)||colour.equals("Section Master"))?CreativeTone.apply(a,colour,producer!=null?strength*.65:strength,before.correlation()):null;
         ProducerTone.Focus focus=adaptive&&e.mode().equals("Presence Focus")?ProducerTone.focus(a,strength,before.correlation()):null;
         ProductionProfiles.Tone production=adaptive&&ProductionProfiles.enabled(e.mode())?ProductionProfiles.apply(a,e.mode(),strength,before.correlation()):null;
         MixPolish.Outcome polish=adaptive&&MixPolish.enabled(e.mode())?MixPolish.apply(a,e.mode(),strength,before.correlation()):null;
-        if(adaptive&&pro!=null&&!pro.mix().isEmpty())polish=MixPolish.apply(a,pro.mix(),strength*.65,before.correlation());
-        DetailDynamics.Outcome detail=adaptive&&DetailDynamics.enabled(e.mode())?DetailDynamics.apply(a,e.mode(),strength):adaptive&&pro!=null&&!pro.detail().isEmpty()?DetailDynamics.apply(a,pro.detail(),strength*.65):null;
+        if(adaptive&&!v4&&pro!=null&&!pro.mix().isEmpty())polish=MixPolish.apply(a,pro.mix(),strength*.65,before.correlation());
+        DetailDynamics.Outcome detail=adaptive&&DetailDynamics.enabled(e.mode())?DetailDynamics.apply(a,e.mode(),strength):adaptive&&!v4&&pro!=null&&!pro.detail().isEmpty()?DetailDynamics.apply(a,pro.detail(),strength*.65):null;
+        if(adaptive&&v4&&v4choice!=null&&v4choice.active()){double amount=strength*.65*v4choice.fraction();if(MixPolish.enabled(v4choice.mode()))polish=MixPolish.apply(a,v4choice.mode(),amount,before.correlation());else if(DetailDynamics.enabled(v4choice.mode()))detail=DetailDynamics.apply(a,v4choice.mode(),amount);}
         SectionIntelligence.Outcome sections=adaptive&&e.mode().equals("Adaptive Sections")?SectionIntelligence.apply(a,strength):null;
-        double[] dynamic=adaptive&&p.musicEvidence&&sections==null&&!MixPolish.enabled(e.mode())&&!DetailDynamics.enabled(e.mode())&&!e.mode().equals("Auto Producer Pro v3")&&(pro==null||!pro.active())?dynamicEq(a,p.fractions,strength):new double[2];
+        double[] dynamic=adaptive&&p.musicEvidence&&sections==null&&!MixPolish.enabled(e.mode())&&!DetailDynamics.enabled(e.mode())&&!v3&&(pro==null||!pro.active())?dynamicEq(a,p.fractions,strength):new double[2];
         double compression=0;
         Metrics mid=pure?before:analyse(a,false);
         // Never compress an already dense or quiet recording purely to hit a target.
@@ -260,18 +261,19 @@ final class AdaptiveMaster {
         Restoration.Plan restoration=Restoration.enabled(e.mode())&&strength>0?Restoration.assess(a):null;
         boolean restoreTrial=restoration!=null&&restoration.active();
         QualityIntelligence.Plan quality=(mastering||restoreTrial)&&strength>0&&!e.mode().equals("Natural Master")?QualityIntelligence.plan(QualityIntelligence.signature(a),strength):null;
-        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
-        ProducerPro.Plan pro=(e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3"))&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
+        ProducerTone.Choice producer=(e.mode().equals("Auto Producer")||e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4"))&&quality!=null&&original.rate()>=12000?ProducerTone.choose(quality.source(),before.correlation(),ch):null;
+        ProducerPro.Plan pro=(e.mode().equals("Auto Producer Pro")||e.mode().equals("Auto Producer Pro v2")||e.mode().equals("Auto Producer Pro v3")||e.mode().equals("Auto Producer Pro v4"))&&producer!=null?ProducerPro.choose(quality.source(),producer,before,ch):null;
         boolean producerTrial=producer!=null&&(!producer.mode().equals("None")||(pro!=null&&pro.active()));
         boolean evidence=quality!=null&&(quality.bands().length>0||(quality.source().broadband()&&(quality.source().highEvent()>4||quality.source().lowEvent()>5)));
         boolean tryAdaptive=mastering&&!e.mode().equals("Natural Master")&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||tonal||evidence||(p.musicEvidence&&(e.mode().equals("Auto Studio")||e.mode().equals("Enhanced Master")))||preview||producerTrial)||restoreTrial;
         long analysed=System.nanoTime();
         progress.accept(30,"Rendering preservation candidate");
-        Candidate base=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,false),chosen=base;
-        long baseDone=System.nanoTime();ProcessorTrials.Screening screening=null;boolean v3=e.mode().equals("Auto Producer Pro v3");
+        Candidate base=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,null,false),chosen=base;
+        long baseDone=System.nanoTime();ProcessorTrials.Screening screening=null;boolean v3=e.mode().equals("Auto Producer Pro v3"),v4=e.mode().equals("Auto Producer Pro v4");ProducerV4.Screen v4screen=null;
+        if(v4){tryAdaptive=false;if(quality!=null&&strength>0&&before.lufs()>-55){progress.accept(42,"Searching processor strengths");v4screen=ProducerV4.screen(a,pro,quality.source(),strength,before.correlation());tryAdaptive=v4screen.selected().active();}}
         if(v3){tryAdaptive=false;if(pro!=null&&pro.active()&&strength>0&&before.lufs()>-55){progress.accept(42,"Screening individual processors on excerpts");screening=ProcessorTrials.screen(a,pro,strength,before.correlation());pro=screening.selected();tryAdaptive=pro.active();}else if(pro!=null)pro=new ProducerPro.Plan("","","No eligible source proposal.");}
         Audio alternate=null;Candidate alternateInfo=null;boolean cached=false;
-        String decision=mastering?"Preservation path; no eligible adaptive trial.":"Manual/repair path; mastering comparison not requested."; String comparison=screening==null?"":"\n"+screening.report();
+        String decision=mastering?"Preservation path; no eligible adaptive trial.":"Manual/repair path; mastering comparison not requested."; String comparison=v4screen!=null?"\n"+v4screen.report():screening==null?"":"\n"+screening.report();
         if(tryAdaptive){
             progress.accept(52,"Evaluating adaptive EQ and dynamics");
             Audio trial=a;
@@ -280,20 +282,21 @@ final class AdaptiveMaster {
             if(free>(long)data.length*4+64L*1024*1024){
                 try{trial=new Audio(new float[data.length],a.rate(),a.channels());cached=true;}catch(OutOfMemoryError ignored){trial=a;}
             }
-            Candidate alt=candidate(original,trial,e,before,mean,p,quality,producer,restoration,pro,true);
+            Candidate alt=candidate(original,trial,e,before,mean,p,quality,producer,restoration,pro,v4screen==null?null:v4screen.selected(),true);
             comparison+=String.format(LOCALE,"\nPreservation score %.3f / %s; adaptive score %.3f / %s (lower is preferred).\nAdaptive trial: loudness %.2f LUFS; peak %.2f dBTP; static EQ %s; dynamic reductions %.2f / %.2f dB; compressor %.2f dB; limiter %.2f dB.",base.score,base.guard,alt.score,alt.guard,alt.metrics.lufs(),alt.metrics.estimatedPeak(),Arrays.toString(alt.eq),alt.dynamic[0],alt.dynamic[1],alt.compression,alt.limiting);
             comparison+=String.format(LOCALE,"\nResidual tonal/event penalty: %.3f → %.3f; attack crest loss %.2f / %.2f dB.",base.residual,alt.residual,base.attackLoss,alt.attackLoss);
             boolean creativePass=producerTrial&&alt.producerBenefit>.12&&alt.score<=base.score+.45&&alt.attackLoss<=1.5;
             if(e.mode().equals("Auto Producer Pro v2")&&pro!=null&&alt.signature!=null){CreativeEvaluation.Assessment assessment=CreativeEvaluation.assess(quality.source(),alt.signature,pro,producer,before,alt.metrics,alt.score-base.score,alt.attackLoss);creativePass=assessment.eligible();comparison+="\n"+assessment.describe();}
             if(v3&&screening!=null){ProcessorTrials.Comparison verified=ProcessorTrials.verify(screening,trial);boolean usefulMix=pro.mix().isEmpty()||verified.mixUseful(),usefulDe=pro.detail().isEmpty()||verified.deEssUseful();CreativeEvaluation.Assessment checked=CreativeEvaluation.assess(quality.source(),alt.signature,pro,producer,before,alt.metrics,alt.score-base.score,alt.attackLoss);creativePass=usefulMix&&usefulDe&&checked.spectralDrift()<=1.25&&alt.attackLoss<=1&&alt.score-base.score<=.35&&alt.metrics.correlation()>=before.correlation()-.06;comparison+="\nFull-render paired excerpt verification: "+verified.describe()+" • "+(creativePass?"eligible":"not eligible");comparison+="\n"+checked.describe()+" (v3 uses paired event/direction checks rather than v2 eligibility).";}
+            if(v4&&v4screen!=null){ProducerV4.Check check=ProducerV4.evaluate(v4screen.context(),ProducerV4.measure(trial,v4screen.context().starts(),v4screen.context().length()),v4screen.selected().mode());CreativeEvaluation.Assessment checked=CreativeEvaluation.assess(quality.source(),alt.signature,pro,producer,before,alt.metrics,alt.score-base.score,alt.attackLoss);creativePass=check.eligible()&&checked.spectralDrift()<=1.25&&alt.attackLoss<=1&&alt.score-base.score<=.35&&alt.metrics.correlation()>=before.correlation()-.06;comparison+="\nv4 full-render paired verification: "+check.description()+" • "+(creativePass?"eligible":"not eligible")+"\n"+checked.describe()+" (v4 uses processor-specific eligibility).";}
             if(alt.polish!=null)comparison+="\nAdaptive trial "+alt.polish.describe();
             if(alt.detail!=null)comparison+="\nAdaptive trial "+alt.detail.describe();
             if(alt.sections!=null)comparison+="\nAdaptive trial "+alt.sections.describe();
             if(producer!=null)comparison+=String.format(LOCALE,"\nProducer directional benefit %.3f; creative acceptance %s (technical guard also required).",alt.producerBenefit,creativePass?"eligible":"not eligible");
-            if(alt.acceptable&&(v3?creativePass:preview||restoreTrial||creativePass||!base.acceptable||alt.score<base.score-(e.mode().equals("Enhanced Master")?.05:.12))){chosen=alt;if(cached&&keepAlternate&&base.acceptable){alternate=a;alternateInfo=base;}a=trial;decision=preview?"Adaptive audition selected by user; technical safety guards passed.":restoreTrial?"Evidence-gated restoration trial selected; technical guards passed. Confirm by listening.":creativePass?"Producer tonal intent met directional and safety checks; confirm by listening.":"Adaptive candidate selected by bounded technical score; confirm by listening.";}
-            else{progress.accept(72,cached?"Retaining preservation candidate":"Restoring preservation candidate (memory fallback)");if(cached){if(keepAlternate&&alt.acceptable){alternate=trial;alternateInfo=alt;}}else chosen=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,false);decision=alt.acceptable?(v3?"Adaptive rejected: paired processor verification or full-render guard margin failed.":"Adaptive rejected: measured score improvement did not exceed the selection margin."):"Adaptive rejected: "+alt.guard;}
+            if(alt.acceptable&&((v3||v4)?creativePass:preview||restoreTrial||creativePass||!base.acceptable||alt.score<base.score-(e.mode().equals("Enhanced Master")?.05:.12))){chosen=alt;if(cached&&keepAlternate&&base.acceptable){alternate=a;alternateInfo=base;}a=trial;decision=preview?"Adaptive audition selected by user; technical safety guards passed.":restoreTrial?"Evidence-gated restoration trial selected; technical guards passed. Confirm by listening.":creativePass?"Producer tonal intent met directional and safety checks; confirm by listening.":"Adaptive candidate selected by bounded technical score; confirm by listening.";}
+            else{progress.accept(72,cached?"Retaining preservation candidate":"Restoring preservation candidate (memory fallback)");if(cached){if(keepAlternate&&alt.acceptable){alternate=trial;alternateInfo=alt;}}else chosen=candidate(original,a,e,before,mean,p,quality,producer,restoration,pro,null,false);decision=alt.acceptable?((v3||v4)?"Adaptive rejected: paired processor verification or full-render guard margin failed.":"Adaptive rejected: measured score improvement did not exceed the selection margin."):"Adaptive rejected: "+alt.guard;}
         }
-        if(v3&&!tryAdaptive)decision="Preservation retained: no sampled processor earned a full-render trial.";
+        if((v3||v4)&&!tryAdaptive)decision="Preservation retained: no sampled processor earned a full-render trial.";
         long trialsDone=System.nanoTime();
         progress.accept(88,"Verifying output");
         if(!chosen.acceptable)throw new IOException("Output quality guard failed; previous render retained");
@@ -302,11 +305,12 @@ final class AdaptiveMaster {
             e.mode(),chosen.name,decision,before.lufs(),after.lufs(),e.target(),before.estimatedPeak(),after.estimatedPeak(),chosen.gain,chosen.trim,chosen.compression,chosen.limiting,chosen.eq[0],chosen.eq[1],chosen.eq[2],chosen.eq[3],chosen.eq[4],e.bass(),e.treble(),chosen.balance,
             mastering&&Math.abs(after.lufs()-e.target())>1?"Loudness target not forced. ":"",before.clips()>0?"Near-full-scale input samples detected; this does not restore clipped detail.":"");
         report+=String.format(LOCALE,"\nDynamic low-mid / high-band max reduction %.2f / %.2f dB.\nSource band energy ratios (overlapping filters): %s",chosen.dynamic[0],chosen.dynamic[1],Arrays.toString(Arrays.stream(p.fractions).map(v->Math.round(v*1000)/1000.0).toArray()))+comparison;
-        if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(quality.bands().length==0?" (no filters required).":chosen.name.equals("Adaptive")&&mastering&&!v3?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
+        if(quality!=null)report+="\nResonance trial plan: "+QualityIntelligence.describe(quality)+(quality.bands().length==0?" (no filters required).":chosen.name.equals("Adaptive")&&mastering&&!v3&&!v4?" (applied).":" (not applied).")+"\nSpectral event / resonance penalties are heuristic, not listening scores.";
         if(e.mode().equals("Clarity Preview")&&chosen.name.equals("Adaptive"))report+="\nCenter-channel low-mid cut and presence lift applied; affects any centered source, not isolated vocals.";
         if(producer!=null)report+="\nProducer suggestion: "+producer.describe()+"\nCreative profile selection is heuristic and audition-based; no genre or vocal classification.";
         if(restoration!=null)report+="\n"+restoration.describe()+"\n"+(chosen.restoration!=null?chosen.restoration:"No restoration applied.");
-        if(pro!=null)report+="\n"+pro.describe();
+        if(pro!=null&&!v4)report+="\n"+pro.describe();
+        if(v4screen!=null)report+="\nv4 selected processor: "+(chosen.name.equals("Adaptive")?v4screen.selected().describe():"Preservation; no automatic processor applied.");
         if(chosen.sections!=null)report+="\n"+chosen.sections.describe();
         if(chosen.detail!=null)report+="\n"+chosen.detail.describe();
         if(chosen.polish!=null)report+="\n"+chosen.polish.describe();
