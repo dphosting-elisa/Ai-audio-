@@ -38,6 +38,20 @@ public final class FlacWriter {
         bits.put(0,2);bits.put(0,4);bits.put(kBest,4);
         for(int i=order;i<n;i++){long v=folded(residual(x,i,order));bits.unary(v>>>kBest);bits.put(v,kBest);}
     }
+    // Explicit sample rate in each frame whenever representable (FLAC streaming subset).
+    static int rateCode(int rate){
+        switch(rate){case 88200:return 1;case 176400:return 2;case 192000:return 3;case 8000:return 4;case 16000:return 5;case 22050:return 6;case 24000:return 7;case 32000:return 8;case 44100:return 9;case 48000:return 10;case 96000:return 11;default:break;}
+        if(rate%1000==0&&rate/1000<=255)return 12;
+        if(rate<=65535)return 13;
+        if(rate%10==0&&rate/10<=65535)return 14;
+        return 0;
+    }
+    static int blockCode(int n){
+        if(n==192)return 1;
+        for(int k=8;k<=15;k++)if(n==(256<<(k-8)))return k;
+        for(int k=2;k<=5;k++)if(n==(576<<(k-2)))return k;
+        return n<=256?6:7;
+    }
     public static void write(OutputStream dest,Audio a)throws IOException{
         int ch=a.channels(),frames=a.frames(),rate=a.rate();
         if(ch<1||ch>2||rate<8000||rate>192000||frames<16)throw new IOException("FLAC requires mono/stereo and at least 16 samples per channel");
@@ -59,7 +73,10 @@ public final class FlacWriter {
             interrupt();int n=Math.min(block,frames-start);
             for(int i=0;i<n;i++)for(int c=0;c<ch;c++)pcm[c][i]=quant(a.pcm()[(start+i)*ch+c],rng);
             ByteArrayOutputStream header=new ByteArrayOutputStream(16);DataOutputStream h=new DataOutputStream(header);
-            h.writeByte(0xff);h.writeByte(0xf8);h.writeByte(0x70);h.writeByte(((ch-1)<<4)|0x0c);utf8(h,frame);h.writeShort(n-1);
+            int bc=blockCode(n),rc=rateCode(rate);
+            h.writeByte(0xff);h.writeByte(0xf8);h.writeByte((bc<<4)|rc);h.writeByte(((ch-1)<<4)|0x0c);utf8(h,frame);
+            if(bc==6)h.writeByte(n-1);else if(bc==7)h.writeShort(n-1);
+            if(rc==12)h.writeByte(rate/1000);else if(rc==13)h.writeShort(rate);else if(rc==14)h.writeShort(rate/10);
             byte[] hb=header.toByteArray();ByteArrayOutputStream body=new ByteArrayOutputStream(n*ch*3+32);DataOutputStream d=new DataOutputStream(body);
             d.write(hb);d.writeByte(crc8(hb));
             Bits bits=new Bits(body);for(int c=0;c<ch;c++)subframe(bits,pcm[c],n);bits.finish();

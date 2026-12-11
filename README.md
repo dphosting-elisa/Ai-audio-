@@ -42,3 +42,6 @@ FLAC fixed predictor (orders 1/2) and Rice coding with verbatim fallback; same d
 
 ## v0.9.1 recovery and export preflight
 Automatically saves the last-project checkpoint after successful import/render and on normal Activity pause when idle. If persistent source permission is unavailable, Locate original allows a hash-verified reselect. Existing checkpoints remain readable; no recovery of an unsaved pre-update session. Export peak check occurs before opening destination picker or creating a batch document. Failed writes may still leave incomplete single-export files; success means read-back checksum passed, not device-player compatibility. Additional FLAC/WAV fixtures include mono/stereo, 44.1/48/96 kHz, varying signals, partial final blocks and frame numbers above 127. No bit-depth reduction.
+
+## v0.9.2 FLAC header compatibility
+Write explicit sample-rate frame codes whenever representable and standard block-size codes when available (rather than always using STREAMINFO rate and explicit 16-bit block length). Retain 24-bit predictive compression and PCM/dither identity. Addresses a streaming-subset compatibility weakness, not a confirmed diagnosis of Samsung playback failure. Includes v0.9.1 recovery and export preflight fixes.

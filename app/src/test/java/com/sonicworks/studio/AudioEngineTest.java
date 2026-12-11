@@ -192,4 +192,11 @@ public class AudioEngineTest {
             try(var o=new FileOutputStream(new File(folder,name+".wav"))){AudioEngine.writeWav(o,a,24,1,true);}
         }
     }
+    @Test public void flacFrameHeaderUsesExplicitRateAndStandardBlockCode() throws Exception {
+        var a=tone(.3);ByteArrayOutputStream out=new ByteArrayOutputStream();FlacWriter.write(out,a);byte[] b=out.toByteArray();
+        assertEquals(0xff,b[42]&255);assertEquals(0xf8,b[43]&255);
+        assertEquals(0xca,b[44]&255);assertEquals(0x1c,b[45]&255);
+        assertEquals(9,FlacWriter.rateCode(44100));assertEquals(11,FlacWriter.rateCode(96000));assertEquals(12,FlacWriter.rateCode(64000));assertEquals(13,FlacWriter.rateCode(12345));assertEquals(14,FlacWriter.rateCode(123450));
+        assertEquals(6,FlacWriter.blockCode(37));assertEquals(7,FlacWriter.blockCode(1000));
+    }
 }
