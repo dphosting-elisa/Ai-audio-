@@ -225,6 +225,7 @@ final class AdaptiveMaster {
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics knownSource,boolean keepAlternate)throws IOException{
         long started=System.nanoTime();
         if(!Double.isFinite(e.bellHz())||!Double.isFinite(e.bellDb())||!Double.isFinite(e.bellQ())||e.bellHz()<20||e.bellHz()>20000||Math.abs(e.bellDb())>6||e.bellQ()<.3||e.bellQ()>8)throw new IOException("Invalid parametric EQ settings");
+        if(e.bellDb()!=0&&e.bellHz()>original.rate()*.42)throw new IOException("Bell frequency exceeds supported range for source sample rate");
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         progress.accept(5,"Analysing selected source");
         int ch=original.channels();float[] data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);Audio a=new Audio(data,original.rate(),ch);
