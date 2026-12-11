@@ -1,4 +1,4 @@
-# SonicWorks Studio — 0.8.0 development test
+# SonicWorks Studio — 0.9.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
@@ -36,3 +36,6 @@ Creative Clarity, Warmth and Depth are explicit intentional tonal modes; they pr
 
 ## v0.8
 Auto Producer suggests at most one creative profile based on broadband spectral ratios, correlation and local events, with bounded 65% relative intensity and candidate directional/technical checks. It compares against preservation, not every creative mode. Presence Focus uses linked side-band attenuation around 2.2 kHz where centered and side energy coexist, maximum 1.5 dB at full strength; no vocal isolation. Three manual parametric bells with combined response plot and undo/redo; same sample-rate and output guards. No learned genre classification, new peak meter, persistent projects or compressed FLAC in this release.
+
+## v0.9
+FLAC fixed predictor (orders 1/2) and Rice coding with verbatim fallback; same deterministic 24-bit PCM/dither and reference-decoder CI verification. Independent 4x 32-tap Blackman sinc export peak check (not certified), followed by SHA-256 read-back byte integrity check for single and batch exports. If stricter peak check rejects output, render with lower ceiling; no silent attenuation. A single local project checkpoint saves source URI, SHA-256 identity and current edit settings, with persistent permission required; recovery reimports verified source and restores controls, not rendered PCM or undo history. Explicit Click Repair adjusts isolated single-sample spikes only. No automatic restoration, neural models, or semantic structure recognition. File-provider and real-device testing required.

@@ -164,4 +164,21 @@ public class AudioEngineTest {
         var a=tone(.2);var old=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Manual",1000,-2,1,1000,-2,1,1000,-2,1);var r=AudioEngine.render(a,e);
         assertEquals(-6,r.after().rms()-r.before().rms(),.2);assertArrayEquals(old,a.pcm(),0);
     }
+    @Test public void independentPeakDetectsIntersampleOvershoot() throws Exception {
+        int rate=48000;float[] x=new float[rate];for(int i=0;i<x.length;i++)x[i]=(float)(.8*Math.sin(Math.PI*i/2+Math.PI/4));
+        var a=new AudioEngine.Audio(x,rate,1);double p=ExportGuard.peak(a);
+        assertTrue(p>AudioEngine.analyse(a,false).samplePeak()+2);assertTrue(p<0);
+    }
+    @Test public void exportGuardRejectsUnsafePeak() throws Exception {
+        try{ExportGuard.verify(tone(.99),-1);fail("Unsafe peak accepted");}catch(IOException expected){}
+        assertTrue(ExportGuard.verify(tone(.2),-1)<-1);
+    }
+    @Test public void isolatedClickRepairPreservesSmoothAudio() throws Exception {
+        int rate=48000;float[] x=new float[rate];for(int i=0;i<x.length;i++)x[i]=(float)(.02*Math.sin(2*Math.PI*300*i/rate));float[] expected=x.clone();x[2000]=.8f;
+        var a=new AudioEngine.Audio(x,rate,1);assertEquals(1,ClickRepair.apply(a,1));assertArrayEquals(expected,x,1e-4f);
+    }
+    @Test public void compressedFlacSmallerForTone() throws Exception {
+        var a=tone(.3);ByteArrayOutputStream out=new ByteArrayOutputStream();FlacWriter.write(out,a);
+        assertTrue(out.size()<a.pcm().length*3*.9);
+    }
 }
