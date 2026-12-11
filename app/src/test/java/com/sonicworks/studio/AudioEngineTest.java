@@ -309,4 +309,36 @@ public class AudioEngineTest {
     @Test public void v2PreservesSourceAndCeiling() throws Exception {
         var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v2"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
     }
+    @Test public void processorTrialsRejectUnchangedEvents(){
+        double[] power={1,1,1,1,1,1,1,1},ratio={.3,.3,.3,.02,.02,.02,.02,.02};
+        var s=new ProcessorTrials.Stats(1,1,1,1,1,ratio,power);boolean[] events={true,true,true,false,false,false,false,false},valid={true,true,true,true,true,true,true,true};
+        var c=ProcessorTrials.compare(s,s,"Dynamic Presence",events,valid);assertFalse(c.mixUseful());assertFalse(c.deEssUseful());
+    }
+    @Test public void processorTrialsDistinguishTargetedFromGlobalHighCut(){
+        double[] power={1,1,1,1,1,1,1,1},ratio={.3,.3,.3,.02,.02,.02,.02,.02};
+        boolean[] events={true,true,true,false,false,false,false,false},valid={true,true,true,true,true,true,true,true};
+        var s=new ProcessorTrials.Stats(1,1,1,1,1,ratio,power);
+        var targeted=new ProcessorTrials.Stats(1,1,1,1,1,new double[]{.25,.25,.25,.02,.02,.02,.02,.02},power);
+        var broad=new ProcessorTrials.Stats(1,1,1,1,1,new double[]{.25,.25,.25,.016,.016,.016,.016,.016},power);
+        assertTrue(ProcessorTrials.compare(s,targeted,"",events,valid).deEssUseful());assertFalse(ProcessorTrials.compare(s,broad,"",events,valid).deEssUseful());
+    }
+    @Test public void processorScreeningUsesFixedExcerpts() throws Exception {
+        int rate=16000;float[] x=new float[rate*12];for(int i=0;i<x.length;i++){double t=i/(double)rate;x[i]=(float)(.16*Math.sin(2*Math.PI*330*t)+.06*Math.sin(2*Math.PI*2400*t));}
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();
+        var s=ProcessorTrials.screen(a,new ProducerPro.Plan("Dynamic Presence","","test"),.8,1);
+        assertEquals(3,s.starts().length);assertEquals(rate*4,s.length());assertEquals("Dynamic Presence",s.selected().mix());assertArrayEquals(old,x,0);
+        assertFalse(ProcessorTrials.verify(s,a).mixUseful());
+    }
+    @Test public void producerV3SkipsNarrowband() throws Exception {
+        var a=tone(.2);var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v3"));
+        assertTrue(r.report().contains("no sampled processor"));assertTrue(r.after().estimatedPeak()<=-1);
+    }
+    @Test public void whistleRepairRejectsPureTone() throws Exception {
+        int rate=16000;float[] x=new float[rate*6];for(int i=0;i<x.length;i++)x[i]=(float)(.2*Math.sin(2*Math.PI*1800*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();assertFalse(WhistleRepair.apply(a,1).applied());assertArrayEquals(old,x,0);
+    }
+    @Test public void whistleRepairFindsStationaryLineInBroadband() throws Exception {
+        int rate=16000;float[] x=new float[rate*12];java.util.Random rng=new java.util.Random(51);for(int i=0;i<x.length;i++)x[i]=(float)(.1*rng.nextGaussian()+.022*Math.sin(2*Math.PI*2100*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);var out=WhistleRepair.apply(a,1);assertTrue(out.applied());assertEquals(2100,out.frequency(),5);assertTrue(out.maximum()<=3.4);
+    }
 }
