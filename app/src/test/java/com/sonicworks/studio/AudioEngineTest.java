@@ -141,4 +141,27 @@ public class AudioEngineTest {
         var a=tone(.2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Manual",1000,9,1);
         try{AudioEngine.render(a,e);fail("Invalid EQ accepted");}catch(IOException expected){}
     }
+    @Test public void producerDoesNotInferProfileFromSingleTone() throws Exception {
+        var a=tone(.2);var s=QualityIntelligence.signature(a);assertEquals("None",ProducerTone.choose(s,1,2).mode());
+    }
+    @Test public void producerChoosesClarityFromBroadbandEvidence(){
+        double[] a=new double[19];a[2]=.06;a[3]=.10;a[4]=.10;a[5]=.06;a[6]=.03;a[11]=.04;a[12]=.04;a[13]=.03;a[15]=.02;a[16]=.02;
+        var s=new QualityIntelligence.Signature(a,new double[19],new double[19],0,0,10,50,true);
+        assertEquals("Creative Clarity",ProducerTone.choose(s,.7,2).mode());
+    }
+    @Test public void producerRenderIsPeakSafe() throws Exception {
+        var a=tone(.3);float[] original=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer");var r=AudioEngine.render(a,e);
+        assertTrue(r.after().estimatedPeak()<=-1);assertTrue(r.report().contains("Producer suggestion"));assertArrayEquals(original,a.pcm(),0);
+    }
+    @Test public void presenceFocusPreservesCenterAndBoundsSideCut() throws Exception {
+        int rate=16000;float[] x=new float[rate*4*2];
+        for(int i=0;i<rate*4;i++){double m=.12*Math.sin(2*Math.PI*2200*i/rate),s=.12*Math.sin(2*Math.PI*2100*i/rate);x[2*i]=(float)(m+s);x[2*i+1]=(float)(m-s);}
+        var a=new AudioEngine.Audio(x,rate,2);float[] old=x.clone();var f=ProducerTone.focus(a,1,.6);
+        assertTrue(f.blocks()>0);assertTrue(f.maximum()>0&&f.maximum()<=1.50001);
+        for(int i=0;i<x.length;i+=2)assertEquals(old[i]+old[i+1],x[i]+x[i+1],1e-7);
+    }
+    @Test public void threeBellsCascadeAndPreserveOriginal() throws Exception {
+        var a=tone(.2);var old=a.pcm().clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,0,-14,-1,"Manual",1000,-2,1,1000,-2,1,1000,-2,1);var r=AudioEngine.render(a,e);
+        assertEquals(-6,r.after().rms()-r.before().rms(),.2);assertArrayEquals(old,a.pcm(),0);
+    }
 }

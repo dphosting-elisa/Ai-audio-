@@ -11,7 +11,8 @@ public final class AudioEngine {
         public double seconds() { return frames() / (double) rate; }
     }
     public record Metrics(double lufs, double samplePeak, double estimatedPeak, double rms, double dc, double correlation, int clips) {}
-    public record Edit(int start, int end, double fadeIn, double fadeOut, double bass, double treble, double gain, double strength, double target, double ceiling, String mode,double bellHz,double bellDb,double bellQ) {
+    public record Edit(int start, int end, double fadeIn, double fadeOut, double bass, double treble, double gain, double strength, double target, double ceiling, String mode,double bellHz,double bellDb,double bellQ,double bell2Hz,double bell2Db,double bell2Q,double bell3Hz,double bell3Db,double bell3Q) {
+        public Edit(int start,int end,double fadeIn,double fadeOut,double bass,double treble,double gain,double strength,double target,double ceiling,String mode,double bellHz,double bellDb,double bellQ){this(start,end,fadeIn,fadeOut,bass,treble,gain,strength,target,ceiling,mode,bellHz,bellDb,bellQ,300,0,1,3500,0,1);}
         public Edit(int start,int end,double fadeIn,double fadeOut,double bass,double treble,double gain,double strength,double target,double ceiling,String mode){this(start,end,fadeIn,fadeOut,bass,treble,gain,strength,target,ceiling,mode,1000,0,1);}
         public static Edit initial(Audio a) { return new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Manual"); }
     }

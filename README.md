@@ -1,4 +1,4 @@
-# SonicWorks Studio — 0.7.0 development test
+# SonicWorks Studio — 0.8.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
 
@@ -33,3 +33,6 @@ Reuse full-source metrics in studio render, gain-only intermediate/signature reu
 
 ## v0.7
 Creative Clarity, Warmth and Depth are explicit intentional tonal modes; they prefer their safe adaptive candidate without requiring a better technical score. Section Master uses one-second low-mid energy blocks with smooth gain transitions, not semantic musical sections. One manual parametric bell (40 Hz–12 kHz UI range, ±6 dB, Q 0.3–8), included in undo/redo. Dynamic EQ control-rate updates every eight samples; no change to final 4x peak estimator. Buffered WAV writes, original preview reused with playback attenuation, alternate preview generated on demand. Verified alternate PCM retained in memory when available until new render/import; separate direct alternate WAV/FLAC export. Detailed diagnostics collapsible; copy report retains all information. Preview-only monitor filters still excluded from export. No persistent project storage or compressed FLAC yet. Measure performance and listen on device.
+
+## v0.8
+Auto Producer suggests at most one creative profile based on broadband spectral ratios, correlation and local events, with bounded 65% relative intensity and candidate directional/technical checks. It compares against preservation, not every creative mode. Presence Focus uses linked side-band attenuation around 2.2 kHz where centered and side energy coexist, maximum 1.5 dB at full strength; no vocal isolation. Three manual parametric bells with combined response plot and undo/redo; same sample-rate and output guards. No learned genre classification, new peak meter, persistent projects or compressed FLAC in this release.
