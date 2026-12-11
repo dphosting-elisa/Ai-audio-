@@ -31,16 +31,19 @@ public final class StudioDiagnostics {
         double central=p[k-1]+p[k]+p[k+1],other=(p[k-4]+p[k-3]+p[k+3]+p[k+4])*.75;
         if(central<1e-15)return 0;return clamp(10*Math.log10(central/Math.max(1e-15,other)),0,60);
     }
-    public static Scan scan(Audio a)throws IOException{
-        int rate=a.rate(),ch=a.channels(),frames=a.frames();
+    record Spectrum(double[] bands,double voice,double hum50,double hum60,int windows){}
+    interface WindowReader{void read(long start,int length,float[] out)throws IOException;}
+    static Spectrum spectrum(int rate,int ch,long frames,WindowReader reader)throws IOException{
         int n=8192;while(n<rate/4&&n<65536)n<<=1;
-        int windows=Math.min(96,Math.max(1,(frames+n-1)/n));
+        int windows=(int)Math.min(96,Math.max(1,(frames+n-1)/n));
+        float[] pcm=new float[n*ch];
         double[] re=new double[n],im=new double[n],power=new double[n/2+1],window=new double[n];
         for(int i=0;i<n;i++)window[i]=.5-.5*Math.cos(2*Math.PI*i/(n-1));
         for(int w=0;w<windows;w++){
-            interrupt();int start=windows==1?0:(int)((long)w*Math.max(0,frames-n)/(windows-1));
+            interrupt();long start=windows==1?0:(long)w*Math.max(0,frames-n)/(windows-1);
+            int length=(int)Math.min(n,frames-start);reader.read(start,length,pcm);
             for(int c=0;c<ch;c++){
-                Arrays.fill(im,0);for(int i=0;i<n;i++)re[i]=i+start<frames?a.pcm()[(i+start)*ch+c]*window[i]:0;
+                Arrays.fill(im,0);for(int i=0;i<n;i++)re[i]=i<length?pcm[i*ch+c]*window[i]:0;
                 fft(re,im);for(int k=0;k<power.length;k++)power[k]+=re[k]*re[k]+im[k]*im[k];
             }
         }
@@ -51,6 +54,11 @@ public final class StudioDiagnostics {
             bands[bin]+=power[k];total+=power[k];if(hz>=300&&hz<=3500)voice+=power[k];
         }
         for(int i=0;i<bands.length;i++)bands[i]=total>0?bands[i]/total:0;
+        return new Spectrum(bands,total>0?voice/total:0,lineContrast(power,rate,n,50),lineContrast(power,rate,n,60),windows);
+    }
+    public static Scan scan(Audio a)throws IOException{
+        int rate=a.rate(),ch=a.channels(),frames=a.frames();
+        Spectrum spec=spectrum(rate,ch,frames,(start,len,out)->System.arraycopy(a.pcm(),(int)start*ch,out,0,len*ch));
         double[] sections=new double[(frames+3*rate-1)/(3*rate)];
         double l2=0,r2=0,mid=0,side=0,lfL=0,lfR=0,ll=0,rr=0,lr=0,sum=0,peak=0,chunk=0;int count=0,idx=0;
         double alpha=1-Math.exp(-2*Math.PI*120/rate);
@@ -62,7 +70,7 @@ public final class StudioDiagnostics {
             if(count==3*rate||i==frames-1){sections[idx++]=db(Math.sqrt(chunk/count));chunk=0;count=0;}
         }
         double rms=db(Math.sqrt(sum/Math.max(1,frames)));
-        return new Scan(bands,sections,peak>0?db(peak)-rms:0,db(Math.sqrt(side/Math.max(1e-20,mid))),l2+r2>1e-15?10*Math.log10(Math.max(1e-20,l2)/Math.max(1e-20,r2)):0,ll*rr>1e-20?lr/Math.sqrt(ll*rr):0,total>0?voice/total:0,lineContrast(power,rate,n,50),lineContrast(power,rate,n,60),windows);
+        return new Scan(spec.bands(),sections,peak>0?db(peak)-rms:0,db(Math.sqrt(side/Math.max(1e-20,mid))),l2+r2>1e-15?10*Math.log10(Math.max(1e-20,l2)/Math.max(1e-20,r2)):0,ll*rr>1e-20?lr/Math.sqrt(ll*rr):0,spec.voice(),spec.hum50(),spec.hum60(),spec.windows());
     }
     /** Broad reference suggestions, anchored to mid band, with no gain or target matching. */
     public static double[] referenceShelves(Scan source,Scan ref){

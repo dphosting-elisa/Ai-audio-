@@ -49,8 +49,11 @@ public final class AudioEngine {
     private static int u16(RandomAccessFile f) throws IOException { return f.readUnsignedByte() | f.readUnsignedByte()<<8; }
     private static long u32(RandomAccessFile f) throws IOException { return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt())); }
     private static String tag(RandomAccessFile f) throws IOException { byte[] b=new byte[4]; f.readFully(b); return new String(b,java.nio.charset.StandardCharsets.US_ASCII); }
-    public static Audio readWav(File file) throws IOException {
-        try(RandomAccessFile f=new RandomAccessFile(file,"r")) {
+    record WavInfo(int format,int channels,int rate,int bits,int align,long position,long bytes){
+        long frames(){return bytes/align;}
+    }
+    static WavInfo wavInfo(RandomAccessFile f)throws IOException{
+            f.seek(0);
             if(f.length()<12 || !tag(f).equals("RIFF")) throw new IOException("Only little-endian RIFF WAV is supported in this build.");
             u32(f); if(!tag(f).equals("WAVE")) throw new IOException("Not a WAVE file");
             int format=0, ch=0, rate=0, bits=0, align=0; long pos=-1, bytes=0;
@@ -74,17 +77,25 @@ public final class AudioEngine {
             if(ch<1||ch>2||rate<8000||rate>192000||pos<0||align!=ch*(bits/8)||!((format==1&&(bits==16||bits==24||bits==32))||(format==3&&bits==32))) throw new IOException("Use mono/stereo PCM 16/24/32-bit or 32-bit float WAV.");
             long count=bytes/align*ch;
             if(count<ch || bytes%align!=0) throw new IOException("Empty WAV or incomplete PCM frame data.");
+            return new WavInfo(format,ch,rate,bits,align,pos,bytes);
+    }
+    static float readPcm(DataInput in,WavInfo info)throws IOException{
+        int bits=info.bits(),format=info.format();float v;
+        if(bits==16)v=Short.reverseBytes(in.readShort())/32768f;
+        else if(bits==24){int x=in.readUnsignedByte()|in.readUnsignedByte()<<8|in.readByte()<<16;v=x/8388608f;}
+        else {int x=Integer.reverseBytes(in.readInt());v=format==3?Float.intBitsToFloat(x):x/2147483648f;}
+        if(!Float.isFinite(v)||Math.abs(v)>16)throw new IOException("Invalid or extreme floating-point PCM");
+        return v;
+    }
+    public static Audio readWav(File file)throws IOException{
+        try(RandomAccessFile f=new RandomAccessFile(file,"r")){
+            WavInfo info=wavInfo(f);int rate=info.rate(),ch=info.channels();long count=info.frames()*ch;
             checkImport(count,rate,ch,importBudget(false));
-            float[] data;try{data=new float[(int)count];}catch(OutOfMemoryError oom){throw new IOException("Not enough memory to decode WAV; try a shorter recording.",oom);} f.seek(pos);
+            float[] data;try{data=new float[(int)count];}catch(OutOfMemoryError oom){throw new IOException("Not enough memory to decode WAV; try a shorter recording.",oom);} f.seek(info.position());
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(f.getFD()),65536))){
                 for(int i=0;i<data.length;i++){
                     if((i&65535)==0) interrupt();
-                    float v;
-                    if(bits==16) v=Short.reverseBytes(in.readShort())/32768f;
-                    else if(bits==24){int x=in.readUnsignedByte()|in.readUnsignedByte()<<8|in.readByte()<<16;v=x/8388608f;}
-                    else {int x=Integer.reverseBytes(in.readInt());v=format==3?Float.intBitsToFloat(x):x/2147483648f;}
-                    if(!Float.isFinite(v)||Math.abs(v)>16) throw new IOException("Invalid or extreme floating-point PCM");
-                    data[i]=v;
+                    data[i]=readPcm(in,info);
                 }
             }
             return new Audio(data,rate,ch);
