@@ -161,6 +161,7 @@ final class AdaptiveMaster {
     private static Candidate candidate(Audio original,Audio a,Edit e,Metrics before,double[] mean,Profile p,QualityIntelligence.Plan quality,boolean adaptive)throws IOException{
         double strength=clamp(e.strength(),0,1);
         boolean mastering=isMastering(e);
+        boolean pure=!adaptive&&e.fadeIn()==0&&e.fadeOut()==0&&e.bass()==0&&e.treble()==0&&Arrays.stream(mean).allMatch(v->v==0)&&!e.mode().startsWith("Hum Repair")&&!e.mode().equals("Rumble Repair")&&!e.mode().equals("Noise Repair");
         prepare(original,a,e,mean,p,adaptive);
         if(e.mode().equals("Hum Repair 50 Hz"))StudioDiagnostics.hum(a,50,strength);
         if(e.mode().equals("Hum Repair 60 Hz"))StudioDiagnostics.hum(a,60,strength);
@@ -169,7 +170,7 @@ final class AdaptiveMaster {
         if(adaptive&&e.mode().equals("Clarity Preview"))QualityIntelligence.clarity(a,strength);
         double[] dynamic=adaptive&&p.musicEvidence?dynamicEq(a,p.fractions,strength):new double[2];
         double compression=0;
-        Metrics mid=analyse(a,false);
+        Metrics mid=pure?before:analyse(a,false);
         // Never compress an already dense or quiet recording purely to hit a target.
         if(adaptive&&mastering&&p.musicEvidence&&p.crest>14&&mid.lufs()>-45&&e.target()-mid.lufs()>1.5)
             compression=compress(a,mid.rms()+7,strength);
@@ -181,8 +182,8 @@ final class AdaptiveMaster {
             // Maximum 2 dB local reduction. Anything beyond that becomes global attenuation.
             limiting=limit(a,wanted,e.ceiling(),2*strength);
         }else{
-            Metrics peak=analyse(a);
-            if(peak.estimatedPeak()>-299)applied=Math.min(wanted,e.ceiling()-.2-peak.estimatedPeak());
+            double peak=pure?before.estimatedPeak():db(estimatedPeak(a,amp(mid.samplePeak())));
+            if(peak>-299)applied=Math.min(wanted,e.ceiling()-.2-peak);
             gain(a,applied);
         }
         Metrics after=analyse(a);
@@ -208,7 +209,7 @@ final class AdaptiveMaster {
         }
         double residual=0,attackLoss=0;
         if(quality!=null){
-            QualityIntelligence.Signature measured=QualityIntelligence.signature(a);
+            QualityIntelligence.Signature measured=pure?quality.source():QualityIntelligence.signature(a);
             residual=QualityIntelligence.residual(quality,measured);
             attackLoss=Math.max(0,quality.source().transientIndex()-measured.transientIndex());
             score+=residual+.35*attackLoss;
@@ -216,11 +217,12 @@ final class AdaptiveMaster {
         }
         return new Candidate(adaptive?"Adaptive":"Preservation",after,applied,compression,limiting,trim,adaptive?p.eq:new double[5],adaptive?p.balance:0,score,pass,dynamic,guard,residual,attackLoss);
     }
-    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress)throws IOException{
+    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics knownSource,boolean keepAlternate)throws IOException{
+        long started=System.nanoTime();
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         progress.accept(5,"Analysing selected source");
         int ch=original.channels();float[] data=Arrays.copyOfRange(original.pcm(),e.start()*ch,e.end()*ch);Audio a=new Audio(data,original.rate(),ch);
-        Metrics before=analyse(a);double strength=clamp(e.strength(),0,1);double[] mean=new double[ch];
+        Metrics before=knownSource!=null&&e.start()==0&&e.end()==original.frames()?knownSource:analyse(a);double strength=clamp(e.strength(),0,1);double[] mean=new double[ch];
         if(!e.mode().equals("Manual")&&before.dc()>.001){
             for(int i=0;i<data.length;i++){if((i&65535)==0)interrupt();mean[i%ch]+=data[i];}
             for(int c=0;c<ch;c++)mean[c]=mean[c]/a.frames()*strength;
@@ -234,17 +236,26 @@ final class AdaptiveMaster {
         QualityIntelligence.Plan quality=mastering&&strength>0&&!e.mode().equals("Natural Master")?QualityIntelligence.plan(QualityIntelligence.signature(a),strength):null;
         boolean evidence=quality!=null&&(quality.bands().length>0||(quality.source().broadband()&&(quality.source().highEvent()>4||quality.source().lowEvent()>5)));
         boolean tryAdaptive=mastering&&!e.mode().equals("Natural Master")&&strength>0&&before.lufs()>-55&&((!near&&p.crest>10)||tonal||evidence||(p.musicEvidence&&(e.mode().equals("Auto Studio")||e.mode().equals("Enhanced Master")))||preview);
+        long analysed=System.nanoTime();
         progress.accept(30,"Rendering preservation candidate");
         Candidate base=candidate(original,a,e,before,mean,p,quality,false),chosen=base;
+        long baseDone=System.nanoTime();Audio alternate=null;Candidate alternateInfo=null;boolean cached=false;
         String decision=mastering?"Preservation path; no eligible adaptive trial.":"Manual/repair path; mastering comparison not requested."; String comparison="";
         if(tryAdaptive){
             progress.accept(52,"Evaluating adaptive EQ and dynamics");
-            Candidate alt=candidate(original,a,e,before,mean,p,quality,true);
+            Audio trial=a;
+            Runtime runtime=Runtime.getRuntime();long free=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory());
+            // Keep a second buffer only if heap budget leaves 64 MiB reserve.
+            if(free>(long)data.length*4+64L*1024*1024){
+                try{trial=new Audio(new float[data.length],a.rate(),a.channels());cached=true;}catch(OutOfMemoryError ignored){trial=a;}
+            }
+            Candidate alt=candidate(original,trial,e,before,mean,p,quality,true);
             comparison=String.format(LOCALE,"\nPreservation score %.3f / %s; adaptive score %.3f / %s (lower is preferred).\nAdaptive trial: loudness %.2f LUFS; peak %.2f dBTP; static EQ %s; dynamic reductions %.2f / %.2f dB; compressor %.2f dB; limiter %.2f dB.",base.score,base.guard,alt.score,alt.guard,alt.metrics.lufs(),alt.metrics.estimatedPeak(),Arrays.toString(alt.eq),alt.dynamic[0],alt.dynamic[1],alt.compression,alt.limiting);
             comparison+=String.format(LOCALE,"\nResidual tonal/event penalty: %.3f → %.3f; attack crest loss %.2f / %.2f dB.",base.residual,alt.residual,base.attackLoss,alt.attackLoss);
-            if(alt.acceptable&&(preview||!base.acceptable||alt.score<base.score-(e.mode().equals("Enhanced Master")?.05:.12))){chosen=alt;decision=preview?"Adaptive audition selected by user; technical safety guards passed.":"Adaptive candidate selected by bounded technical score; confirm by listening.";}
-            else{progress.accept(72,"Restoring safer preservation candidate");chosen=candidate(original,a,e,before,mean,p,quality,false);decision=alt.acceptable?"Adaptive rejected: measured score improvement did not exceed the selection margin.":"Adaptive rejected: "+alt.guard;}
+            if(alt.acceptable&&(preview||!base.acceptable||alt.score<base.score-(e.mode().equals("Enhanced Master")?.05:.12))){chosen=alt;if(cached&&keepAlternate&&base.acceptable){alternate=a;alternateInfo=base;}a=trial;decision=preview?"Adaptive audition selected by user; technical safety guards passed.":"Adaptive candidate selected by bounded technical score; confirm by listening.";}
+            else{progress.accept(72,cached?"Retaining preservation candidate":"Restoring preservation candidate (memory fallback)");if(cached){if(keepAlternate&&alt.acceptable){alternate=trial;alternateInfo=alt;}}else chosen=candidate(original,a,e,before,mean,p,quality,false);decision=alt.acceptable?"Adaptive rejected: measured score improvement did not exceed the selection margin.":"Adaptive rejected: "+alt.guard;}
         }
+        long trialsDone=System.nanoTime();
         progress.accept(88,"Verifying output");
         if(!chosen.acceptable)throw new IOException("Output quality guard failed; previous render retained");
         Metrics after=chosen.metrics;
@@ -256,7 +267,8 @@ final class AdaptiveMaster {
         if(e.mode().equals("Clarity Preview")&&chosen.name.equals("Adaptive"))report+="\nCenter-channel low-mid cut and presence lift applied; affects any centered source, not isolated vocals.";
         if(e.mode().equals("Rumble Repair"))report+="\nUser-selected 25 Hz high-pass blend applied; check sub-bass by listening.";
         if(e.mode().startsWith("Hum Repair"))report+="\nUser-selected narrow notch at fundamental and first two harmonics. Compare with source; musical bass can be affected.";
+        report+=String.format(LOCALE,"\nEngine timing: source analysis %.2f s; preservation %.2f s; adaptive trial / fallback %.2f s.\nSecond candidate buffer: %s. Alternate audition: %s.",(analysed-started)/1e9,(baseDone-analysed)/1e9,(trialsDone-baseDone)/1e9,cached?"retained without re-render":"not allocated",alternate!=null?"available":"not available");
         progress.accept(92,"Preparing preview");
-        return new Result(a,before,after,report);
+        return new Result(a,before,after,report,alternate,alternateInfo==null?null:alternateInfo.metrics,alternateInfo==null?null:alternateInfo.name);
     }
 }

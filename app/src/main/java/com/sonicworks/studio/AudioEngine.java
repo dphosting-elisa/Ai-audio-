@@ -14,7 +14,9 @@ public final class AudioEngine {
     public record Edit(int start, int end, double fadeIn, double fadeOut, double bass, double treble, double gain, double strength, double target, double ceiling, String mode) {
         public static Edit initial(Audio a) { return new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Manual"); }
     }
-    public record Result(Audio audio, Metrics before, Metrics after, String report) {}
+    public record Result(Audio audio, Metrics before, Metrics after, String report, Audio alternate, Metrics alternateMetrics, String alternateName) {
+        public Result(Audio audio,Metrics before,Metrics after,String report){this(audio,before,after,report,null,null,null);}
+    }
     static double db(double a) { return a > 1e-15 ? 20*Math.log10(a) : -300; }
     static double amp(double db) { return Math.pow(10,db/20); }
     static double clamp(double v,double lo,double hi) { return Math.max(lo,Math.min(hi,v)); }
@@ -147,15 +149,19 @@ public final class AudioEngine {
             int end=Math.min(frames,base+256);double local=0;
             for(int j=Math.max(0,base-7)*ch;j<Math.min(frames,end+8)*ch;j++)local=Math.max(local,Math.abs(a.pcm[j]));
             if(local*maxWeight<=peak)continue;
-            for(int i=base;i<end;i++)for(int c=0;c<ch;c++)for(int p=0;p<3;p++){
-                double v=0;for(int t=0;t<16;t++){int j=i+t-7;if(j>=0&&j<frames)v+=a.pcm[j*ch+c]*k[p][t];}
-                peak=Math.max(peak,Math.abs(v));
+            for(int i=base;i<end;i++)for(int c=0;c<ch;c++){
+                double v0=0,v1=0,v2=0;int from=Math.max(0,7-i),to=Math.min(16,frames-i+7),j=(i+from-7)*ch+c;
+                for(int t=from;t<to;t++,j+=ch){double x=a.pcm[j];v0+=x*k[0][t];v1+=x*k[1][t];v2+=x*k[2][t];}
+                peak=Math.max(peak,Math.max(Math.abs(v0),Math.max(Math.abs(v1),Math.abs(v2))));
             }
         }return peak;
     }
     public static Result render(Audio original, Edit e) throws IOException {return render(original,e,(p,s)->{});}
     public static Result render(Audio original, Edit e,java.util.function.BiConsumer<Integer,String> progress) throws IOException {
-        return AdaptiveMaster.render(original,e,progress);
+        return AdaptiveMaster.render(original,e,progress,null,false);
+    }
+    public static Result renderForStudio(Audio original,Edit e,java.util.function.BiConsumer<Integer,String> progress,Metrics knownSource)throws IOException{
+        return AdaptiveMaster.render(original,e,progress,knownSource,true);
     }
     public static float[][] waveform(Audio a,int buckets){
         float[][] w=new float[a.channels][buckets];int frames=a.frames();
