@@ -59,4 +59,19 @@ public class AudioEngineTest {
     @Test public void diagnosticsSilenceIsFinite() throws Exception {
         var s=StudioDiagnostics.scan(new AudioEngine.Audio(new float[48000],48000,1));assertEquals(0,s.crest(),0);assertEquals(0,s.bandLimitedShare(),0);assertTrue(Double.isFinite(s.balance()));
     }
+    @Test public void rmsSpreadIsInvariantToGain() {
+        double[] source={-15,-23.4,-66.4,-300};
+        double[] boosted={-13.27,-21.67,-64.67,-300};
+        assertEquals(8.4,StudioDiagnostics.spread(source),.000001);
+        assertEquals(StudioDiagnostics.spread(source),StudioDiagnostics.spread(boosted),.000001);
+        assertEquals(0,StudioDiagnostics.spread(new double[]{-300,-300}),0);
+    }
+    @Test public void rmsSpreadMatchesActualGainScaledAudio() throws Exception {
+        int rate=8000;float[] x=new float[rate*9];
+        for(int i=0;i<x.length;i++){double level=i<rate*3?.1:i<rate*6?.04:.0005;x[i]=(float)(level*Math.sin(2*Math.PI*1000*i/rate));}
+        var a=new AudioEngine.Audio(x,rate,1);var s=StudioDiagnostics.scan(a);
+        for(int i=0;i<x.length;i++)x[i]*=1.22f;
+        var boosted=StudioDiagnostics.scan(a);
+        assertEquals(StudioDiagnostics.spread(s.sections()),StudioDiagnostics.spread(boosted.sections()),.0001);
+    }
 }

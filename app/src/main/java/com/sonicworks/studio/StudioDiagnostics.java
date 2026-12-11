@@ -9,10 +9,17 @@ public final class StudioDiagnostics {
     public static final double[] EDGES={20,60,120,250,500,1000,2000,4000,8000,16000,24000};
     public record Scan(double[] bands,double[] sections,double crest,double stereoSide,double balance,double lowMonoCorrelation,double bandLimitedShare,double hum50,double hum60,int fftWindows) {
         public String summary(){
-            return String.format(Locale.US,"Crest factor %.1f dB • L/R energy balance %+.2f dB\nSide/mid energy ratio %+.1f dB • low-frequency L/R correlation %.3f\n3-second RMS spread %.1f dB (not loudness range)\n300–3500 Hz share %.1f%% of measured 20 Hz–24 kHz energy (limited by Nyquist)\n50/60 Hz narrow-line contrast %.1f / %.1f dB (not proof of hum)\nSpectrum: %d distributed FFT windows",crest,balance,stereoSide,lowMonoCorrelation,spread(sections),bandLimitedShare*100,hum50,hum60,fftWindows);
+            return String.format(Locale.US,"Crest factor %.1f dB • L/R energy balance %+.2f dB\nSide/mid energy ratio %+.1f dB • low-frequency L/R correlation %.3f\n3-second RMS spread %.1f dB (relative 30 dB gate; not loudness range)\n300–3500 Hz share %.1f%% of measured 20 Hz–24 kHz energy (limited by Nyquist)\n50/60 Hz narrow-line contrast %.1f / %.1f dB (not proof of hum)\nSpectrum: %d distributed FFT windows",crest,balance,stereoSide,lowMonoCorrelation,spread(sections),bandLimitedShare*100,hum50,hum60,fftWindows);
         }
     }
-    static double spread(double[] a){double lo=0,hi=-300;for(double v:a)if(v>-65){lo=Math.min(lo,v);hi=Math.max(hi,v);}return hi>-299?hi-lo:0;}
+    static double spread(double[] a){
+        double hi=-300;
+        for(double v:a)if(Double.isFinite(v)&&v>-299)hi=Math.max(hi,v);
+        if(hi<=-299)return 0;
+        double lo=hi,gate=hi-30;
+        for(double v:a)if(Double.isFinite(v)&&v>=gate&&v>-299)lo=Math.min(lo,v);
+        return hi-lo;
+    }
     static void fft(double[] re,double[] im){
         int n=re.length;
         for(int i=1,j=0;i<n;i++){int b=n>>1;for(; (j&b)!=0;b>>=1)j^=b;j^=b;if(i<j){double x=re[i];re[i]=re[j];re[j]=x;x=im[i];im[i]=im[j];im[j]=x;}}
