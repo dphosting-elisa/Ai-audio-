@@ -42,7 +42,7 @@ jobs:
             flac -d -f --force-raw-format --endian=little --sign=signed -o /tmp/studio-decoded.raw "$f"
             python3 -c 'import wave,sys; a=wave.open(sys.argv[1]); assert a.readframes(a.getnframes())==open(sys.argv[2],"rb").read()' "${f%.flac}.wav" /tmp/studio-decoded.raw
           done
-      - name: Compare studio meters against FFmpeg loudnorm
+      - name: Compare studio meters against FFmpeg ebur128 and loudnorm
         run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           python3 scripts/compare-meters.py
@@ -53,7 +53,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v0.15.0-test
+          name: SonicWorks-Studio-v0.16.0-test
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

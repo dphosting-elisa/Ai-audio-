@@ -376,4 +376,36 @@ public class AudioEngineTest {
             var m=AudioEngine.analyse(AudioEngine.readWav(wav));try(var o=new java.io.PrintWriter(new File(folder,name+".txt"))){o.printf(java.util.Locale.US,"%.6f %.6f%n",m.lufs(),m.estimatedPeak());}
         }
     }
+    private ProducerV4.Stats pairStats(double presence,double side){
+        int n=12;double[] b=new double[n],l=new double[n],h=new double[n],p=new double[n],r=new double[n],s=new double[n],ls=new double[n],m=new double[n];
+        for(int i=0;i<n;i++){b[i]=.08;l[i]=.12;h[i]=.05;p[i]=presence;r[i]=.03;s[i]=side;ls[i]=.001;m[i]=.12;}
+        return new ProducerV4.Stats(b,l,h,p,r,s,ls,m);
+    }
+    @Test public void v5PairRequiresMarginalBenefitForBoth(){
+        boolean[] valid=new boolean[12],events=new boolean[12];java.util.Arrays.fill(valid,true);
+        var base=pairStats(.06,.01);
+        var c=new ProducerV4.Context(new int[]{0},0,base,valid,events,events,events);
+        var a=new ProducerV4.Qualified(new ProducerV4.Choice("Dynamic Presence",.7,1,"test"),pairStats(.064,.01));
+        var b=new ProducerV4.Qualified(new ProducerV4.Choice("Stereo Precision",.7,1,"test"),pairStats(.06,.011));
+        assertTrue(ProducerV5.pairCheck(c,a,b,pairStats(.064,.011)).eligible());
+        assertFalse(ProducerV5.pairCheck(c,a,b,pairStats(.064,.01)).eligible());
+    }
+    @Test public void v5RejectsRedundantProcessor(){
+        boolean[] valid=new boolean[12],events=new boolean[12];java.util.Arrays.fill(valid,true);
+        var base=pairStats(.06,.01);
+        var c=new ProducerV4.Context(new int[]{0},0,base,valid,events,events,events);
+        var a=new ProducerV4.Qualified(new ProducerV4.Choice("Dynamic Presence",.7,1,"test"),pairStats(.064,.011));
+        var b=new ProducerV4.Qualified(new ProducerV4.Choice("Stereo Precision",.7,1,"test"),pairStats(.064,.011));
+        var result=ProducerV5.pairCheck(c,a,b,pairStats(.064,.011));
+        assertTrue(result.totalFirst().eligible());assertTrue(result.totalSecond().eligible());assertFalse(result.eligible());
+    }
+    @Test public void v5CompatibilityLimits(){
+        assertTrue(ProducerV5.compatible("Dynamic Presence","Stereo Precision"));
+        assertFalse(ProducerV5.compatible("Dynamic Bass","Stereo Precision"));
+        assertFalse(ProducerV5.compatible("Harshness Control","Intelligent De-Esser"));
+        assertFalse(ProducerV5.compatible("Dynamic Presence","Dynamic Presence"));
+    }
+    @Test public void v5NarrowbandPreservation() throws Exception {
+        var a=tone(.2);float[] old=a.pcm().clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Auto Producer Pro v5"));assertTrue(r.report().contains("Preservation"));assertTrue(r.after().estimatedPeak()<=-1);assertArrayEquals(old,a.pcm(),0);
+    }
 }
