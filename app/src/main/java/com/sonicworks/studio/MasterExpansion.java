@@ -6,7 +6,7 @@ import static com.sonicworks.studio.AudioEngine.*;
 
 /** Full-length, bounded stage trials. Existing Producer modes stay on their original path. */
 final class MasterExpansion {
-    static boolean enabled(String mode){return switch(mode){case "Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
+    static boolean enabled(String mode){return switch(mode){case "Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
     record Reference(StudioDiagnostics.Scan scan,int rate){}
     static Edit withMode(Edit e,String mode){return new Edit(e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),e.target(),e.ceiling(),mode,e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());}
     static double drift(QualityIntelligence.Signature s,QualityIntelligence.Signature t){
@@ -52,14 +52,33 @@ final class MasterExpansion {
         }
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref)throws IOException{
-        long started=System.nanoTime();String mode=e.mode();boolean auto=mode.equals("Auto Producer Pro v7"),restore=mode.equals("Verified Restore");
+        long started=System.nanoTime();String mode=e.mode();boolean v8=mode.equals("Auto Producer Pro v8"),auto=mode.equals("Auto Producer Pro v7")||v8,restore=mode.equals("Verified Restore");
         if(mode.equals("Reference Master")&&(ref==null||ref.scan()==null))throw new IOException("Load a comparable reference recording in Analysis before using Reference Master.");
         // v7 uses the faster independently selected v4 candidate, not the expensive v6 pair search.
-        String baseMode=auto?"Auto Producer Pro v4":"Natural Master";
+        Metrics input=known!=null&&e.start()==0&&e.end()==original.frames()?known:null;
+        if(v8&&input==null){if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");input=analyse(new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels()),false);}
+        boolean dense=v8&&input!=null&&input.lufs()>-70&&Math.abs(input.lufs()-e.target())<=1.5&&input.samplePeak()-input.rms()<9;
+        String baseMode=auto&&!dense?"Auto Producer Pro v4":"Natural Master";
         Result base=AdaptiveMaster.render(original,withMode(e,baseMode),(p,s)->progress.accept(Math.min(48,p/2),"Foundation: "+s),known,false);
         if(e.strength()<=0||base.after().lufs()<=-70||base.audio().rate()<16000||base.audio().frames()<base.audio().rate()*4L)
             return new Result(base.audio(),base.before(),base.after(),mode+" • Foundation only\nExpansion skipped: zero strength, quiet/short source or unsupported sample rate.\nFoundation report:\n"+base.report());
         Session s=new Session(base,e,keepAlternate);double strength=clamp(e.strength(),0,1)*.65;
+        if(v8){s.report.append("Already-dense guard: ").append(dense?"near-target low crest; preservation foundation, automatic enhancement stages skipped.":"not triggered.").append("\n");s.report.append(ProDynamics.masking(s.current).describe()).append("\n");}
+        if(dense)auto=false;
+        if((v8&&!dense)||mode.equals("Verified Multiband")){
+            progress.accept(51,"Checking complementary band dynamics");var bands=ProDynamics.measure(s.current);
+            if(bands.count()==0)s.skip("Verified multiband","no qualifying source band events");
+            else s.trial("Verified multiband",a->ProDynamics.apply(a,bands,strength).describe(),(a,sig)->ProDynamics.verify(bands,ProDynamics.measure(a)));
+        }
+        if(mode.equals("Oversampled Harmonics")){
+            progress.accept(55,"Auditioning oversampled harmonic residual");final OversampledHarmonics.Outcome[] result=new OversampledHarmonics.Outcome[1];
+            s.trial("Oversampled harmonics (explicit audition)",a->{result[0]=OversampledHarmonics.apply(a,e.strength());return result[0].describe();},(a,sig)->{var o=result[0];return new ExpansionEvidence.Check(o.applied()&&o.residualDb()<=-32&&o.maxChange()<=.035,"Residual budget only; no measured perceptual benefit asserted.");});
+        }
+        if(mode.equals("Micro-Impulse Repair")){
+            progress.accept(55,"Checking isolated short impulses");int before=MicroRepair.count(s.current);
+            if(before==0)s.skip("Micro-impulse repair","no isolated candidates");
+            else s.trial("Micro-impulse repair",a->MicroRepair.apply(a,e.strength()).describe(),(a,sig)->{int after=MicroRepair.count(a);return new ExpansionEvidence.Check(after<before&&after<=before*.8,"Fixed detector candidate count "+before+" → "+after+"; not proof of unwanted clicks.");});
+        }
         if(auto||mode.equals("Verified Resonance")){
             progress.accept(55,"Verifying persistent resonance");var plan=QualityIntelligence.plan(s.signature,strength);
             if(plan.bands().length==0)s.skip("Resonance","no persistent broadband excess");
@@ -95,6 +114,8 @@ final class MasterExpansion {
             s.trial("Whistle repair",a->{outcome[0]=WhistleRepair.apply(a,strength);return outcome[0].describe();},(a,sig)->{if(!outcome[0].applied())return new ExpansionEvidence.Check(false,"No persistent qualifying line; unchanged.");double hz=outcome[0].frequency(),d=ExpansionEvidence.ratio(ExpansionEvidence.lineShare(dry,hz),ExpansionEvidence.lineShare(a,hz));return new ExpansionEvidence.Check(d>=.15,String.format(Locale.US,"Fixed-frequency line-energy reduction %.3f dB",d));});
         }
         progress.accept(88,"Checking expansion master");Metrics after=s.metrics;
+        boolean newPath=v8||mode.equals("Verified Multiband")||mode.equals("Oversampled Harmonics")||mode.equals("Micro-Impulse Repair");
+        if(newPath){double independent=ExportGuard.peak(s.current);double trim=Math.min(0,e.ceiling()-.20-independent);if(trim<0){double g=amp(trim);for(int i=0;i<s.current.pcm().length;i++){if((i&65535)==0)interrupt();s.current.pcm()[i]*=(float)g;}after=analyse(s.current);independent=ExportGuard.verify(s.current,e.ceiling());}s.report.append(String.format(Locale.US,"Independent 32-tap peak estimate %.3f dBTP; final independent safety trim %+.3f dB. Not certified.\n",independent,trim));if(s.alternate!=null&&ExportGuard.peak(s.alternate)>e.ceiling()+.01){s.alternate=null;s.alternateMetrics=null;}}
         if(!finite(after)||after.clips()!=0||after.estimatedPeak()>e.ceiling()+.01)throw new IOException("Expansion output safety guard failed");
         String summary=String.format(Locale.US,"%s • %s\nIntegrated loudness: %.2f → %.2f LUFS (target %.1f)\nEstimated peak: %.2f → %.2f dBTP\nFinal crest factor %.2f dB; stereo correlation %.3f; clipping proxy %d\nExpansion stages accepted %d of %d trials. Measurements are signal proxies, not listening scores.\n%s\nFoundation report (before expansion stages):\n%s\nExpansion engine time %.2f s.",mode,s.accepted>0?"Verified expansion candidate":"Foundation retained",base.before().lufs(),after.lufs(),e.target(),base.before().estimatedPeak(),after.estimatedPeak(),after.samplePeak()-after.rms(),after.correlation(),after.clips(),s.accepted,s.tried,s.report,base.report(),(System.nanoTime()-started)/1e9);
         progress.accept(92,"Preparing preview");
