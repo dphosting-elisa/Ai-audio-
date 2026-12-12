@@ -29,14 +29,15 @@ final class ProDynamics {
         return new Bands(share,rms,valid,events,count);
     }
     static Outcome apply(Audio a,Bands b,double strength)throws IOException{
-        int ch=a.channels(),rate=a.rate(),block=Math.max(1,rate/20);double[] goal=new double[3],g=new double[3],max=new double[3];double attack=1-Math.exp(-1.0/(rate*.018)),release=1-Math.exp(-1.0/(rate*.085));
+        int ch=a.channels(),rate=a.rate(),block=Math.max(1,rate/20);double[] goal=new double[3],g=new double[3],max=new double[3],minGain=new double[3];double attack=1-Math.exp(-1.0/(rate*.018)),release=1-Math.exp(-1.0/(rate*.085));
         Split[] f=new Split[ch];for(int c=0;c<ch;c++)f[c]=new Split(rate);double[] part=new double[3];int active=0;
-        if(strength<=0||b.count()==0)return new Outcome(max,0,"Linked complementary dynamics");
+        if(strength<=0||b.count()==0)return new Outcome(max,0,"Linked complementary dynamics");double cut=amp(-1.2*strength)-1;
         for(int i=0;i<a.frames();i++){if((i&16383)==0)interrupt();int idx=i/block;
-            if(i%block==0){boolean any=false;for(int k=0;k<3;k++){boolean hit=idx<b.valid().length&&b.events()[k][idx];goal[k]=hit?amp(-1.2*strength)-1:0;any|=hit;}if(any)active++;}
-            for(int k=0;k<3;k++){g[k]+=(Math.abs(goal[k])>Math.abs(g[k])?attack:release)*(goal[k]-g[k]);max[k]=Math.max(max[k],-db(1+g[k]));}
+            if(i%block==0){boolean any=false;for(int k=0;k<3;k++){boolean hit=idx<b.valid().length&&b.events()[k][idx];goal[k]=hit?cut:0;any|=hit;}if(any)active++;}
+            for(int k=0;k<3;k++){g[k]+=(Math.abs(goal[k])>Math.abs(g[k])?attack:release)*(goal[k]-g[k]);minGain[k]=Math.min(minGain[k],g[k]);}
             for(int c=0;c<ch;c++){int j=i*ch+c;double x=a.pcm()[j];f[c].tick(x,part);a.pcm()[j]=(float)(x+part[0]*g[0]+part[1]*g[1]+part[2]*g[2]);}
         }
+        for(int k=0;k<3;k++)max[k]=-db(1+minGain[k]);
         return new Outcome(max,active,"Linked complementary dynamics");
     }
     static ExpansionEvidence.Check verify(Bands src,Bands out){return verify(src,out,false);}
