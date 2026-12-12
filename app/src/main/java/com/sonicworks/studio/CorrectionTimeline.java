@@ -18,6 +18,6 @@ final class CorrectionTimeline {
         StringBuilder s=new StringBuilder("Correction timeline: accepted control targets (source time; smoothing and gain compensation may affect audio outside these intervals). "+regions.size()+" contiguous intervals.\\n");
         int n=Math.min(40,regions.size());for(int i=0;i<n;i++)s.append(regions.get(i).label(rate,offset)).append('\n');
         if(n<regions.size())s.append("Report limited to first 40; full timeline available in Studio.");
-        return s.toString().replace("\\n","\n").stripTrailing();
+        return s.toString().replace("\\n","\n").trim();
     }
 }

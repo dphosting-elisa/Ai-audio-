@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.25.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.26.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -775,5 +775,25 @@ public class AudioEngineTest {
         double before=0,after=0;for(int i=rate*5*2;i<rate*7*2;i++){before+=x[i]*x[i];after+=a.pcm()[i]*a.pcm()[i];}
         assertTrue(after<before);for(int i=0;i<frames;i++)assertEquals(a.pcm()[2*i],a.pcm()[2*i+1],0);
         var measured=AdaptiveSpectral.measure(a);assertEquals(40,measured.share().length);assertEquals(3,measured.share()[0].length);
+    }
+    @Test public void correctionTimelineMergesContiguousTargetsAndClampsEnd(){
+        var r=CorrectionTimeline.regions("Spectral 630 Hz",new boolean[]{false,true,true,false,true,true},8000,44000);
+        assertEquals(2,r.size());assertEquals(8000,r.get(0).startFrame());assertEquals(24000,r.get(0).endFrame());assertEquals(44000,r.get(1).endFrame());
+        assertTrue(r.get(0).label(16000,16000).contains("00:01.50–00:02.50"));
+        assertArrayEquals(new boolean[]{true,true,false},CorrectionTimeline.union(new boolean[][]{{true,false,false},{false,true,false}}));
+    }
+    @Test public void resultTimelineIsImmutableAndLegacyConstructorsRemain(){
+        var a=new AudioEngine.Audio(new float[16000],16000,1);
+        var regions=new java.util.ArrayList<CorrectionTimeline.Region>();regions.add(new CorrectionTimeline.Region("Test",0,8000));
+        var r=new AudioEngine.Result(a,null,null,"report",null,null,null,regions);regions.clear();assertEquals(1,r.timeline().size());
+        assertTrue(new AudioEngine.Result(a,null,null,"legacy").timeline().isEmpty());
+        try{r.timeline().clear();fail("Expected immutable timeline");}catch(UnsupportedOperationException expected){}
+    }
+    @Test public void rankedSpectralKeepsOriginalWinnerAndFrozenMasks(){
+        var m=spectralFixture(6,true,false,false);
+        var rank=AdaptiveSpectral.ranked(m,.52,true);
+        assertFalse(rank.isEmpty());assertEquals(AdaptiveSpectral.plan(m,.52,true).band(),rank.get(0).band());
+        assertSame(m,rank.get(0).source());assertEquals(8,rank.get(0).hits());
+        assertTrue(AdaptiveSpectral.ranked(spectralFixture(6,false,false,false),.52,true).isEmpty());
     }
 }
