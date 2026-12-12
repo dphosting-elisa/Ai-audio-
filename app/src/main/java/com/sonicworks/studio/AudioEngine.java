@@ -38,8 +38,10 @@ public final class AudioEngine {
         public Edit(int start,int end,double fadeIn,double fadeOut,double bass,double treble,double gain,double strength,double target,double ceiling,String mode){this(start,end,fadeIn,fadeOut,bass,treble,gain,strength,target,ceiling,mode,1000,0,1);}
         public static Edit initial(Audio a) { return new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Manual"); }
     }
-    public record Result(Audio audio, Metrics before, Metrics after, String report, Audio alternate, Metrics alternateMetrics, String alternateName) {
-        public Result(Audio audio,Metrics before,Metrics after,String report){this(audio,before,after,report,null,null,null);}
+    public record Result(Audio audio, Metrics before, Metrics after, String report, Audio alternate, Metrics alternateMetrics, String alternateName, java.util.List<CorrectionTimeline.Region> timeline) {
+        public Result{timeline=java.util.List.copyOf(timeline);}
+        public Result(Audio audio,Metrics before,Metrics after,String report){this(audio,before,after,report,null,null,null,java.util.List.of());}
+        public Result(Audio audio,Metrics before,Metrics after,String report,Audio alternate,Metrics alternateMetrics,String alternateName){this(audio,before,after,report,alternate,alternateMetrics,alternateName,java.util.List.of());}
     }
     static double db(double a) { return a > 1e-15 ? 20*Math.log10(a) : -300; }
     static double amp(double db) { return Math.pow(10,db/20); }

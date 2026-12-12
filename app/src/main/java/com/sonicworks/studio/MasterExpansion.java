@@ -20,10 +20,11 @@ final class MasterExpansion {
         var check=prior.evidence().check(a,sig);return new ExpansionEvidence.Check(check.pass(),"Cumulative re-verification — "+prior.name()+": "+check.description()+"; "+(check.pass()?"passed":"failed"));
     }
     private static final class Session {
-        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;boolean lastQualityRejected;int accepted=0,tried=0;
+        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;final ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();boolean lastQualityRejected;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
             current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
         }
+        void map(String stage,boolean[] mask,int block){timeline.addAll(CorrectionTimeline.regions(stage,mask,block,current.frames()));}
         void skip(String name,String reason){report.append(name).append(": skipped — ").append(reason).append('\n');}
         boolean allocate(){
             if(scratch!=null)return true;
@@ -124,7 +125,7 @@ final class MasterExpansion {
         if(s.accepted<2){
             var bands=ProDynamics.measure(s.current);
             if(bands.count()==0)s.skip("Verified multiband","no qualifying source band events");
-            else multi=s.trial("Verified multiband",a->ProDynamics.apply(a,bands,amount).describe(),(a,sig)->ProDynamics.verify(bands,ProDynamics.measure(a),s.nearTarget));
+            else{multi=s.trial("Verified multiband",a->ProDynamics.apply(a,bands,amount).describe(),(a,sig)->ProDynamics.verify(bands,ProDynamics.measure(a),s.nearTarget));if(multi)s.map("Multiband",CorrectionTimeline.union(bands.events()),Math.max(1,s.current.rate()/20));}
         }
         if(s.accepted<2){
             progress.accept(76,"Checking sustained low-mid contrast");
@@ -140,6 +141,7 @@ final class MasterExpansion {
                         s.report.append("One bounded lower-strength retry: primary objective passed but cumulative/general guard rejected the first candidate.\n");
                         tonal=s.trial("Intelligent tonal correction (lower strength)",a->TonalCorrection.apply(a,lower),(a,sig)->TonalCorrection.verify(lower,TonalCorrection.measureForVerification(a),s.nearTarget));
                     }
+                    if(tonal)s.map("Tonal 330 Hz",t.target(),Math.max(1,s.current.rate()/2));
                 }
             }
         }else s.skip("Intelligent tonal correction","stage budget reached");
@@ -153,16 +155,29 @@ final class MasterExpansion {
         if(s.accepted<2&&!tonal&&!sections){
             progress.accept(83,"Assessing sustained time-frequency contrast");
             long spectralStart=System.nanoTime();
-            var spectralPlan=AdaptiveSpectral.plan(AdaptiveSpectral.measure(s.current),amount,s.nearTarget);
+            var ranked=AdaptiveSpectral.ranked(AdaptiveSpectral.measure(s.current),amount,s.nearTarget);
+            var spectralPlan=ranked.isEmpty()?null:ranked.get(0);
             s.report.append(String.format(Locale.US,"Time-frequency assessment %.2f s.\n",(System.nanoTime()-spectralStart)/1e9));
-            if(!spectralPlan.active())s.skip("Adaptive spectral correction",spectralPlan.describe());
-            else s.trial("Adaptive spectral correction",a->AdaptiveSpectral.apply(a,spectralPlan),(a,sig)->AdaptiveSpectral.verify(spectralPlan,AdaptiveSpectral.measure(a),s.nearTarget));
+            if(spectralPlan==null)s.skip("Adaptive spectral correction","No sustained qualifying spectral contrast.");
+            else{
+                s.report.append("Ranked spectral candidates: ").append(AdaptiveSpectral.describeRanking(ranked)).append('\n');
+                boolean ok=s.trial("Adaptive spectral correction",a->AdaptiveSpectral.apply(a,spectralPlan),(a,sig)->AdaptiveSpectral.verify(spectralPlan,AdaptiveSpectral.measure(a),s.nearTarget));
+                if(ok)s.map(String.format(Locale.US,"Spectral %.0f Hz",spectralPlan.hz()),spectralPlan.targets(),s.current.rate()/2);
+                else if(ranked.size()>1){
+                    var second=ranked.get(1);
+                    s.report.append("One alternate frequency trial on unchanged candidate after first rejection.\n");
+                    if(s.trial("Adaptive spectral correction (rank 2)",a->AdaptiveSpectral.apply(a,second),(a,sig)->AdaptiveSpectral.verify(second,AdaptiveSpectral.measure(a),s.nearTarget)))s.map(String.format(Locale.US,"Spectral %.0f Hz",second.hz()),second.targets(),s.current.rate()/2);
+                }
+            }
         }else s.skip("Adaptive spectral correction","existing tonal/section correction or stage budget reached");
         progress.accept(88,"Checking final peak and signal integrity");
         if(s.accepted>0)s.report.append("Final candidate ").append(AuditoryProfile.assess(s.signature).describe()).append('\n');
         if(s.accepted==2)s.report.append("Both accepted objectives passed on the combined candidate before final uniform peak safety trim.\n");
         if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate accepted (see skip/rejection reasons).\n",started);
-        return finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);
+        s.timeline.sort(Comparator.comparingInt(CorrectionTimeline.Region::startFrame));
+        s.report.append(CorrectionTimeline.describe(s.timeline,s.current.rate(),e.start())).append('\n');
+        Result finalResult=finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);
+        return new Result(finalResult.audio(),finalResult.before(),finalResult.after(),finalResult.report(),finalResult.alternate(),finalResult.alternateMetrics(),finalResult.alternateName(),s.timeline);
     }
     private static Result exactCorrection(Result base,Edit e,double independent,String detail,long started){
         return new Result(base.audio(),base.before(),base.after(),String.format(Locale.US,"%s • Protected original\nSource samples retained exactly. Integrated loudness %.2f LUFS; independent peak %.3f dBTP.\n%s\nCorrection engine time %.2f s.",e.mode(),base.before().lufs(),independent,detail,(System.nanoTime()-started)/1e9));

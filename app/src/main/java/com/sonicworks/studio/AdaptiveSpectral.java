@@ -39,10 +39,11 @@ final class AdaptiveSpectral {
         double[] s=m.share()[r][w];
         return m.energy()[r][w]>Math.max(1e-8,max*.003)&&m.crest()[r][w]<=18&&m.concentration()[r][w]<.55&&s[b-1]>.004&&s[b+1]>.004&&presence(s)>.015;
     }
-    static Plan plan(Measure m,double strength,boolean strict){
+    static Plan plan(Measure m,double strength,boolean strict){var ranked=ranked(m,strength,strict);int n=m.share().length;return ranked.isEmpty()?new Plan(m,-1,0,0,new boolean[n],new boolean[n],0,0,0,0,0,0):ranked.get(0);}
+    static List<Plan> ranked(Measure m,double strength,boolean strict){
         int n=m.share().length;double max=0;for(double[] row:m.energy())for(double x:row)max=Math.max(max,x);
-        Plan best=new Plan(m,-1,0,0,new boolean[n],new boolean[n],0,0,0,0,0,0);
-        if(strength<=0)return best;
+        ArrayList<Plan> candidates=new ArrayList<>();
+        if(strength<=0)return candidates;
         for(int b:SEARCH){
             boolean[] eligible=new boolean[n],raw=new boolean[n],targets=new boolean[n];double[] vals=new double[n],shares=new double[n];int used=0;
             for(int r=0;r<n;r++){
@@ -62,9 +63,11 @@ final class AdaptiveSpectral {
             int controls=used-hits;if(hits<4||controls<8||hits>used*.30)continue;
             double score=excess/(3*hits)*Math.sqrt(hits/(double)used),q=shoulder/(3*hits)>.5?1.15:1.8;
             double cut=Math.min(strict?.55:.75,1.2*strength);
-            if(score>best.score())best=new Plan(m,b,F[b],q,eligible,targets,hits,controls,med,threshold,cut,score);
+            candidates.add(new Plan(m,b,F[b],q,eligible,targets,hits,controls,med,threshold,cut,score));
         }
-        return best;
+        candidates.sort(Comparator.comparingDouble(Plan::score).reversed());return List.copyOf(candidates);
+    }
+    static String describeRanking(List<Plan> plans){StringJoiner s=new StringJoiner(", ");for(Plan p:plans)s.add(String.format(Locale.US,"%.0f Hz (score %.3f, %d targets)",p.hz(),p.score(),p.hits()));return s.toString();
     }
     static String apply(Audio a,Plan p)throws IOException{
         if(!p.active())return p.describe();int rate=a.rate(),ch=a.channels(),block=rate/2;
