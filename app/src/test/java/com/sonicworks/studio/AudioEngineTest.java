@@ -630,4 +630,34 @@ public class AudioEngineTest {
         var e=new AudioEngine.Edit(start,end,0,0,0,0,0,.8,metrics.lufs(),-1,"Intelligent Correction");
         var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Protected original"));assertArrayEquals(clip,r.audio().pcm(),0);
     }
+    @Test public void tonalCorrectionDoesNotTreatPersistentWarmthAsDefect(){
+        int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
+        java.util.Arrays.fill(low,.35);java.util.Arrays.fill(presence,.015);java.util.Arrays.fill(shoulder,.04);java.util.Arrays.fill(energy,.03);
+        var p=TonalCorrection.plan(new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy),.52,true);
+        assertFalse(p.active());assertEquals(0,p.hits());
+    }
+    @Test public void tonalContrastRequiresSustainedExcessAndFixedControls(){
+        int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
+        java.util.Arrays.fill(low,.12);java.util.Arrays.fill(presence,.02);java.util.Arrays.fill(shoulder,.04);java.util.Arrays.fill(energy,.03);
+        for(int i=8;i<16;i++)low[i]=.38;low[30]=.38;
+        var p=TonalCorrection.plan(new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy),.52,true);
+        assertTrue(p.active());assertEquals(8,p.hits());assertFalse(p.target()[30]);
+        double[] improved=low.clone();for(int i=8;i<16;i++)improved[i]*=.9;
+        assertTrue(TonalCorrection.verify(p,new TonalCorrection.Measure(improved,presence,shoulder,shoulder,energy),true).pass());
+        double[] harmed=presence.clone();for(int i=8;i<16;i++)harmed[i]*=.8;
+        assertFalse(TonalCorrection.verify(p,new TonalCorrection.Measure(improved,harmed,shoulder,shoulder,energy),true).pass());
+        double[] leaked=improved.clone();for(int i=0;i<n;i++)if(!p.target()[i])leaked[i]*=.8;
+        assertFalse(TonalCorrection.verify(p,new TonalCorrection.Measure(leaked,presence,shoulder,shoulder,energy),true).pass());
+    }
+    @Test public void fastTonalMeasurementsMatchOriginal()throws Exception{
+        int rate=16000;float[] x=new float[rate*6*2];for(int i=0;i<x.length/2;i++){double t=i/(double)rate;x[i*2]=(float)(.12*Math.sin(2*Math.PI*330*t)+.08*Math.sin(2*Math.PI*2400*t));x[i*2+1]=(float)(.1*Math.sin(2*Math.PI*370*t)+.06*Math.sin(2*Math.PI*2200*t));}
+        var a=new AudioEngine.Audio(x,rate,2);int[] starts={0,rate*2};int len=rate*4;
+        var original=ProducerV4.measure(a,starts,len);var fast=ProducerV4.measureTonal(a,starts,len);
+        assertArrayEquals(original.low(),fast.low(),1e-12);assertArrayEquals(original.presence(),fast.presence(),1e-12);
+    }
+    @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
+        var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
+        String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
+        assertTrue(header.contains("0.22.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+    }
 }
