@@ -16,8 +16,8 @@ final class HighFrequencyCorrection {
         int rate=a.rate(),ch=a.channels(),block=Math.max(1,rate/25),n=a.frames()/block;
         double[][] shares=new double[F.length][n];double[] e=new double[n],crest=new double[n],rise=new double[n],edge=new double[n];
         Biquad[][] f=new Biquad[ch][F.length];for(int c=0;c<ch;c++){for(int b=0;b<F.length;b++)if(F[b]<rate*.43)f[c][b]=SectionIntelligence.band(rate,F[b],1.0);}
-        double prev=0;
-        for(int r=0;r<n;r++){interrupt();double sum=0,peak=0,first=0,last=0;double[] s=new double[F.length];
+        double prev=0;double[] s=new double[F.length];
+        for(int r=0;r<n;r++){interrupt();Arrays.fill(s,0);double sum=0,peak=0,first=0,last=0;
             for(int i=0;i<block;i++)for(int c=0;c<ch;c++){double x=a.pcm()[(r*block+i)*ch+c];double power=x*x;sum+=power;peak=Math.max(peak,Math.abs(x));if(i<block/4)first+=power;if(i>=block*3/4)last+=power;
                 for(int b=0;b<F.length;b++)if(f[c][b]!=null){double y=f[c][b].tick(x);s[b]+=y*y;}}
             e[r]=sum/(block*(double)ch);crest[r]=db(peak/Math.max(1e-15,Math.sqrt(e[r])));
@@ -60,7 +60,8 @@ final class HighFrequencyCorrection {
     static ExpansionEvidence.Check verify(Plan p,Measure out){
         if(!p.active())return new ExpansionEvidence.Check(false,"No active high-frequency plan");
         double benefit=0,other=0,protectedChange=0,share=0;int nt=0,no=0,np=0;int b=p.band();Measure src=p.source();
-        for(int r=0;r<p.target().length;r++)if(p.eligible()[r]){
+        for(int r=0;r<p.target().length;r++){
+            if(!p.eligible()[r])continue;
             double d=ratio(src,b,r)-ratio(out,b,r),s=ExpansionEvidence.ratio(src.share()[b][r],out.share()[b][r]);
             if(p.target()[r]){benefit+=d;share+=s;nt++;}else{other+=Math.abs(d);no++;if(transientBlock(src,r)){protectedChange+=Math.abs(s);np++;}}
         }

@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.26.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.27.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -795,5 +795,31 @@ public class AudioEngineTest {
         assertFalse(rank.isEmpty());assertEquals(AdaptiveSpectral.plan(m,.52,true).band(),rank.get(0).band());
         assertSame(m,rank.get(0).source());assertEquals(8,rank.get(0).hits());
         assertTrue(AdaptiveSpectral.ranked(spectralFixture(6,false,false,false),.52,true).isEmpty());
+    }
+    private static HighFrequencyCorrection.Measure highFixture(boolean events,boolean transients){
+        int n=200;double[][] share=new double[4][n];double[] energy=new double[n],crest=new double[n],rise=new double[n],edge=new double[n];
+        for(int i=0;i<n;i++){energy[i]=.04;crest[i]=9;for(int b=0;b<4;b++)share[b][i]=.04;if(events&&i>=40&&i<50){share[2][i]=.25;if(transients)crest[i]=19;}}
+        return new HighFrequencyCorrection.Measure(share,energy,crest,rise,edge);
+    }
+    @Test public void highFrequencySelectionRequiresSustainedEventsAndRejectsTransients(){
+        var p=HighFrequencyCorrection.plan(highFixture(true,false),48000,.52,true);
+        assertTrue(p.active());assertEquals(2,p.band());assertEquals(10,p.hits());
+        assertFalse(HighFrequencyCorrection.plan(highFixture(false,false),48000,.52,true).active());
+        assertFalse(HighFrequencyCorrection.plan(highFixture(true,true),48000,.52,true).active());
+        assertFalse(HighFrequencyCorrection.plan(highFixture(true,false),16000,.52,true).active());
+    }
+    @Test public void highFrequencyFrozenVerificationRequiresBenefitAndProtectsTransients(){
+        var src=highFixture(true,false);src.crest()[60]=20;var p=HighFrequencyCorrection.plan(src,48000,.52,true);
+        var out=highFixture(true,false);out.crest()[60]=20;for(int i=40;i<50;i++)out.share()[2][i]*=.9;
+        assertTrue(HighFrequencyCorrection.verify(p,out).pass());
+        out.share()[2][60]*=.5;assertFalse(HighFrequencyCorrection.verify(p,out).pass());
+        assertFalse(HighFrequencyCorrection.verify(p,src).pass());
+    }
+    @Test public void deltaAmplificationIsBoundedAndDoesNotChangeResidual()throws Exception{
+        int n=16000;float[] x=new float[n],y=new float[n];for(int i=0;i<n;i++){x[i]=(float)(.2*Math.sin(i*.2));y[i]=x[i]+(float)(.01*Math.sin(i*.5));}
+        var a=new AudioEngine.Audio(x,16000,1);var b=new AudioEngine.Audio(y,16000,1);
+        var normal=DeltaMonitor.create(a,b,0,0);var boost=DeltaMonitor.create(a,b,0,24);
+        assertArrayEquals(normal.audio().pcm(),boost.audio().pcm(),0);assertEquals(normal.residualRms(),boost.residualRms(),0);assertTrue(boost.previewGain()>1);assertTrue(boost.previewGain()<=AudioEngine.amp(24));
+        assertTrue(ExportGuard.peak(boost.audio())+AudioEngine.db(boost.previewGain())<=-1.2+1e-9);
     }
 }
