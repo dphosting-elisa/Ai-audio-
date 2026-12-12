@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.24.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.25.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -738,5 +738,42 @@ public class AudioEngineTest {
         java.util.Arrays.fill(low,.12);java.util.Arrays.fill(presence,.02);java.util.Arrays.fill(shoulder,.04);java.util.Arrays.fill(energy,.03);for(int i=8;i<16;i++)low[i]=.38;
         var p=TonalCorrection.plan(new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy),.52,true);assertTrue(p.active());
         var lower=TonalCorrection.lower(p,.65);assertSame(p.target(),lower.target());assertSame(p.source(),lower.source());assertEquals(p.maxCut()*.65,lower.maxCut(),0);
+    }
+    private static AdaptiveSpectral.Measure spectralFixture(int band,boolean localized,boolean transientOnly,boolean isolated){
+        int n=40,bands=AdaptiveSpectral.F.length;double[][][] s=new double[n][3][bands];double[][] e=new double[n][3],c=new double[n][3],line=new double[n][3];
+        for(int r=0;r<n;r++)for(int w=0;w<3;w++){
+            java.util.Arrays.fill(s[r][w],.02);s[r][w][band]=.05;s[r][w][9]=.06;s[r][w][12]=.06;e[r][w]=.025;c[r][w]=10;line[r][w]=.15;
+            if((!localized||r>=8&&r<16)&&(!transientOnly||w==1)){s[r][w][band]=.22;if(isolated)line[r][w]=.8;}
+        }
+        return new AdaptiveSpectral.Measure(s,e,c,line);
+    }
+    @Test public void adaptiveSpectralSelectsFrequencyAndSustainedRegions(){
+        for(int band:new int[]{6,15}){
+            var p=AdaptiveSpectral.plan(spectralFixture(band,true,false,false),.52,true);
+            assertTrue(p.active());assertEquals(band,p.band());assertEquals(8,p.hits());assertEquals(32,p.controls());assertTrue(p.targets()[8]);assertFalse(p.targets()[7]);
+        }
+    }
+    @Test public void adaptiveSpectralRejectsGlobalWarmthTransientAndIsolatedLine(){
+        assertFalse(AdaptiveSpectral.plan(spectralFixture(6,false,false,false),.52,false).active());
+        assertFalse(AdaptiveSpectral.plan(spectralFixture(6,true,true,false),.52,false).active());
+        assertFalse(AdaptiveSpectral.plan(spectralFixture(6,true,false,true),.52,false).active());
+    }
+    @Test public void adaptiveSpectralFrozenVerificationRejectsDetailDamage(){
+        var src=spectralFixture(6,true,false,false);var p=AdaptiveSpectral.plan(src,.52,true);assertTrue(p.active());
+        var good=spectralFixture(6,true,false,false);
+        for(int r=8;r<16;r++)for(int w=0;w<3;w++)good.share()[r][w][6]*=.9;
+        assertTrue(AdaptiveSpectral.verify(p,good,true).pass());
+        for(int r=8;r<16;r++)for(int w=0;w<3;w++){good.share()[r][w][9]*=.5;good.share()[r][w][12]*=.5;}
+        assertFalse(AdaptiveSpectral.verify(p,good,true).pass());
+    }
+    @Test public void adaptiveSpectralAppliesOnlyTargetedLinkedCut()throws Exception{
+        int rate=16000,frames=rate*20;float[] x=new float[frames*2];
+        for(int i=0;i<frames;i++){double t=i/(double)rate;float v=(float)(.12*Math.sin(2*Math.PI*500*t)+.06*Math.sin(2*Math.PI*1000*t)+.05*Math.sin(2*Math.PI*2400*t));x[i*2]=x[i*2+1]=v;}
+        var a=new AudioEngine.Audio(x.clone(),rate,2);var p=AdaptiveSpectral.plan(spectralFixture(6,true,false,false),.52,false);
+        assertTrue(p.active());AdaptiveSpectral.apply(a,p);
+        for(int i=0;i<rate*3*2;i++)assertEquals(x[i],a.pcm()[i],0);
+        double before=0,after=0;for(int i=rate*5*2;i<rate*7*2;i++){before+=x[i]*x[i];after+=a.pcm()[i]*a.pcm()[i];}
+        assertTrue(after<before);for(int i=0;i<frames;i++)assertEquals(a.pcm()[2*i],a.pcm()[2*i+1],0);
+        var measured=AdaptiveSpectral.measure(a);assertEquals(40,measured.share().length);assertEquals(3,measured.share()[0].length);
     }
 }
