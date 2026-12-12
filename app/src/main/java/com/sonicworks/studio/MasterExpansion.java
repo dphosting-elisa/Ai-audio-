@@ -6,7 +6,7 @@ import static com.sonicworks.studio.AudioEngine.*;
 
 /** Full-length, bounded stage trials. Existing Producer modes stay on their original path. */
 final class MasterExpansion {
-    static boolean enabled(String mode){return switch(mode){case "Intelligent Correction","Adaptive Spectral Correction","Preservation Master","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
+    static boolean enabled(String mode){return switch(mode){case "Intelligent Correction","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
     record Reference(StudioDiagnostics.Scan scan,int rate){}
     static Edit withMode(Edit e,String mode){return new Edit(e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),e.target(),e.ceiling(),mode,e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());}
     static double drift(QualityIntelligence.Signature s,QualityIntelligence.Signature t){
@@ -22,7 +22,7 @@ final class MasterExpansion {
     private static final class Session {
         Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;final ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();boolean lastQualityRejected;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
-            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
+            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction")||edit.mode().equals("Verified High-Frequency Correction");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
         }
         void map(String stage,boolean[] mask,int block){timeline.addAll(CorrectionTimeline.regions(stage,mask,block,current.frames()));}
         void skip(String name,String reason){report.append(name).append(": skipped — ").append(reason).append('\n');}
@@ -68,7 +68,7 @@ final class MasterExpansion {
     }
     // Preserve a clean near-target source regardless of crest factor. Does not infer mastering history.
     static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate)throws IOException{
-        long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master"),spectralOnly=e.mode().equals("Adaptive Spectral Correction");
+        long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master"),spectralOnly=e.mode().equals("Adaptive Spectral Correction"),highOnly=e.mode().equals("Verified High-Frequency Correction");
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         boolean full=e.start()==0&&e.end()==original.frames(),unchanged=plain(e);
         Audio selected=null;
@@ -111,7 +111,7 @@ final class MasterExpansion {
         s.report.append(String.format(Locale.US,"Foundation assessment %.2f s; sampled restoration advisory %.2f s.\n",(auditStart-assessmentStart)/1e9,(System.nanoTime()-auditStart)/1e9));
         s.report.append(String.format(Locale.US,"Integrity assessment: DC %.6f, near-full-scale samples %d, correlation %.3f. Hum, noise and clipping reconstruction require explicit assessment/repair; attenuation cannot reconstruct clipping.\n",base.before().dc(),base.before().clips(),base.before().correlation()));
         boolean multi=false,tonal=false,sections=false;
-        if(!spectralOnly){
+        if(!spectralOnly&&!highOnly){
         progress.accept(48,"Checking persistent spectral excess");
         var plan=QualityIntelligence.plan(s.signature,amount);
         if(plan.bands().length==0)s.skip("Resonance","no persistent broadband excess");
@@ -152,7 +152,7 @@ final class MasterExpansion {
             else sections=s.trial("Adaptive sections",a->SectionIntelligence.apply(a,amount).describe(),(a,sig)->ExpansionEvidence.sections(regions,ExpansionEvidence.regions(a),s.nearTarget));
         }else s.skip("Adaptive sections","avoid stacking overlapping tonal/dynamic control or stage budget reached");
         }
-        if(s.accepted<2&&!tonal&&!sections){
+        if(!highOnly&&s.accepted<2&&!tonal&&!sections){
             progress.accept(83,"Assessing sustained time-frequency contrast");
             long spectralStart=System.nanoTime();
             var ranked=AdaptiveSpectral.ranked(AdaptiveSpectral.measure(s.current),amount,s.nearTarget);
@@ -170,6 +170,14 @@ final class MasterExpansion {
                 }
             }
         }else s.skip("Adaptive spectral correction","existing tonal/section correction or stage budget reached");
+        // Explicit audition mode initially; existing automatic correction decisions remain unchanged.
+        if(highOnly){
+            progress.accept(85,"Checking sustained upper-frequency events");
+            var high=HighFrequencyCorrection.plan(HighFrequencyCorrection.measure(s.current),s.current.rate(),amount,s.nearTarget);
+            if(!high.active())s.skip("Verified high-frequency correction",high.describe());
+            else if(s.trial("Verified high-frequency correction",a->HighFrequencyCorrection.apply(a,high),(a,sig)->HighFrequencyCorrection.verify(high,HighFrequencyCorrection.measure(a))))
+                s.map(String.format(Locale.US,"High-frequency %.0f Hz",HighFrequencyCorrection.F[high.band()]),high.target(),Math.max(1,s.current.rate()/25));
+        }
         progress.accept(88,"Checking final peak and signal integrity");
         if(s.accepted>0)s.report.append("Final candidate ").append(AuditoryProfile.assess(s.signature).describe()).append('\n');
         if(s.accepted==2)s.report.append("Both accepted objectives passed on the combined candidate before final uniform peak safety trim.\n");
@@ -198,7 +206,7 @@ final class MasterExpansion {
         return new Result(current,base.before(),after,report,alt,altMetrics,alt==null?null:"Previous verified stage");
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref)throws IOException{
-        if(e.mode().equals("Intelligent Correction")||e.mode().equals("Adaptive Spectral Correction")||e.mode().equals("Preservation Master"))return correctionRender(original,e,progress,known,keepAlternate);
+        if(e.mode().equals("Intelligent Correction")||e.mode().equals("Adaptive Spectral Correction")||e.mode().equals("Verified High-Frequency Correction")||e.mode().equals("Preservation Master"))return correctionRender(original,e,progress,known,keepAlternate);
         long started=System.nanoTime();String mode=e.mode();boolean v8=mode.equals("Auto Producer Pro v8"),auto=mode.equals("Auto Producer Pro v7")||v8,restore=mode.equals("Verified Restore");
         if(mode.equals("Reference Master")&&(ref==null||ref.scan()==null))throw new IOException("Load a comparable reference recording in Analysis before using Reference Master.");
         // v7 uses the faster independently selected v4 candidate, not the expensive v6 pair search.
