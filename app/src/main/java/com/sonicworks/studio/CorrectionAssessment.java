@@ -19,7 +19,7 @@ final class CorrectionAssessment {
         return new Tonal(c,eligible,dominant,used,hits,QualityIntelligence.percentile(ratios,used,.5),QualityIntelligence.percentile(ratios,used,.9));
     }
     static Comparison compare(Tonal anchor,Audio a)throws IOException{
-        var c=anchor.context();return compare(anchor,ProducerV4.measure(a,c.starts(),c.length()));
+        var c=anchor.context();return compare(anchor,ProducerV4.measureTonal(a,c.starts(),c.length()));
     }
     static Comparison compare(Tonal anchor,ProducerV4.Stats out){
         var before=anchor.context().baseline();double target=0,other=0;int n=0,m=0;

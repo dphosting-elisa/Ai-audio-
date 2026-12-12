@@ -113,12 +113,23 @@ final class MasterExpansion {
             if(bands.count()==0)s.skip("Verified multiband","no qualifying source band events");
             else multi=s.trial("Verified multiband",a->ProDynamics.apply(a,bands,amount).describe(),(a,sig)->ProDynamics.verify(bands,ProDynamics.measure(a),s.nearTarget));
         }
-        if(!multi&&s.accepted<2){
-            progress.accept(78,"Checking sustained tonal regions");
+        boolean tonal=false;
+        if(s.accepted<2){
+            progress.accept(76,"Checking sustained low-mid contrast");
+            // Require source-relative broadband contrast, not a global ratio alone.
+            if(s.tonalAnchor.count()<20||s.tonalAnchor.hits()<10)s.skip("Intelligent tonal correction","insufficient excerpt evidence");
+            else{
+                var t=TonalCorrection.plan(TonalCorrection.measure(s.current),amount,s.nearTarget);
+                if(!t.active())s.skip("Intelligent tonal correction",t.describe());
+                else tonal=s.trial("Intelligent tonal correction",a->TonalCorrection.apply(a,t),(a,sig)->TonalCorrection.verify(t,TonalCorrection.measure(a),s.nearTarget));
+            }
+        }else s.skip("Intelligent tonal correction","stage budget reached");
+        if(!multi&&!tonal&&s.accepted<2){
+            progress.accept(80,"Checking sustained tonal regions");
             var regions=ExpansionEvidence.regions(s.current);
             if(ExpansionEvidence.targets(regions)<2)s.skip("Adaptive sections","insufficient sustained source targets");
             else s.trial("Adaptive sections",a->SectionIntelligence.apply(a,amount).describe(),(a,sig)->ExpansionEvidence.sections(regions,ExpansionEvidence.regions(a),s.nearTarget));
-        }else s.skip("Adaptive sections","avoid stacking overlapping dynamics or stage budget reached");
+        }else s.skip("Adaptive sections","avoid stacking overlapping tonal/dynamic control or stage budget reached");
         progress.accept(88,"Checking final peak and signal integrity");
         if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate accepted (see skip/rejection reasons).\n",started);
         return finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);

@@ -37,6 +37,17 @@ final class ProducerV4 {
         }
         return new Stats(b,l,h,p,r,s,ls,m);
     }
+    // Same sample positions, warm-up, arithmetic and filter coefficients as measure(), only the two required bands.
+    static Stats measureTonal(Audio a,int[] starts,int length)throws IOException{
+        int rate=a.rate(),ch=a.channels(),block=Math.max(1,rate/10),warm=rate*3/5,per=Math.max(0,(length-warm)/block),n=starts.length*per;
+        double[] low=new double[n],presence=new double[n],zero=new double[n];int j=0;
+        for(int start:starts){Biquad[][] f=new Biquad[ch][2];for(int c=0;c<ch;c++){f[c][0]=ProcessorTrials.band(rate,330,.75);f[c][1]=ProcessorTrials.band(rate,2400,.85);}
+            double l=0,p=0,r=0;int used=0;
+            for(int i=0;i<length;i++){if((i&16383)==0)interrupt();boolean take=i>=warm&&used<per;for(int c=0;c<ch;c++){double x=a.pcm()[(start+i)*ch+c],y=f[c][0].tick(x),z=f[c][1].tick(x);if(take){l+=y*y/ch;p+=z*z/ch;r+=x*x/ch;}}
+                if(take&&(i-warm+1)%block==0){low[j]=l/Math.max(1e-20,r);presence[j]=p/Math.max(1e-20,r);j++;used++;l=p=r=0;}
+            }
+        }return new Stats(zero,low,zero,presence,zero,zero,zero,zero);
+    }
     static Context context(Audio a)throws IOException{
         int rate=a.rate(),length=Math.min(a.frames(),rate*4),count=Math.min(6,Math.max(1,a.frames()/length));int[] starts=new int[count];
         for(int i=0;i<count;i++)starts[i]=count==1?0:(int)((long)i*(a.frames()-length)/(count-1));
