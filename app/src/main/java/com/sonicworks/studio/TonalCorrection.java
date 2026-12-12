@@ -10,11 +10,13 @@ final class TonalCorrection {
         boolean active(){return hits>=4&&controls>=8&&maxCut>0;}
         String describe(){return String.format(Locale.US,"Low-mid contrast: %d target / %d comparison half-second blocks; median %.2f dB; threshold %.2f dB; maximum cut %.2f dB. %s",hits,controls,median,threshold,maxCut,reason);}
     }
-    static Measure measure(Audio a)throws IOException{
+    static Measure measure(Audio a)throws IOException{return measure(a,true);}
+    static Measure measureForVerification(Audio a)throws IOException{return measure(a,false);}
+    private static Measure measure(Audio a,boolean shoulders)throws IOException{
         int rate=a.rate(),ch=a.channels(),block=Math.max(1,rate/2),n=a.frames()/block;
         double[] l=new double[n],p=new double[n],lo=new double[n],hi=new double[n],e=new double[n];
-        Biquad[][] f=new Biquad[ch][4];for(int c=0;c<ch;c++){f[c][0]=SectionIntelligence.band(rate,330,.75);f[c][1]=SectionIntelligence.band(rate,2400,.85);f[c][2]=SectionIntelligence.band(rate,210,1.3);f[c][3]=SectionIntelligence.band(rate,520,1.3);}
-        for(int b=0;b<n;b++){interrupt();double a0=0,a1=0,a2=0,a3=0,total=0;for(int i=b*block;i<(b+1)*block;i++)for(int c=0;c<ch;c++){double x=a.pcm()[i*ch+c];double v=f[c][0].tick(x),w=f[c][1].tick(x),y=f[c][2].tick(x),z=f[c][3].tick(x);a0+=v*v;a1+=w*w;a2+=y*y;a3+=z*z;total+=x*x;}double den=Math.max(1e-20,total);l[b]=a0/den;p[b]=a1/den;lo[b]=a2/den;hi[b]=a3/den;e[b]=total/(block*ch);}
+        Biquad[][] f=new Biquad[ch][4];for(int c=0;c<ch;c++){f[c][0]=SectionIntelligence.band(rate,330,.75);f[c][1]=SectionIntelligence.band(rate,2400,.85);if(shoulders){f[c][2]=SectionIntelligence.band(rate,210,1.3);f[c][3]=SectionIntelligence.band(rate,520,1.3);}}
+        for(int b=0;b<n;b++){interrupt();double a0=0,a1=0,a2=0,a3=0,total=0;for(int i=b*block;i<(b+1)*block;i++)for(int c=0;c<ch;c++){double x=a.pcm()[i*ch+c];double v=f[c][0].tick(x),w=f[c][1].tick(x),y=shoulders?f[c][2].tick(x):0,z=shoulders?f[c][3].tick(x):0;a0+=v*v;a1+=w*w;a2+=y*y;a3+=z*z;total+=x*x;}double den=Math.max(1e-20,total);l[b]=a0/den;p[b]=a1/den;lo[b]=a2/den;hi[b]=a3/den;e[b]=total/(block*ch);}
         return new Measure(l,p,lo,hi,e);
     }
     static Plan plan(Measure m,double strength,boolean strict){

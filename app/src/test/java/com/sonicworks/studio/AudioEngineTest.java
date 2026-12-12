@@ -658,6 +658,50 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.22.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.23.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+    }
+    @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
+        int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
+        java.util.Arrays.fill(low,.12);java.util.Arrays.fill(presence,.02);java.util.Arrays.fill(shoulder,.04);java.util.Arrays.fill(energy,.03);
+        for(int i=8;i<16;i++)low[i]=.38;
+        var plan=TonalCorrection.plan(new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy),.52,true);
+        assertTrue(plan.active());
+        double[] corrected=low.clone();for(int i=8;i<16;i++)corrected[i]*=.90;
+        var good=new TonalCorrection.Measure(corrected,presence,shoulder,shoulder,energy);
+        var undone=new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy);
+        var prior=new MasterExpansion.PriorObjective("Tonal correction",(a,sig)->TonalCorrection.verify(plan,a.pcm()[0]>0?good:undone,true));
+        var pass=MasterExpansion.recheck(prior,new AudioEngine.Audio(new float[]{1},16000,1),null);
+        var fail=MasterExpansion.recheck(prior,new AudioEngine.Audio(new float[]{0},16000,1),null);
+        assertTrue(pass.pass());assertFalse(fail.pass());assertTrue(fail.description().contains("Cumulative re-verification"));
+    }
+    @Test public void restorationAdvisoryFindsPersistentSyntheticHarmonicLine()throws Exception{
+        int rate=16000;float[] pcm=new float[rate*8];
+        for(int i=0;i<pcm.length;i++){double t=i/(double)rate;pcm[i]=(float)(.12*Math.sin(2*Math.PI*50*t)+.05*Math.sin(2*Math.PI*100*t)+.12*Math.sin(2*Math.PI*1373*t));}
+        var a=new AudioEngine.Audio(pcm,rate,1);float[] copy=pcm.clone();
+        var r=RestorationAudit.measure(a,0,a.frames(),AudioEngine.analyse(a));assertEquals(50,r.humHz());assertTrue(r.support()>=.83);assertArrayEquals(copy,pcm,0);
+        for(int i=0;i<pcm.length;i++)pcm[i]=(float)(.12*Math.sin(2*Math.PI*1373*i/rate));
+        var clean=RestorationAudit.measure(a,0,a.frames(),AudioEngine.analyse(a));assertEquals(0,clean.humHz());
+    }
+    @Test public void restorationAuditDetectsSampledFlattenedPeak()throws Exception{
+        int rate=16000;float[] pcm=new float[rate*6];for(int i=0;i<pcm.length;i++){double x=.8*Math.sin(2*Math.PI*1000*i/rate);pcm[i]=(float)Math.max(-.4,Math.min(.4,x));}
+        var a=new AudioEngine.Audio(pcm,rate,1);var metrics=AudioEngine.analyse(a);assertEquals(0,metrics.clips());
+        assertTrue(RestorationAudit.measure(a,0,a.frames(),metrics).plateauRuns()>0);
+    }
+    @Test public void tonalVerificationFastPathMatchesFullMeasurement()throws Exception{
+        int rate=16000;float[] x=new float[rate*5*2];for(int i=0;i<x.length/2;i++){double t=i/(double)rate;x[i*2]=(float)(.12*Math.sin(2*Math.PI*330*t)+.08*Math.sin(2*Math.PI*2400*t));x[i*2+1]=(float)(.10*Math.sin(2*Math.PI*370*t)+.06*Math.sin(2*Math.PI*2200*t));}
+        var a=new AudioEngine.Audio(x,rate,2);var full=TonalCorrection.measure(a);var fast=TonalCorrection.measureForVerification(a);
+        assertArrayEquals(full.low(),fast.low(),0);assertArrayEquals(full.presence(),fast.presence(),0);assertArrayEquals(full.energy(),fast.energy(),0);
+    }
+    @Test public void multibandOptimisedEnvelopeMatchesPreviousPcm()throws Exception{
+        int rate=16000,ch=2,frames=rate*4,block=rate/20,n=frames/block;float[] x=new float[frames*ch];for(int i=0;i<x.length;i++)x[i]=(float)(.15*Math.sin(2*Math.PI*87*i/rate)+.04*Math.sin(2*Math.PI*1600*i/rate));
+        boolean[] valid=new boolean[n];java.util.Arrays.fill(valid,true);boolean[][] events=new boolean[3][n];for(int i=5;i<18;i++)events[0][i]=true;for(int i=23;i<34;i++)events[2][i]=true;
+        var bands=new ProDynamics.Bands(new double[3][n],new double[n],valid,events,24);
+        var a=new AudioEngine.Audio(x.clone(),rate,ch);var b=new AudioEngine.Audio(x.clone(),rate,ch);
+        double strength=.52;var result=ProDynamics.apply(a,bands,strength);double[] goal=new double[3],g=new double[3],max=new double[3],part=new double[3];double attack=1-Math.exp(-1.0/(rate*.018)),release=1-Math.exp(-1.0/(rate*.085));
+        ProDynamics.Split[] f={new ProDynamics.Split(rate),new ProDynamics.Split(rate)};
+        for(int i=0;i<frames;i++){int idx=i/block;if(i%block==0)for(int k=0;k<3;k++)goal[k]=events[k][idx]?AudioEngine.amp(-1.2*strength)-1:0;
+            for(int k=0;k<3;k++){g[k]+=(Math.abs(goal[k])>Math.abs(g[k])?attack:release)*(goal[k]-g[k]);max[k]=Math.max(max[k],-AudioEngine.db(1+g[k]));}
+            for(int c=0;c<ch;c++){int j=i*ch+c;double v=b.pcm()[j];f[c].tick(v,part);b.pcm()[j]=(float)(v+part[0]*g[0]+part[1]*g[1]+part[2]*g[2]);}}
+        assertArrayEquals(b.pcm(),a.pcm(),0);assertArrayEquals(max,result.maxCut(),1e-12);
     }
 }

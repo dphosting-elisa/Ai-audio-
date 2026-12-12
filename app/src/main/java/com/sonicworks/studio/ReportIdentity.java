@@ -3,7 +3,7 @@ import java.util.Locale;
 
 /** Local report metadata, never a network request. */
 final class ReportIdentity {
-    static final String VERSION="0.22.0";
+    static final String VERSION="0.23.0";
     static String header(String name,String hash,AudioEngine.Audio a,AudioEngine.Edit e){
         String title=name==null?"Unknown":name.replace('\r',' ').replace('\n',' ');
         String key=hash==null||hash.isEmpty()?"unavailable":hash.substring(0,Math.min(12,hash.length()));

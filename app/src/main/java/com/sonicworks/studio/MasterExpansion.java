@@ -36,14 +36,14 @@ final class MasterExpansion {
             // Scratch may contain a previous alternate; don't expose an overwritten candidate.
             alternate=null;alternateMetrics=null;
             interrupt();System.arraycopy(current.pcm(),0,scratch.pcm(),0,current.pcm().length);tried++;
-            long began=System.nanoTime();String details=effect.apply(scratch);
+            long began=System.nanoTime();String details=effect.apply(scratch);long dspDone=System.nanoTime();
             Metrics m=analyse(scratch);double gain=0;
             if(m.lufs()>-70&&metrics.lufs()>-70){
                 gain=clamp(metrics.lufs()-m.lufs(),-1,1);
                 gain=Math.min(gain,edit.ceiling()-(correction&&nearTarget?0.02:.20)-m.estimatedPeak());
                 if(Math.abs(gain)>.00001){double g=amp(gain);for(int i=0;i<scratch.pcm().length;i++){if((i&65535)==0)interrupt();scratch.pcm()[i]*=(float)g;}if(correction){double scaledPeak=m.estimatedPeak()+gain;Metrics scaled=analyse(scratch,false);m=new Metrics(scaled.lufs(),scaled.samplePeak(),Math.max(scaled.samplePeak(),scaledPeak),scaled.rms(),scaled.dc(),scaled.correlation(),scaled.clips());}else m=analyse(scratch);}
             }
-            var sig=QualityIntelligence.signature(scratch);if(correction)trialStereo=stereoAnchor==null?null:ExpansionEvidence.stereo(scratch);var check=evidence.check(scratch,sig);
+            long levelDone=System.nanoTime();var sig=QualityIntelligence.signature(scratch);if(correction)trialStereo=stereoAnchor==null?null:ExpansionEvidence.stereo(scratch);var check=evidence.check(scratch,sig);
             double spectral=drift(anchor,sig),attack=Math.max(0,anchor.transientIndex()-sig.transientIndex()),crestLoss=Math.max(0,(initial.samplePeak()-initial.rms())-(m.samplePeak()-m.rms()));
             double lfDrop=0,midDrop=0,highDrop=0;if(stereoAnchor!=null){var bands=correction?trialStereo:ExpansionEvidence.stereo(scratch);lfDrop=Math.max(0,stereoAnchor.corr()[0]-bands.corr()[0]);midDrop=Math.max(0,stereoAnchor.corr()[1]-bands.corr()[1]);highDrop=Math.max(0,stereoAnchor.corr()[2]-bands.corr()[2]);}
             boolean guard=lfDrop<=.03&&midDrop<=.08&&highDrop<=.08&&finite(m)&&m.clips()==0&&m.estimatedPeak()<=edit.ceiling()+.01&&Math.abs(m.lufs()-initial.lufs())<=.30&&spectral<=1.25&&attack<=1&&crestLoss<=1.5&&m.correlation()>=initial.correlation()-.06;
@@ -51,7 +51,7 @@ final class MasterExpansion {
             if(correction&&guard&&check.pass()&&prior!=null){var retained=recheck(prior,scratch,sig);guard=retained.pass();report.append(retained.description()).append('\n');}
             report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?"accepted":"rejected"));
             report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
-            if(correction)report.append(String.format(Locale.US,"Stage processing and verification time %.2f s.\n",(System.nanoTime()-began)/1e9));
+            if(correction){long done=System.nanoTime();report.append(String.format(Locale.US,"Stage processing and verification time %.2f s (DSP %.2f; level/peak %.2f; evidence and guards %.2f).\n",(done-began)/1e9,(dspDone-began)/1e9,(levelDone-dspDone)/1e9,(done-levelDone)/1e9));}
             if(!check.pass()||!guard)return false;
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;if(correction){currentStereo=trialStereo;if(prior==null)prior=new PriorObjective(name,evidence);}
             if(keepAlternate){alternate=prev;alternateMetrics=prevMetrics;}
@@ -96,14 +96,15 @@ final class MasterExpansion {
             if(exactBase)return exactCorrection(base,e,originalIndependent,reason,started);
             return finishCorrection(base,base.audio(),base.after(),null,null,e,0,0,reason,started);
         }
-        Session s=new Session(base,e,keepAlternate);
+        long assessmentStart=System.nanoTime();Session s=new Session(base,e,keepAlternate);
         double amount=clamp(e.strength(),0,1)*.65;
         s.report.append("Correction-first policy: no widening, harmonic coloration, generic presence boost or loudness-driven compression. Maximum two accepted stages.\n");
         s.report.append(s.nearTarget?"Near-target level preserved; stronger stage evidence and cumulative guard thresholds.\n":"Standard correction thresholds.\n");
         s.report.append(s.tonalAnchor.describe()).append('\n');
         s.report.append(RestorationAudit.tonalProfile(s.tonalAnchor,s.signature)).append('\n');
         progress.accept(44,"Checking source restoration indicators");
-        s.report.append(RestorationAudit.inspect(original,e.start(),e.end(),src)).append('\n');
+        long auditStart=System.nanoTime();s.report.append(RestorationAudit.inspect(original,e.start(),e.end(),src)).append('\n');
+        s.report.append(String.format(Locale.US,"Foundation assessment %.2f s; sampled restoration advisory %.2f s.\n",(auditStart-assessmentStart)/1e9,(System.nanoTime()-auditStart)/1e9));
         s.report.append(String.format(Locale.US,"Integrity assessment: DC %.6f, near-full-scale samples %d, correlation %.3f. Hum, noise and clipping reconstruction require explicit assessment/repair; attenuation cannot reconstruct clipping.\n",base.before().dc(),base.before().clips(),base.before().correlation()));
         progress.accept(48,"Checking persistent spectral excess");
         var plan=QualityIntelligence.plan(s.signature,amount);
@@ -129,7 +130,7 @@ final class MasterExpansion {
             else{
                 var t=TonalCorrection.plan(TonalCorrection.measure(s.current),amount,s.nearTarget);
                 if(!t.active())s.skip("Intelligent tonal correction",t.describe());
-                else tonal=s.trial("Intelligent tonal correction",a->TonalCorrection.apply(a,t),(a,sig)->TonalCorrection.verify(t,TonalCorrection.measure(a),s.nearTarget));
+                else tonal=s.trial("Intelligent tonal correction",a->TonalCorrection.apply(a,t),(a,sig)->TonalCorrection.verify(t,TonalCorrection.measureForVerification(a),s.nearTarget));
             }
         }else s.skip("Intelligent tonal correction","stage budget reached");
         if(!multi&&!tonal&&s.accepted<2){
@@ -147,13 +148,14 @@ final class MasterExpansion {
         return new Result(base.audio(),base.before(),base.after(),String.format(Locale.US,"%s • Protected original\nSource samples retained exactly. Integrated loudness %.2f LUFS; independent peak %.3f dBTP.\n%s\nCorrection engine time %.2f s.",e.mode(),base.before().lufs(),independent,detail,(System.nanoTime()-started)/1e9));
     }
     private static Result finishCorrection(Result base,Audio current,Metrics measured,Audio alt,Metrics altMetrics,Edit e,int accepted,int tried,String detail,long started)throws IOException{
-        double peak=ExportGuard.peak(current),trim=Math.min(0,e.ceiling()-.2-peak);
+        long finalStart=System.nanoTime();double peak=ExportGuard.peak(current),trim=Math.min(0,e.ceiling()-.2-peak);
         // Do not attenuate an already legal peak just to impose an extra margin.
         if(peak<=e.ceiling()+.001)trim=0;
         if(trim<0){double g=amp(trim);for(int i=0;i<current.pcm().length;i++){if((i&65535)==0)interrupt();current.pcm()[i]*=(float)g;}}
         Metrics after=analyse(current);double independent=trim<0?ExportGuard.verify(current,e.ceiling()):peak;
         if(!finite(after)||after.clips()!=0||after.estimatedPeak()>e.ceiling()+.01||independent>e.ceiling()+.01)throw new IOException("Correction final peak or integrity guard failed");
         if(alt!=null&&ExportGuard.peak(alt)>e.ceiling()+.01){alt=null;altMetrics=null;}
+        detail+=String.format(Locale.US,"\nFinal peak and metrics verification %.2f s (including alternate safety if present).",(System.nanoTime()-finalStart)/1e9);
         String report=String.format(Locale.US,"%s • %s\nIntegrated loudness %.2f → %.2f LUFS (target %.1f)\nEstimated peak %.2f → %.2f dBTP; independent peak %.3f dBTP; final safety trim %+.3f dB\nCorrective stages accepted %d of %d. No claim of objectively ideal sound.\n%s\nFoundation report:\n%s\nCorrection engine time %.2f s.",e.mode(),accepted>0?"Verified correction":"Preservation",base.before().lufs(),after.lufs(),e.target(),base.before().estimatedPeak(),after.estimatedPeak(),independent,trim,accepted,tried,detail,base.report(),(System.nanoTime()-started)/1e9);
         return new Result(current,base.before(),after,report,alt,altMetrics,alt==null?null:"Previous verified stage");
     }
