@@ -176,25 +176,18 @@ public final class AudioEngine {
         return new Metrics(lufs,db(peak),db(ip),db(Math.sqrt(sum/Math.max(1,a.pcm.length))),dc,ch==2?(l2*r2>0?lr/Math.sqrt(l2*r2):0):1,clips);
     }
     // 4x windowed-sinc estimate, 16 taps. Not a certified BS.1770 true-peak meter.
+    private static final PeakSearch.Kernel PEAK_KERNEL=peakKernel();
+    private static PeakSearch.Kernel peakKernel(){
+        double[][] k=new double[3][16];
+        for(int p=0;p<3;p++){double norm=0,frac=(p+1)*.25;
+            for(int t=0;t<16;t++){double x=t-7-frac;double w=.5+.5*Math.cos(Math.PI*x/8);double v=Math.sin(Math.PI*x)/(Math.PI*x)*w;k[p][t]=v;norm+=v;}
+            for(int t=0;t<16;t++)k[p][t]/=norm;
+        }
+        return new PeakSearch.Kernel(k,7);
+    }
     static double estimatedPeak(Audio a,double peak) throws IOException {
         if(peak==0)return 0;
-        double[][] k=new double[3][16];double maxWeight=0;
-        for(int p=0;p<3;p++){double norm=0,abs=0;double frac=(p+1)*.25;
-            for(int t=0;t<16;t++){double x=t-7-frac;double w=.5+.5*Math.cos(Math.PI*x/8);double v=Math.sin(Math.PI*x)/(Math.PI*x)*w;k[p][t]=v;norm+=v;}
-            for(int t=0;t<16;t++){k[p][t]/=norm;abs+=Math.abs(k[p][t]);}maxWeight=Math.max(maxWeight,abs);}
-        int ch=a.channels,frames=a.frames();
-        // Block bound: skip blocks whose maximum possible interpolated amplitude cannot exceed the current peak.
-        for(int base=0;base<frames;base+=256){
-            if((base&16383)==0)interrupt();
-            int end=Math.min(frames,base+256);double local=0;
-            for(int j=Math.max(0,base-7)*ch;j<Math.min(frames,end+8)*ch;j++)local=Math.max(local,Math.abs(a.pcm[j]));
-            if(local*maxWeight<=peak)continue;
-            for(int i=base;i<end;i++)for(int c=0;c<ch;c++){
-                double v0=0,v1=0,v2=0;int from=Math.max(0,7-i),to=Math.min(16,frames-i+7),j=(i+from-7)*ch+c;
-                for(int t=from;t<to;t++,j+=ch){double x=a.pcm[j];v0+=x*k[0][t];v1+=x*k[1][t];v2+=x*k[2][t];}
-                peak=Math.max(peak,Math.max(Math.abs(v0),Math.max(Math.abs(v1),Math.abs(v2))));
-            }
-        }return peak;
+        return PeakSearch.search(a,PEAK_KERNEL,peak,Double.POSITIVE_INFINITY);
     }
     public static Result render(Audio original, Edit e) throws IOException {return render(original,e,(p,s)->{});}
     public static Result render(Audio original, Edit e,java.util.function.BiConsumer<Integer,String> progress) throws IOException {

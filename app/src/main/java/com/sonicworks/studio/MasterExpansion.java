@@ -152,10 +152,13 @@ final class MasterExpansion {
         // Do not attenuate an already legal peak just to impose an extra margin.
         if(peak<=e.ceiling()+.001)trim=0;
         if(trim<0){double g=amp(trim);for(int i=0;i<current.pcm().length;i++){if((i&65535)==0)interrupt();current.pcm()[i]*=(float)g;}}
-        Metrics after=analyse(current);double independent=trim<0?ExportGuard.verify(current,e.ceiling()):peak;
+        // Non-peak fields were measured on the actual selected PCM after compensation.
+        // Recalculate the 16-tap peak exactly, never reuse a gain-scaled estimate as final.
+        Metrics after=trim<0?analyse(current):new Metrics(measured.lufs(),measured.samplePeak(),db(estimatedPeak(current,PeakSearch.samplePeak(current))),measured.rms(),measured.dc(),measured.correlation(),measured.clips());
+        double independent=trim<0?ExportGuard.verify(current,e.ceiling()):peak;
         if(!finite(after)||after.clips()!=0||after.estimatedPeak()>e.ceiling()+.01||independent>e.ceiling()+.01)throw new IOException("Correction final peak or integrity guard failed");
-        if(alt!=null&&ExportGuard.peak(alt)>e.ceiling()+.01){alt=null;altMetrics=null;}
-        detail+=String.format(Locale.US,"\nFinal peak and metrics verification %.2f s (including alternate safety if present).",(System.nanoTime()-finalStart)/1e9);
+        if(alt!=null&&!ExportGuard.within(alt,e.ceiling()+.01)){alt=null;altMetrics=null;}
+        detail+=String.format(Locale.US,"\nFinal peak and metrics verification %.2f s (exact dual peak estimates; unchanged non-peak metrics reused; alternate ceiling-only proof if present).",(System.nanoTime()-finalStart)/1e9);
         String report=String.format(Locale.US,"%s • %s\nIntegrated loudness %.2f → %.2f LUFS (target %.1f)\nEstimated peak %.2f → %.2f dBTP; independent peak %.3f dBTP; final safety trim %+.3f dB\nCorrective stages accepted %d of %d. No claim of objectively ideal sound.\n%s\nFoundation report:\n%s\nCorrection engine time %.2f s.",e.mode(),accepted>0?"Verified correction":"Preservation",base.before().lufs(),after.lufs(),e.target(),base.before().estimatedPeak(),after.estimatedPeak(),independent,trim,accepted,tried,detail,base.report(),(System.nanoTime()-started)/1e9);
         return new Result(current,base.before(),after,report,alt,altMetrics,alt==null?null:"Previous verified stage");
     }
