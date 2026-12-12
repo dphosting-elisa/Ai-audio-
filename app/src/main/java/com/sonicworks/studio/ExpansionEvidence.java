@@ -27,7 +27,8 @@ final class ExpansionEvidence {
     }
     static double ratio(double a,double b){return 10*Math.log10(Math.max(1e-10,a)/Math.max(1e-10,b));}
     static int targets(Regions r){int n=0;for(int i=0;i<r.valid().length;i++)if(r.lowTarget()[i]||r.highTarget()[i])n++;return n;}
-    static Check sections(Regions src,Regions out){
+    static Check sections(Regions src,Regions out){return sections(src,out,false);}
+    static Check sections(Regions src,Regions out,boolean strict){
         int n=0,other=0;double target=0,bg=0,levelShift=0;double[] changes=new double[src.valid().length];int used=0;
         for(int i=0;i<src.valid().length;i++)if(src.valid()[i]){
             double l=ratio(src.low()[i],out.low()[i]),h=ratio(src.high()[i],out.high()[i]);
@@ -37,14 +38,15 @@ final class ExpansionEvidence {
         }
         double med=QualityIntelligence.percentile(changes,used,.5);for(int i=0;i<used;i++)levelShift=Math.max(levelShift,Math.abs(changes[i]-med));
         target/=Math.max(1,n);bg/=Math.max(1,other);
-        boolean pass=n>=2&&other>=4&&target>=.15&&bg<=.30&&target-bg>=.10&&levelShift<=.8;
+        boolean pass=n>=2&&other>=4&&target>=(strict?.20:.15)&&bg<=(strict?.15:.30)&&target-bg>=(strict?.15:.10)&&levelShift<=(strict?.4:.8);
         return new Check(pass,String.format(Locale.US,"target-region attenuation %.3f dB (%d band-regions); other-band change %.3f dB; max relative region-level change %.3f dB",target,n,bg,levelShift));
     }
-    static Check resonance(QualityIntelligence.Plan plan,QualityIntelligence.Signature out){
+    static Check resonance(QualityIntelligence.Plan plan,QualityIntelligence.Signature out){return resonance(plan,out,false);}
+    static Check resonance(QualityIntelligence.Plan plan,QualityIntelligence.Signature out,boolean strict){
         double min=100,worst=0;boolean[] picked=new boolean[plan.source().average().length];
         for(int k:plan.bands()){picked[k]=true;min=Math.min(min,plan.source().excess()[k]-out.excess()[k]);}
         for(int k=0;k<picked.length;k++)if(!picked[k]&&plan.source().average()[k]>.008)worst=Math.max(worst,Math.abs(ratio(plan.source().average()[k],out.average()[k])));
-        boolean pass=plan.bands().length>0&&min>=.12&&worst<=.85&&out.broadband();
+        boolean pass=plan.bands().length>0&&min>=(strict?.18:.12)&&worst<=(strict?.45:.85)&&out.broadband();
         return new Check(pass,String.format(Locale.US,"minimum targeted excess reduction %.3f dB; maximum untargeted normalized-band change %.3f dB",plan.bands().length==0?0:min,worst));
     }
     record ReferenceTarget(double[] target,double[] weights,int count){}
@@ -76,9 +78,10 @@ final class ExpansionEvidence {
         return new Stereo(side,corr,share);
     }
     static boolean stereoEligible(Stereo s){return s.totalShare()[0]>.025&&s.sideShare()[0]>.06&&s.corr()[0]<.88;}
-    static Check stereoCheck(Stereo s,Stereo out){
+    static Check stereoCheck(Stereo s,Stereo out){return stereoCheck(s,out,false);}
+    static Check stereoCheck(Stereo s,Stereo out,boolean strict){
         double reduction=ratio(s.sideShare()[0],out.sideShare()[0]),mid=Math.abs(ratio(s.sideShare()[1],out.sideShare()[1])),hi=Math.abs(ratio(s.sideShare()[2],out.sideShare()[2]));
-        return new Check(stereoEligible(s)&&reduction>=.15&&mid<=.35&&hi<=.20&&out.corr()[0]>=s.corr()[0],String.format(Locale.US,"low-band side fraction reduction %.3f dB; mid/high side change %.3f / %.3f dB; LF correlation %.3f → %.3f",reduction,mid,hi,s.corr()[0],out.corr()[0]));
+        return new Check(stereoEligible(s)&&reduction>=(strict?.25:.15)&&mid<=(strict?.25:.35)&&hi<=(strict?.15:.20)&&out.corr()[0]-s.corr()[0]>=(strict?.01:0),String.format(Locale.US,"low-band side fraction reduction %.3f dB; mid/high side change %.3f / %.3f dB; LF correlation %.3f → %.3f",reduction,mid,hi,s.corr()[0],out.corr()[0]));
     }
     static boolean stereoApply(Audio a,double strength)throws IOException{
         if(a.channels()!=2||strength<=0)return false;

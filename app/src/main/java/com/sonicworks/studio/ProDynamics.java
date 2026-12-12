@@ -39,14 +39,15 @@ final class ProDynamics {
         }
         return new Outcome(max,active,"Linked complementary dynamics");
     }
-    static ExpansionEvidence.Check verify(Bands src,Bands out){
+    static ExpansionEvidence.Check verify(Bands src,Bands out){return verify(src,out,false);}
+    static ExpansionEvidence.Check verify(Bands src,Bands out,boolean strict){
         double target=0,other=0;int nt=0,no=0;
         for(int k=0;k<3;k++)for(int i=0;i<src.valid().length;i++)if(src.valid()[i]){
             double d=ExpansionEvidence.ratio(src.share()[k][i],out.share()[k][i]);
             if(src.events()[k][i]){target+=d;nt++;}else{other+=Math.abs(d);no++;}
         }
         target/=Math.max(1,nt);other/=Math.max(1,no);
-        return new ExpansionEvidence.Check(nt>=5&&no>=10&&target>=.12&&other<=.25&&target-other>=.07,String.format(Locale.US,"Fixed band-event attenuation %.3f dB (%d); other-band change %.3f dB (%d)",target,nt,other,no));
+        return new ExpansionEvidence.Check(nt>=5&&no>=10&&target>=(strict?.16:.12)&&other<=(strict?.12:.25)&&target-other>=(strict?.12:.07),String.format(Locale.US,"Fixed band-event attenuation %.3f dB (%d); other-band change %.3f dB (%d)",target,nt,other,no));
     }
     record Masking(double ratio,int active,int masked){
         String describe(){return String.format(Locale.US,"Adjacent-band dominance proxy: %.2f dB average low-mid/presence ratio; %d of %d active 100 ms blocks show strong low-mid dominance. Not a psychoacoustic masking or vocal detector.",ratio,masked,active);}
