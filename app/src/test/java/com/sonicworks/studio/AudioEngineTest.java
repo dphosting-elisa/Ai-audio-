@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.27.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.28.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -821,5 +821,28 @@ public class AudioEngineTest {
         var normal=DeltaMonitor.create(a,b,0,0);var boost=DeltaMonitor.create(a,b,0,24);
         assertArrayEquals(normal.audio().pcm(),boost.audio().pcm(),0);assertEquals(normal.residualRms(),boost.residualRms(),0);assertTrue(boost.previewGain()>1);assertTrue(boost.previewGain()<=AudioEngine.amp(24));
         assertTrue(ExportGuard.peak(boost.audio())+AudioEngine.db(boost.previewGain())<=-1.2+1e-9);
+    }
+    @Test public void arbitrationRanksVerifiedCoverageThenDrift(){
+        var a=new CorrectionArbitration.Ranking(0,1,.005,0,0);
+        var b=new CorrectionArbitration.Ranking(1,2,.08,.02,.01);
+        var c=new CorrectionArbitration.Ranking(2,2,.02,.01,0);
+        var order=new java.util.ArrayList<>(java.util.List.of(a,b,c));order.sort(CorrectionArbitration.order());
+        assertEquals(c,order.get(0));assertEquals(b,order.get(1));assertEquals(a,order.get(2));
+    }
+    @Test public void arbitrationRejectsOverlappingOrCloseControlWindows(){
+        var a=java.util.List.of(new CorrectionTimeline.Region("A",1000,2000),new CorrectionTimeline.Region("A",5000,6000));
+        assertTrue(CorrectionArbitration.overlap(a,java.util.List.of(new CorrectionTimeline.Region("B",1500,1700)),250));
+        assertTrue(CorrectionArbitration.overlap(a,java.util.List.of(new CorrectionTimeline.Region("B",2100,2300)),250));
+        assertFalse(CorrectionArbitration.overlap(a,java.util.List.of(new CorrectionTimeline.Region("B",2500,3500)),250));
+        assertFalse(CorrectionArbitration.overlap(a,java.util.List.of(),250));
+    }
+    @Test public void arbitrationTransientGuardRejectsIsolatedLargeDamage(){
+        var a=highFixture(true,false);var b=highFixture(true,false);a.crest()[60]=20;b.crest()[60]=20;
+        assertTrue(CorrectionArbitration.transientGuard(a,b).pass());
+        b.share()[2][60]*=.5;assertFalse(CorrectionArbitration.transientGuard(a,b).pass());
+    }
+    @Test public void arbitrationCenterAdvisoryDoesNotClaimVocalDetection()throws Exception{
+        int rate=16000;float[] x=new float[rate*2];for(int i=0;i<rate;i++){x[2*i]=x[2*i+1]=(float)(.2*Math.sin(2*Math.PI*1800*i/rate));}
+        String s=CorrectionArbitration.centerAdvisory(new AudioEngine.Audio(x,rate,2));assertTrue(s.contains("mid share 100.0%"));assertTrue(s.contains("no vocal detection"));
     }
 }

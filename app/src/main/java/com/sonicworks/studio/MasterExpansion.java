@@ -51,7 +51,7 @@ final class MasterExpansion {
             boolean guard=lfDrop<=.03&&midDrop<=.08&&highDrop<=.08&&finite(m)&&m.clips()==0&&m.estimatedPeak()<=edit.ceiling()+.01&&Math.abs(m.lufs()-initial.lufs())<=.30&&spectral<=1.25&&attack<=1&&crestLoss<=1.5&&m.correlation()>=initial.correlation()-.06;
             if(correction){var tone=CorrectionAssessment.compare(tonalAnchor,scratch);guard=guard&&tone.pass();if(nearTarget)guard=guard&&Math.abs(m.lufs()-initial.lufs())<=.15&&spectral<=.65&&attack<=.35&&crestLoss<=.5&&lfDrop<=.015&&midDrop<=.04&&highDrop<=.04;report.append(tone.description()).append('\n');}
             if(correction&&guard&&check.pass()&&prior!=null){var retained=recheck(prior,scratch,sig);guard=retained.pass();report.append(retained.description()).append('\n');}
-            report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?"accepted":"rejected"));
+            report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?(name.startsWith("Comparison ")?"comparison passed (not selected)":"accepted"):"rejected"));
             report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
             if(correction){long done=System.nanoTime();report.append(String.format(Locale.US,"Stage processing and verification time %.2f s (DSP %.2f; level/peak %.2f; evidence and guards %.2f).\n",(done-began)/1e9,(dspDone-began)/1e9,(levelDone-dspDone)/1e9,(done-levelDone)/1e9));}
             lastQualityRejected=check.pass()&&!guard;
@@ -239,7 +239,8 @@ final class MasterExpansion {
             StringBuilder log=new StringBuilder();boolean pass=true;
             for(int j=0;j<candidates.size();j++)if(winner.passed()[j]){var check=candidates.get(j).objective().check(a,sig);pass&=check.pass();log.append(candidates.get(j).name()).append(": ").append(check.description()).append("; ").append(check.pass()?"passed":"failed").append('\n');}
             var t=CorrectionArbitration.transientGuard(highSource,HighFrequencyCorrection.measure(a));pass&=t.pass();log.append(t.description());
-            return new ExpansionEvidence.Check(pass,log.toString());
+            boolean peak=ExportGuard.within(a,s.edit.ceiling()+.001);log.append("\nIndependent ceiling proof: ").append(peak?"passed":"failed");
+            return new ExpansionEvidence.Check(pass&&peak,log.toString());
         };
         progress.accept(78,"Verifying selected correction");
         if(!s.trial("Selected "+winner.candidate().name(),winner.candidate().effect(),retain)){s.skip("Arbitration","winner failed repeat verification; foundation retained");return;}
