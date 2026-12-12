@@ -20,7 +20,7 @@ final class MasterExpansion {
         var check=prior.evidence().check(a,sig);return new ExpansionEvidence.Check(check.pass(),"Cumulative re-verification — "+prior.name()+": "+check.description()+"; "+(check.pass()?"passed":"failed"));
     }
     private static final class Session {
-        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;int accepted=0,tried=0;
+        Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;boolean lastQualityRejected;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
             current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
         }
@@ -32,6 +32,7 @@ final class MasterExpansion {
             try{scratch=new Audio(new float[current.pcm().length],current.rate(),current.channels());return true;}catch(OutOfMemoryError ignored){return false;}
         }
         boolean trial(String name,Effect effect,Evidence evidence)throws IOException{
+            lastQualityRejected=false;
             if(!allocate()){skip(name,"insufficient extra PCM memory; previous candidate retained");return false;}
             // Scratch may contain a previous alternate; don't expose an overwritten candidate.
             alternate=null;alternateMetrics=null;
@@ -52,6 +53,7 @@ final class MasterExpansion {
             report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?"accepted":"rejected"));
             report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
             if(correction){long done=System.nanoTime();report.append(String.format(Locale.US,"Stage processing and verification time %.2f s (DSP %.2f; level/peak %.2f; evidence and guards %.2f).\n",(done-began)/1e9,(dspDone-began)/1e9,(levelDone-dspDone)/1e9,(done-levelDone)/1e9));}
+            lastQualityRejected=check.pass()&&!guard;
             if(!check.pass()||!guard)return false;
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;if(correction){currentStereo=trialStereo;if(prior==null)prior=new PriorObjective(name,evidence);}
             if(keepAlternate){alternate=prev;alternateMetrics=prevMetrics;}
@@ -102,6 +104,7 @@ final class MasterExpansion {
         s.report.append(s.nearTarget?"Near-target level preserved; stronger stage evidence and cumulative guard thresholds.\n":"Standard correction thresholds.\n");
         s.report.append(s.tonalAnchor.describe()).append('\n');
         s.report.append(RestorationAudit.tonalProfile(s.tonalAnchor,s.signature)).append('\n');
+        s.report.append(AuditoryProfile.assess(s.signature).describe()).append('\n');
         progress.accept(44,"Checking source restoration indicators");
         long auditStart=System.nanoTime();s.report.append(RestorationAudit.inspect(original,e.start(),e.end(),src)).append('\n');
         s.report.append(String.format(Locale.US,"Foundation assessment %.2f s; sampled restoration advisory %.2f s.\n",(auditStart-assessmentStart)/1e9,(System.nanoTime()-auditStart)/1e9));
@@ -130,7 +133,14 @@ final class MasterExpansion {
             else{
                 var t=TonalCorrection.plan(TonalCorrection.measure(s.current),amount,s.nearTarget);
                 if(!t.active())s.skip("Intelligent tonal correction",t.describe());
-                else tonal=s.trial("Intelligent tonal correction",a->TonalCorrection.apply(a,t),(a,sig)->TonalCorrection.verify(t,TonalCorrection.measureForVerification(a),s.nearTarget));
+                else{
+                    tonal=s.trial("Intelligent tonal correction",a->TonalCorrection.apply(a,t),(a,sig)->TonalCorrection.verify(t,TonalCorrection.measureForVerification(a),s.nearTarget));
+                    if(!tonal&&s.lastQualityRejected){
+                        var lower=TonalCorrection.lower(t,.65);
+                        s.report.append("One bounded lower-strength retry: primary objective passed but cumulative/general guard rejected the first candidate.\n");
+                        tonal=s.trial("Intelligent tonal correction (lower strength)",a->TonalCorrection.apply(a,lower),(a,sig)->TonalCorrection.verify(lower,TonalCorrection.measureForVerification(a),s.nearTarget));
+                    }
+                }
             }
         }else s.skip("Intelligent tonal correction","stage budget reached");
         if(!multi&&!tonal&&s.accepted<2){
@@ -140,6 +150,7 @@ final class MasterExpansion {
             else s.trial("Adaptive sections",a->SectionIntelligence.apply(a,amount).describe(),(a,sig)->ExpansionEvidence.sections(regions,ExpansionEvidence.regions(a),s.nearTarget));
         }else s.skip("Adaptive sections","avoid stacking overlapping tonal/dynamic control or stage budget reached");
         progress.accept(88,"Checking final peak and signal integrity");
+        if(s.accepted>0)s.report.append("Final candidate ").append(AuditoryProfile.assess(s.signature).describe()).append('\n');
         if(s.accepted==2)s.report.append("Both accepted objectives passed on the combined candidate before final uniform peak safety trim.\n");
         if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate accepted (see skip/rejection reasons).\n",started);
         return finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);

@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.23.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.24.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -703,5 +703,40 @@ public class AudioEngineTest {
             for(int k=0;k<3;k++){g[k]+=(Math.abs(goal[k])>Math.abs(g[k])?attack:release)*(goal[k]-g[k]);max[k]=Math.max(max[k],-AudioEngine.db(1+g[k]));}
             for(int c=0;c<ch;c++){int j=i*ch+c;double v=b.pcm()[j];f[c].tick(v,part);b.pcm()[j]=(float)(v+part[0]*g[0]+part[1]*g[1]+part[2]*g[2]);}}
         assertArrayEquals(b.pcm(),a.pcm(),0);assertArrayEquals(max,result.maxCut(),1e-12);
+    }
+    private static double exhaustivePeak(AudioEngine.Audio a,int taps){
+        int left=taps/2-1;double[][] k=new double[3][taps];double peak=0;
+        for(float x:a.pcm())peak=Math.max(peak,Math.abs(x));
+        for(int p=0;p<3;p++){double norm=0;for(int t=0;t<taps;t++){double x=t-left-(p+1)*.25,w=taps==16?.5+.5*Math.cos(Math.PI*x/8):.42+.5*Math.cos(Math.PI*x/16)+.08*Math.cos(2*Math.PI*x/16);k[p][t]=Math.sin(Math.PI*x)/(Math.PI*x)*w;norm+=k[p][t];}for(int t=0;t<taps;t++)k[p][t]/=norm;}
+        for(int i=0;i<a.frames();i++)for(int c=0;c<a.channels();c++)for(int p=0;p<3;p++){
+            double v=0;for(int t=0;t<taps;t++){int j=i+t-left;if(j>=0&&j<a.frames())v+=a.pcm()[j*a.channels()+c]*k[p][t];}
+            peak=Math.max(peak,Math.abs(v));
+        }return peak;
+    }
+    @Test public void boundedPeakSearchMatchesExhaustiveIndependentKernels()throws Exception{
+        var rand=new java.util.Random(251);
+        for(int ch:new int[]{1,2})for(int n:new int[]{1,2,15,31,32,33,65,257,4097})for(int type=0;type<4;type++){
+            float[] x=new float[n*ch];for(int i=0;i<n;i++)for(int c=0;c<ch;c++){double v=switch(type){case 0->rand.nextDouble()*1.5-.75;case 1->.83*Math.sin(Math.PI*i/2+.785+c*.4);case 2->i%32==31?.95:i%32==0?-.79:0;default->.12*Math.sin(.15*i+c);};x[i*ch+c]=(float)v;}
+            var a=new AudioEngine.Audio(x,48000,ch);double sample=PeakSearch.samplePeak(a);
+            assertEquals(exhaustivePeak(a,16),AudioEngine.estimatedPeak(a,sample),1e-12);
+            double p32=AudioEngine.db(exhaustivePeak(a,32));assertEquals(p32,ExportGuard.peak(a),1e-10);
+            assertTrue(ExportGuard.within(a,p32+.001));if(p32>-299)assertFalse(ExportGuard.within(a,p32-.001));
+        }
+    }
+    @Test public void peakCeilingProofRejectsNonfinitePcm()throws Exception{
+        var a=new AudioEngine.Audio(new float[]{.1f,Float.NaN},16000,1);
+        try{ExportGuard.within(a,-1);fail("Expected nonfinite PCM rejection");}catch(java.io.IOException expected){}
+    }
+    @Test public void auditoryCompetitionIsAdvisoryAndFrequencyDependent(){
+        double[] energy=new double[QualityIntelligence.CENTERS.length];energy[5]=.2;
+        var solo=AuditoryProfile.assess(energy);assertEquals(1,solo.count());
+        energy[6]=.2;var neighbor=AuditoryProfile.assess(energy);assertEquals(2,neighbor.count());assertTrue(neighbor.p90()>solo.p90());
+        assertTrue(neighbor.describe().contains("no calibrated masking threshold"));
+    }
+    @Test public void lowerTonalTrialUsesIdenticalFrozenTargets(){
+        int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
+        java.util.Arrays.fill(low,.12);java.util.Arrays.fill(presence,.02);java.util.Arrays.fill(shoulder,.04);java.util.Arrays.fill(energy,.03);for(int i=8;i<16;i++)low[i]=.38;
+        var p=TonalCorrection.plan(new TonalCorrection.Measure(low,presence,shoulder,shoulder,energy),.52,true);assertTrue(p.active());
+        var lower=TonalCorrection.lower(p,.65);assertSame(p.target(),lower.target());assertSame(p.source(),lower.source());assertEquals(p.maxCut()*.65,lower.maxCut(),0);
     }
 }

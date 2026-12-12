@@ -7,10 +7,10 @@ final class ExportGuard {
     private static final double[][] K=new double[3][TAPS];
     private static final PeakSearch.Kernel KERNEL;
     static {
-        double bound=0;
-        for(int p=0;p<3;p++){double sum=0,abs=0,frac=(p+1)*.25;
+        
+        for(int p=0;p<3;p++){double sum=0,frac=(p+1)*.25;
             for(int t=0;t<TAPS;t++){double x=t-LEFT-frac,w=.42+.5*Math.cos(Math.PI*x/16)+.08*Math.cos(2*Math.PI*x/16);K[p][t]=Math.sin(Math.PI*x)/(Math.PI*x)*w;sum+=K[p][t];}
-            for(int t=0;t<TAPS;t++){K[p][t]/=sum;abs+=Math.abs(K[p][t]);}bound=Math.max(bound,abs);}
+            for(int t=0;t<TAPS;t++)K[p][t]/=sum;}
         KERNEL=new PeakSearch.Kernel(K,LEFT);
     }
     static double peak(Audio a)throws IOException{

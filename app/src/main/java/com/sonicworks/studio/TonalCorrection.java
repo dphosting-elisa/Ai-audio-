@@ -28,6 +28,7 @@ final class TonalCorrection {
         int controls=used-hits;boolean pass=used>=20&&hits>=4&&controls>=8&&hits<=used*.40&&strength>0;
         return new Plan(m,eligible,target,hits,controls,median,threshold,pass?Math.min(strict?.65:.85,1.3*strength):0,pass?"Sustained relative excess with comparison regions; audition required.":"Insufficient within-track contrast or comparison regions; broad warmth not corrected.");
     }
+    static Plan lower(Plan p,double fraction){return new Plan(p.source(),p.eligible(),p.target(),p.hits(),p.controls(),p.median(),p.threshold(),p.maxCut()*clamp(fraction,0,1),"Reduced-strength retry on identical frozen targets.");}
     static String apply(Audio a,Plan p)throws IOException{
         if(!p.active())return p.describe();int ch=a.channels(),rate=a.rate(),block=Math.max(1,rate/2);Biquad[] f=new Biquad[ch];for(int c=0;c<ch;c++)f[c]=SectionIntelligence.band(rate,330,.75);
         double gain=0,goal=0,attack=1-Math.exp(-1.0/(rate*.12)),release=1-Math.exp(-1.0/(rate*.18));
