@@ -6,7 +6,7 @@ import static com.sonicworks.studio.AudioEngine.*;
 
 /** Full-length, bounded stage trials. Existing Producer modes stay on their original path. */
 final class MasterExpansion {
-    static boolean enabled(String mode){return switch(mode){case "Intelligent Correction","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
+    static boolean enabled(String mode){return switch(mode){case "Intelligent Correction","Correction Arbitration","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Auto Producer Pro v7","Reference Master","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo"->true;default->false;};}
     record Reference(StudioDiagnostics.Scan scan,int rate){}
     static Edit withMode(Edit e,String mode){return new Edit(e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),e.target(),e.ceiling(),mode,e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());}
     static double drift(QualityIntelligence.Signature s,QualityIntelligence.Signature t){
@@ -22,7 +22,7 @@ final class MasterExpansion {
     private static final class Session {
         Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;final ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();boolean lastQualityRejected;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
-            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction")||edit.mode().equals("Verified High-Frequency Correction");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
+            current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction")||edit.mode().equals("Verified High-Frequency Correction")||edit.mode().equals("Correction Arbitration");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
         }
         void map(String stage,boolean[] mask,int block){timeline.addAll(CorrectionTimeline.regions(stage,mask,block,current.frames()));}
         void skip(String name,String reason){report.append(name).append(": skipped — ").append(reason).append('\n');}
@@ -68,7 +68,7 @@ final class MasterExpansion {
     }
     // Preserve a clean near-target source regardless of crest factor. Does not infer mastering history.
     static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate)throws IOException{
-        long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master"),spectralOnly=e.mode().equals("Adaptive Spectral Correction"),highOnly=e.mode().equals("Verified High-Frequency Correction");
+        long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master"),spectralOnly=e.mode().equals("Adaptive Spectral Correction"),highOnly=e.mode().equals("Verified High-Frequency Correction"),arbitration=e.mode().equals("Correction Arbitration");
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         boolean full=e.start()==0&&e.end()==original.frames(),unchanged=plain(e);
         Audio selected=null;
@@ -111,7 +111,7 @@ final class MasterExpansion {
         s.report.append(String.format(Locale.US,"Foundation assessment %.2f s; sampled restoration advisory %.2f s.\n",(auditStart-assessmentStart)/1e9,(System.nanoTime()-auditStart)/1e9));
         s.report.append(String.format(Locale.US,"Integrity assessment: DC %.6f, near-full-scale samples %d, correlation %.3f. Hum, noise and clipping reconstruction require explicit assessment/repair; attenuation cannot reconstruct clipping.\n",base.before().dc(),base.before().clips(),base.before().correlation()));
         boolean multi=false,tonal=false,sections=false;
-        if(!spectralOnly&&!highOnly){
+        if(!spectralOnly&&!highOnly&&!arbitration){
         progress.accept(48,"Checking persistent spectral excess");
         var plan=QualityIntelligence.plan(s.signature,amount);
         if(plan.bands().length==0)s.skip("Resonance","no persistent broadband excess");
@@ -152,7 +152,7 @@ final class MasterExpansion {
             else sections=s.trial("Adaptive sections",a->SectionIntelligence.apply(a,amount).describe(),(a,sig)->ExpansionEvidence.sections(regions,ExpansionEvidence.regions(a),s.nearTarget));
         }else s.skip("Adaptive sections","avoid stacking overlapping tonal/dynamic control or stage budget reached");
         }
-        if(!highOnly&&s.accepted<2&&!tonal&&!sections){
+        if(!highOnly&&!arbitration&&s.accepted<2&&!tonal&&!sections){
             progress.accept(83,"Assessing sustained time-frequency contrast");
             long spectralStart=System.nanoTime();
             var ranked=AdaptiveSpectral.ranked(AdaptiveSpectral.measure(s.current),amount,s.nearTarget);
@@ -169,7 +169,7 @@ final class MasterExpansion {
                     if(s.trial("Adaptive spectral correction (rank 2)",a->AdaptiveSpectral.apply(a,second),(a,sig)->AdaptiveSpectral.verify(second,AdaptiveSpectral.measure(a),s.nearTarget)))s.map(String.format(Locale.US,"Spectral %.0f Hz",second.hz()),second.targets(),s.current.rate()/2);
                 }
             }
-        }else s.skip("Adaptive spectral correction","existing tonal/section correction or stage budget reached");
+        }else if(!highOnly&&!arbitration)s.skip("Adaptive spectral correction","existing tonal/section correction or stage budget reached");
         // Explicit audition mode initially; existing automatic correction decisions remain unchanged.
         if(highOnly){
             progress.accept(85,"Checking sustained upper-frequency events");
@@ -178,6 +178,7 @@ final class MasterExpansion {
             else if(s.trial("Verified high-frequency correction",a->HighFrequencyCorrection.apply(a,high),(a,sig)->HighFrequencyCorrection.verify(high,HighFrequencyCorrection.measure(a))))
                 s.map(String.format(Locale.US,"High-frequency %.0f Hz",HighFrequencyCorrection.F[high.band()]),high.target(),Math.max(1,s.current.rate()/25));
         }
+        if(arbitration)arbitrate(s,amount,progress);
         progress.accept(88,"Checking final peak and signal integrity");
         if(s.accepted>0)s.report.append("Final candidate ").append(AuditoryProfile.assess(s.signature).describe()).append('\n');
         if(s.accepted==2)s.report.append("Both accepted objectives passed on the combined candidate before final uniform peak safety trim.\n");
@@ -186,6 +187,78 @@ final class MasterExpansion {
         s.report.append(CorrectionTimeline.describe(s.timeline,s.current.rate(),e.start())).append('\n');
         Result finalResult=finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);
         return new Result(finalResult.audio(),finalResult.before(),finalResult.after(),finalResult.report(),finalResult.alternate(),finalResult.alternateMetrics(),finalResult.alternateName(),s.timeline);
+    }
+    record ArbCandidate(String name,Effect effect,Evidence objective,List<CorrectionTimeline.Region> regions,int type){}
+    record ArbPass(ArbCandidate candidate,CorrectionArbitration.Ranking ranking,boolean[] passed){}
+    // Undo a comparison's pointer swap without overwriting the immutable foundation buffer.
+    private static void resetComparison(Session s,Audio foundation){
+        if(s.current!=foundation){Audio trial=s.current;s.current=foundation;s.scratch=trial;}
+        s.metrics=s.initial;s.signature=s.anchor;s.currentStereo=s.stereoAnchor;s.trialStereo=null;
+        s.accepted=0;s.prior=null;s.alternate=null;s.alternateMetrics=null;
+    }
+    private static void arbitrate(Session s,double amount,BiConsumer<Integer,String> progress)throws IOException{
+        Audio foundation=s.current;int rate=foundation.rate(),frames=foundation.frames();
+        s.report.append("Arbitration: independent candidates compared against same foundation; choose most verified frozen objectives, then smallest measured spectral drift. Not a listening score. Comparison passes are not final selections.\n");
+        progress.accept(48,"Planning independent correction candidates");
+        s.report.append(CorrectionArbitration.centerAdvisory(foundation)).append('\n');
+        var bands=ProDynamics.measure(foundation);
+        var highSource=HighFrequencyCorrection.measure(foundation);
+        var high=HighFrequencyCorrection.plan(highSource,rate,amount,s.nearTarget);
+        var spectral=AdaptiveSpectral.plan(AdaptiveSpectral.measure(foundation),amount,s.nearTarget);
+        ArrayList<ArbCandidate> candidates=new ArrayList<>();
+        if(bands.count()>0)candidates.add(new ArbCandidate("Multiband",a->ProDynamics.apply(a,bands,amount).describe(),(a,sig)->ProDynamics.verify(bands,ProDynamics.measure(a),s.nearTarget),CorrectionTimeline.regions("Multiband",CorrectionTimeline.union(bands.events()),Math.max(1,rate/20),frames),0));
+        if(high.active()){String name=String.format(Locale.US,"High-frequency %.0f Hz",HighFrequencyCorrection.F[high.band()]);candidates.add(new ArbCandidate(name,a->HighFrequencyCorrection.apply(a,high),(a,sig)->HighFrequencyCorrection.verify(high,HighFrequencyCorrection.measure(a)),CorrectionTimeline.regions(name,high.target(),Math.max(1,rate/25),frames),1));}
+        if(spectral.active()){String name=String.format(Locale.US,"Spectral %.0f Hz",spectral.hz());candidates.add(new ArbCandidate(name,a->AdaptiveSpectral.apply(a,spectral),(a,sig)->AdaptiveSpectral.verify(spectral,AdaptiveSpectral.measure(a),s.nearTarget),CorrectionTimeline.regions(name,spectral.targets(),Math.max(1,rate/2),frames),2));}
+        if(candidates.isEmpty()){s.skip("Arbitration","no qualifying independent plans");return;}
+        ArrayList<ArbPass> ranked=new ArrayList<>();
+        for(int i=0;i<candidates.size();i++){
+            final int index=i;ArbCandidate c=candidates.get(i);boolean[] covered=new boolean[candidates.size()];
+            progress.accept(55+i*7,"Comparing "+c.name()+" against foundation");
+            boolean ok=s.trial("Comparison "+c.name(),c.effect(),(a,sig)->{
+                // Common objective masks are frozen before any candidate is rendered.
+                StringBuilder log=new StringBuilder();int count=0;
+                for(int j=0;j<candidates.size();j++){var check=candidates.get(j).objective().check(a,sig);covered[j]=check.pass();if(covered[j])count++;
+                    log.append(candidates.get(j).name()).append(": ").append(check.pass()?"passed":"failed").append(" — ").append(check.description()).append('\n');}
+                var transientCheck=CorrectionArbitration.transientGuard(highSource,HighFrequencyCorrection.measure(a));
+                log.append(transientCheck.description());
+                return new ExpansionEvidence.Check(covered[index]&&transientCheck.pass(),log.toString());
+            });
+            if(ok&&ExportGuard.within(s.current,s.edit.ceiling()+.001)){
+                int coverage=0;for(boolean v:covered)if(v)coverage++;
+                var score=new CorrectionArbitration.Ranking(i,coverage,drift(s.anchor,s.signature),Math.max(0,s.anchor.transientIndex()-s.signature.transientIndex()),Math.max(0,(s.initial.samplePeak()-s.initial.rms())-(s.metrics.samplePeak()-s.metrics.rms())));
+                ranked.add(new ArbPass(c,score,covered.clone()));
+                s.report.append(String.format(Locale.US,"Comparison qualified: %s, %d/%d objectives, drift %.3f dB.\n",c.name(),coverage,candidates.size(),score.drift()));
+            }else if(ok)s.report.append("Comparison excluded: independent peak ceiling failed.\n");
+            resetComparison(s,foundation);
+        }
+        ranked.sort(Comparator.comparing(ArbPass::ranking,CorrectionArbitration.order()));
+        if(ranked.isEmpty()){s.skip("Arbitration","no independently verified candidate; foundation retained");return;}
+        ArbPass winner=ranked.get(0);
+        s.report.append("Arbitration selected "+winner.candidate().name()+" for fresh verification on unchanged foundation.\n");
+        Evidence retain=(a,sig)->{
+            StringBuilder log=new StringBuilder();boolean pass=true;
+            for(int j=0;j<candidates.size();j++)if(winner.passed()[j]){var check=candidates.get(j).objective().check(a,sig);pass&=check.pass();log.append(candidates.get(j).name()).append(": ").append(check.description()).append("; ").append(check.pass()?"passed":"failed").append('\n');}
+            var t=CorrectionArbitration.transientGuard(highSource,HighFrequencyCorrection.measure(a));pass&=t.pass();log.append(t.description());
+            return new ExpansionEvidence.Check(pass,log.toString());
+        };
+        progress.accept(78,"Verifying selected correction");
+        if(!s.trial("Selected "+winner.candidate().name(),winner.candidate().effect(),retain)){s.skip("Arbitration","winner failed repeat verification; foundation retained");return;}
+        s.timeline.addAll(winner.candidate().regions());
+        // At most one complementary independently qualified plan, never overlapping control windows.
+        for(ArbPass choice:ranked){
+            ArbCandidate c=choice.candidate();if(winner.passed()[choice.ranking().index()])continue;
+            if(CorrectionArbitration.overlap(winner.candidate().regions(),c.regions(),rate/4)){s.skip("Complement "+c.name(),"target windows overlap within 250 ms smoothing context");continue;}
+            // Rebase only the measurement values, never change original eligibility/target masks.
+            Evidence marginal;
+            if(c.type()==0){var x=ProDynamics.measure(s.current);var fixed=new ProDynamics.Bands(x.share(),x.rms(),bands.valid(),bands.events(),bands.count());marginal=(a,sig)->ProDynamics.verify(fixed,ProDynamics.measure(a),s.nearTarget);}
+            else if(c.type()==1){var x=HighFrequencyCorrection.measure(s.current);var fixed=new HighFrequencyCorrection.Plan(x,high.band(),high.eligible(),high.target(),high.hits(),high.controls(),high.median(),high.threshold(),high.cut(),high.strict());marginal=(a,sig)->HighFrequencyCorrection.verify(fixed,HighFrequencyCorrection.measure(a));}
+            else{var x=AdaptiveSpectral.measure(s.current);var fixed=new AdaptiveSpectral.Plan(x,spectral.band(),spectral.hz(),spectral.q(),spectral.eligible(),spectral.targets(),spectral.hits(),spectral.controls(),spectral.median(),spectral.threshold(),spectral.cut(),spectral.score());marginal=(a,sig)->AdaptiveSpectral.verify(fixed,AdaptiveSpectral.measure(a),s.nearTarget);}
+            progress.accept(84,"Checking nonoverlapping complementary correction");
+            boolean ok=s.trial("Complement "+c.name(),c.effect(),(a,sig)->{var x=c.objective().check(a,sig);var y=marginal.check(a,sig);return new ExpansionEvidence.Check(x.pass()&&y.pass(),"Foundation objective: "+x.description()+"\nMarginal objective: "+y.description());});
+            if(ok)s.timeline.addAll(c.regions());
+            break;
+        }
+        s.report.append("Arbitration final selections "+s.accepted+"; comparison trials included in trial count. Existing Intelligent Correction remains independent.\n");
     }
     private static Result exactCorrection(Result base,Edit e,double independent,String detail,long started){
         return new Result(base.audio(),base.before(),base.after(),String.format(Locale.US,"%s • Protected original\nSource samples retained exactly. Integrated loudness %.2f LUFS; independent peak %.3f dBTP.\n%s\nCorrection engine time %.2f s.",e.mode(),base.before().lufs(),independent,detail,(System.nanoTime()-started)/1e9));
@@ -206,7 +279,7 @@ final class MasterExpansion {
         return new Result(current,base.before(),after,report,alt,altMetrics,alt==null?null:"Previous verified stage");
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref)throws IOException{
-        if(e.mode().equals("Intelligent Correction")||e.mode().equals("Adaptive Spectral Correction")||e.mode().equals("Verified High-Frequency Correction")||e.mode().equals("Preservation Master"))return correctionRender(original,e,progress,known,keepAlternate);
+        if(e.mode().equals("Intelligent Correction")||e.mode().equals("Adaptive Spectral Correction")||e.mode().equals("Verified High-Frequency Correction")||e.mode().equals("Correction Arbitration")||e.mode().equals("Preservation Master"))return correctionRender(original,e,progress,known,keepAlternate);
         long started=System.nanoTime();String mode=e.mode();boolean v8=mode.equals("Auto Producer Pro v8"),auto=mode.equals("Auto Producer Pro v7")||v8,restore=mode.equals("Verified Restore");
         if(mode.equals("Reference Master")&&(ref==null||ref.scan()==null))throw new IOException("Load a comparable reference recording in Analysis before using Reference Master.");
         // v7 uses the faster independently selected v4 candidate, not the expensive v6 pair search.
