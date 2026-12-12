@@ -32,8 +32,8 @@ final class MasterExpansion {
             // Scratch may contain a previous alternate; don't expose an overwritten candidate.
             alternate=null;alternateMetrics=null;
             interrupt();System.arraycopy(current.pcm(),0,scratch.pcm(),0,current.pcm().length);tried++;
-            String details=effect.apply(scratch);
-            long began=System.nanoTime();Metrics m=analyse(scratch);double gain=0;
+            long began=System.nanoTime();String details=effect.apply(scratch);
+            Metrics m=analyse(scratch);double gain=0;
             if(m.lufs()>-70&&metrics.lufs()>-70){
                 gain=clamp(metrics.lufs()-m.lufs(),-1,1);
                 gain=Math.min(gain,edit.ceiling()-(correction&&nearTarget?0.02:.20)-m.estimatedPeak());
@@ -46,7 +46,7 @@ final class MasterExpansion {
             if(correction){var tone=CorrectionAssessment.compare(tonalAnchor,scratch);guard=guard&&tone.pass();if(nearTarget)guard=guard&&Math.abs(m.lufs()-initial.lufs())<=.15&&spectral<=.65&&attack<=.35&&crestLoss<=.5&&lfDrop<=.015&&midDrop<=.04&&highDrop<=.04;report.append(tone.description()).append('\n');}
             report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?"accepted":"rejected"));
             report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
-            if(correction)report.append(String.format(Locale.US,"Stage verification time %.2f s.\n",(System.nanoTime()-began)/1e9));
+            if(correction)report.append(String.format(Locale.US,"Stage processing and verification time %.2f s.\n",(System.nanoTime()-began)/1e9));
             if(!check.pass()||!guard)return false;
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;if(correction)currentStereo=trialStereo;
             if(keepAlternate){alternate=prev;alternateMetrics=prevMetrics;}
@@ -63,22 +63,25 @@ final class MasterExpansion {
         long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master");
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         boolean full=e.start()==0&&e.end()==original.frames(),unchanged=plain(e);
-        Metrics src=full?(known!=null?known:analyse(original)):null;
+        Audio selected=null;
+        if(!full){long samples=(long)(e.end()-e.start())*original.channels();checkRender(samples);selected=new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels());}
+        Metrics src=full?(known!=null?known:analyse(original)):analyse(selected);
         Result base=null;double originalIndependent=Double.NaN;boolean exactBase=false;
         // Near target protects level, not against evidence-based assessment.
-        if(unchanged&&full&&nearClean(src,e)){
+        if(unchanged&&nearClean(src,e)){
             progress.accept(20,"Checking original peak and integrity");
-            originalIndependent=ExportGuard.peak(original);
+            originalIndependent=ExportGuard.peak(full?original:selected);
             if(originalIndependent<=e.ceiling()+.001){
-                checkRender(original.pcm().length);Audio copy=new Audio(original.pcm().clone(),original.rate(),original.channels());
+                Audio copy=selected;if(full){checkRender(original.pcm().length);copy=new Audio(original.pcm().clone(),original.rate(),original.channels());}
                 base=new Result(copy,src,src,"Original PCM foundation retained exactly; no gain, EQ or dynamics applied.");
                 exactBase=true;
                 if(preserve||e.strength()<=0)return exactCorrection(base,e,originalIndependent,preserve?"Explicit preservation; no discretionary correction.":"Zero strength; no discretionary correction.",started);
             }
         }
+        selected=null;
         if(base==null){
             Edit foundation=withMode(e,"Natural Master");
-            // A near-target full source needing safety/DC treatment should not be normalized again.
+            // A near-target selected source needing safety/DC treatment should not be normalized again.
             if(nearLevel(src,e))foundation=new Edit(e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),src.lufs(),e.ceiling(),"Natural Master",e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());
             base=AdaptiveMaster.render(original,foundation,(p,s)->progress.accept(Math.min(42,p/2),"Foundation: "+s),known,false);
         }
@@ -117,7 +120,7 @@ final class MasterExpansion {
             else s.trial("Adaptive sections",a->SectionIntelligence.apply(a,amount).describe(),(a,sig)->ExpansionEvidence.sections(regions,ExpansionEvidence.regions(a),s.nearTarget));
         }else s.skip("Adaptive sections","avoid stacking overlapping dynamics or stage budget reached");
         progress.accept(88,"Checking final peak and signal integrity");
-        if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate passed.\n",started);
+        if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate accepted (see skip/rejection reasons).\n",started);
         return finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);
     }
     private static Result exactCorrection(Result base,Edit e,double independent,String detail,long started){

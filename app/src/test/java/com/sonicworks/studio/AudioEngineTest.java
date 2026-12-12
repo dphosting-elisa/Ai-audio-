@@ -595,4 +595,39 @@ public class AudioEngineTest {
         var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction"));
         assertTrue(r.report().contains("accepted 0 of 0"));assertTrue(ExportGuard.peak(r.audio())<=-1);assertArrayEquals(old,x,0);
     }
+    @Test public void nearTargetStereoIsAssessedInsteadOfBypassed()throws Exception{
+        int rate=16000;float[] x=new float[rate*8*2];
+        for(int i=0;i<x.length/2;i++){double t=i/(double)rate;double mid=.12*Math.sin(2*Math.PI*80*t)+.09*Math.sin(2*Math.PI*1000*t)+.06*Math.sin(2*Math.PI*2700*t);double side=.09*Math.sin(2*Math.PI*105*t);x[2*i]=(float)(mid+side);x[2*i+1]=(float)(mid-side);}
+        var a=new AudioEngine.Audio(x,rate,2);var src=AudioEngine.analyse(a);float[] old=x.clone();
+        assertTrue(ExpansionEvidence.stereoEligible(ExpansionEvidence.stereo(a)));
+        var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,src.lufs(),-1,"Intelligent Correction");
+        var r=AudioEngine.render(a,e);
+        assertTrue(r.report().contains("Near-target level preserved"));assertTrue(r.report().contains("Spectral stereo trial"));
+        assertTrue(Math.abs(r.after().lufs()-src.lufs())<=.15);assertArrayEquals(old,x,0);assertTrue(ExportGuard.peak(r.audio())<=-1);
+        var preserve=AudioEngine.render(a,MasterExpansion.withMode(e,"Preservation Master"));assertArrayEquals(old,preserve.audio().pcm(),0);
+        assertFalse(preserve.report().contains("Spectral stereo trial"));
+    }
+    @Test public void nearTargetStereoRequiresStrongerEvidence(){
+        var a=new ExpansionEvidence.Stereo(new double[]{.2,.1,.1},new double[]{.6,.9,.9},new double[]{.2,.3,.3});
+        var marginal=new ExpansionEvidence.Stereo(new double[]{.191,.1,.1},new double[]{.605,.9,.9},new double[]{.2,.3,.3});
+        var stronger=new ExpansionEvidence.Stereo(new double[]{.18,.1,.1},new double[]{.64,.9,.9},new double[]{.2,.3,.3});
+        assertTrue(ExpansionEvidence.stereoCheck(a,marginal).pass());assertFalse(ExpansionEvidence.stereoCheck(a,marginal,true).pass());assertTrue(ExpansionEvidence.stereoCheck(a,stronger,true).pass());
+    }
+    @Test public void fixedTonalMaskCannotBeEvadedByReducingPresence(){
+        int n=20;double[] low=new double[n],presence=new double[n],other=new double[n],outPresence=new double[n];boolean[] valid=new boolean[n];
+        java.util.Arrays.fill(low,.2);java.util.Arrays.fill(presence,.04);java.util.Arrays.fill(outPresence,.02);java.util.Arrays.fill(valid,true);
+        var before=new ProducerV4.Stats(other,low,other,presence,other,other,other,other);
+        var c=new ProducerV4.Context(new int[]{0},1,before,valid,valid,valid,valid);
+        var anchor=new CorrectionAssessment.Tonal(c,valid,valid,n,n,7,7);
+        var bad=new ProducerV4.Stats(other,low,other,outPresence,other,other,other,other);
+        assertFalse(CorrectionAssessment.compare(anchor,bad).pass());assertTrue(CorrectionAssessment.compare(anchor,before).pass());
+    }
+    @Test public void nearTargetTrimPreservesSelectedPcmWhenNoCorrectionNeeded()throws Exception{
+        int rate=16000;float[] x=new float[rate*8];
+        for(int i=0;i<x.length;i++)x[i]=(float)(.13*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);int start=rate,end=rate*7;
+        float[] clip=java.util.Arrays.copyOfRange(x,start,end);var metrics=AudioEngine.analyse(new AudioEngine.Audio(clip,rate,1));
+        var e=new AudioEngine.Edit(start,end,0,0,0,0,0,.8,metrics.lufs(),-1,"Intelligent Correction");
+        var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Protected original"));assertArrayEquals(clip,r.audio().pcm(),0);
+    }
 }
