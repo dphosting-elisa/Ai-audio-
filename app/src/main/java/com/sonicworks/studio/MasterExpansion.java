@@ -56,9 +56,6 @@ final class MasterExpansion {
     static boolean nearClean(Metrics m,Edit e){
         return m!=null&&finite(m)&&m.lufs()>-70&&Math.abs(m.lufs()-e.target())<=.5&&m.estimatedPeak()<=e.ceiling()+.001&&m.clips()==0&&m.dc()<=.001&&m.correlation()>=0;
     }
-    static Edit withStrength(Edit e,double strength){
-        return new Edit(e.start(),e.end(),e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),strength,e.target(),e.ceiling(),e.mode(),e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());
-    }
     // Preserve a clean near-target source regardless of crest factor. Does not infer mastering history.
     static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate)throws IOException{
         long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master");
@@ -70,8 +67,9 @@ final class MasterExpansion {
             progress.accept(25,"Checking near-target source peak");
             double independent=ExportGuard.peak(original);
             if(independent<=e.ceiling()+.001){
-                // The original buffer is immutable throughout all subsequent renders; no extra PCM copy.
-                return new Result(original,src,src,String.format(Locale.US,"%s • Protected original\nNear-target signal integrity guard passed (crest independent). Source samples retained exactly.\nIntegrated loudness %.2f LUFS; independent peak %.3f dBTP.\nNo corrective or creative processing required by this protection policy. Not proof of prior mastering.\nCorrection engine time %.2f s.",e.mode(),src.lufs(),independent,(System.nanoTime()-started)/1e9));
+                // A distinct PCM buffer preserves the existing non-destructive Result contract.
+                checkRender(original.pcm().length);Audio copy=new Audio(original.pcm().clone(),original.rate(),original.channels());
+                return new Result(copy,src,src,String.format(Locale.US,"%s • Protected original\nNear-target signal integrity guard passed (crest independent). Source samples retained exactly.\nIntegrated loudness %.2f LUFS; independent peak %.3f dBTP.\nNo corrective or creative processing required by this protection policy. Not proof of prior mastering.\nCorrection engine time %.2f s.",e.mode(),src.lufs(),independent,(System.nanoTime()-started)/1e9));
             }
         }
         Result base=AdaptiveMaster.render(original,withMode(e,"Natural Master"),(p,s)->progress.accept(Math.min(42,p/2),"Foundation: "+s),known,false);

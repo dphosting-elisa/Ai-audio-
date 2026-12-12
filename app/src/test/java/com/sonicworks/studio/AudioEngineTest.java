@@ -569,4 +569,30 @@ public class AudioEngineTest {
             var result=ReferenceReader.wav(f);assertEquals(frames,result.frames());assertEquals(96,result.scan().fftWindows());assertEquals(0,result.scan().bands()[3],0);
         }finally{f.delete();}
     }
+    @Test public void correctionProtectionDoesNotRequireLowCrest(){
+        var e=new AudioEngine.Edit(0,100,0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
+        assertTrue(MasterExpansion.nearClean(new AudioEngine.Metrics(-14,-1.1,-1.05,-16.2,.0001,.85,0),e));
+        assertTrue(MasterExpansion.nearClean(new AudioEngine.Metrics(-14,-3,-2.9,-10,.0001,.85,0),e));
+        assertFalse(MasterExpansion.nearClean(new AudioEngine.Metrics(-15,-1.1,-1.05,-16.2,.0001,.85,0),e));
+        assertFalse(MasterExpansion.nearClean(new AudioEngine.Metrics(-14,-.9,-.8,-16.2,.0001,.85,0),e));
+        assertFalse(MasterExpansion.nearClean(new AudioEngine.Metrics(-14,-2,-1.8,-16.2,.002,.85,0),e));
+        assertFalse(MasterExpansion.nearClean(new AudioEngine.Metrics(-14,-2,-1.8,-16.2,.0001,-.1,0),e));
+    }
+    @Test public void correctionProtectsDynamicNearTargetOriginal()throws Exception{
+        int rate=16000;float[] x=new float[rate*8];
+        for(int i=0;i<x.length;i++){double t=i/(double)rate,env=t%1<.025?.60:.08;x[i]=(float)(env*Math.sin(2*Math.PI*1000*t));}
+        var a=new AudioEngine.Audio(x,rate,1);var src=AudioEngine.analyse(a);assertTrue(src.samplePeak()-src.rms()>9);
+        float[] old=x.clone();var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,src.lufs(),-1,"Intelligent Correction");
+        var r=AudioEngine.render(a,e);assertTrue(r.report().contains("Protected original"));assertArrayEquals(old,r.audio().pcm(),0);assertArrayEquals(old,x,0);
+    }
+    @Test public void preservationMasterDoesNotAddDiscretionaryCorrection()throws Exception{
+        int rate=16000;float[] x=new float[rate*5];for(int i=0;i<x.length;i++)x[i]=(float)(.12*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Preservation Master"));
+        assertTrue(r.report().contains("Explicit preservation"));assertTrue(r.report().contains("accepted 0 of 0"));assertArrayEquals(old,x,0);assertTrue(ExportGuard.peak(r.audio())<=-1);
+    }
+    @Test public void correctionFlatToneDoesNotInventDefect()throws Exception{
+        int rate=16000;float[] x=new float[rate*8];for(int i=0;i<x.length;i++)x[i]=(float)(.10*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,1);float[] old=x.clone();var r=AudioEngine.render(a,new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction"));
+        assertTrue(r.report().contains("accepted 0 of 0"));assertTrue(ExportGuard.peak(r.audio())<=-1);assertArrayEquals(old,x,0);
+    }
 }
