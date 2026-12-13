@@ -17,6 +17,20 @@ final class CorrectionArbitration {
             else return true;
         }return false;
     }
+    // Broad multiband has no single center; time overlap remains a veto.
+    // Local filters separated by at least 2.5 octaves may be trialed despite time overlap.
+    // This is a conservative heuristic, never a substitute for cumulative verification.
+    static boolean compatible(double centerA,double centerB){return centerA>0&&centerB>0&&Math.max(centerA,centerB)/Math.min(centerA,centerB)>=Math.pow(2,2.5);}
+    static double retryFraction(int type){return type==0?.8:type==2?.5:0;}
+    /** Cache belongs to a single finished PCM trial, never across mutable buffer reuse. */
+    static final class Measures {
+        final Audio audio;private ProDynamics.Bands multi;private HighFrequencyCorrection.Measure high;private AdaptiveSpectral.Measure spectral;private TonalCorrection.Measure tonal;
+        Measures(Audio a){audio=a;}
+        ProDynamics.Bands multi()throws IOException{if(multi==null)multi=ProDynamics.measure(audio);return multi;}
+        HighFrequencyCorrection.Measure high()throws IOException{if(high==null)high=HighFrequencyCorrection.measure(audio);return high;}
+        AdaptiveSpectral.Measure spectral()throws IOException{if(spectral==null)spectral=AdaptiveSpectral.measure(audio);return spectral;}
+        TonalCorrection.Measure tonal()throws IOException{if(tonal==null)tonal=TonalCorrection.measureForVerification(audio);return tonal;}
+    }
     static ExpansionEvidence.Check transientGuard(HighFrequencyCorrection.Measure source,HighFrequencyCorrection.Measure out){
         int n=source.energy().length,count=0;double max=0,peak=0;for(double e:source.energy())max=Math.max(max,e);
         double[] changes=new double[n*HighFrequencyCorrection.F.length];

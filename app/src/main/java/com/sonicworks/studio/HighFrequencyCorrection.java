@@ -30,21 +30,24 @@ final class HighFrequencyCorrection {
     static double reference(Measure m,int b,int r){double sum=0;for(int k=0;k<F.length;k++)if(k!=b)sum+=m.share()[k][r];return Math.max(.025,sum);}
     static double ratio(Measure m,int b,int r){return ExpansionEvidence.ratio(m.share()[b][r],reference(m,b,r));}
     static boolean transientBlock(Measure m,int r){return m.crest()[r]>16||m.rise()[r]>5||m.edge()[r]>6;}
-    static Plan plan(Measure m,int rate,double strength,boolean strict){
+    static Plan plan(Measure m,int rate,double strength,boolean strict){return plan(m,rate,strength,strict,null);}
+    static Plan plan(Measure m,int rate,double strength,boolean strict,StringBuilder audit){
         int n=m.energy().length;double max=0;for(double x:m.energy())max=Math.max(max,x);
         Plan best=new Plan(m,-1,new boolean[n],new boolean[n],0,0,0,0,0,strict);double bestScore=0;
         if(strength<=0||rate<24000)return best;
         for(int b=0;b<F.length;b++){
-            if(F[b]>=rate*.43)continue;
+            if(F[b]>=rate*.43){if(audit!=null)audit.append(String.format(Locale.US,"%.0f Hz: outside supported rate; ",F[b]));continue;}
             boolean[] eligible=new boolean[n],raw=new boolean[n],target=new boolean[n];double[] rs=new double[n],ss=new double[n];int used=0;
             for(int r=0;r<n;r++)if(m.energy()[r]>Math.max(1e-8,max*.003)&&reference(m,b,r)>.025&&m.share()[b][r]>.004){eligible[r]=true;rs[used]=ratio(m,b,r);ss[used++]=m.share()[b][r];}
-            if(used<80)continue;
+            if(used<80){if(audit!=null)audit.append(String.format(Locale.US,"%.0f Hz: %d eligible, insufficient; ",F[b],used));continue;}
             double med=QualityIntelligence.percentile(rs,used,.5),ms=QualityIntelligence.percentile(ss,used,.5),threshold=med+(strict?5:4);
             for(int r=1;r<n;r++)raw[r]=eligible[r]&&!transientBlock(m,r)&&!transientBlock(m,r-1)&&ratio(m,b,r)>=threshold&&m.share()[b][r]>=Math.max(b<2?.075:.045,ms*2.2);
             int hits=0;double excess=0;
             for(int r=0;r<n;r++)if(raw[r]&&((r>0&&raw[r-1])||(r+1<n&&raw[r+1]))){target[r]=true;hits++;excess+=ratio(m,b,r)-med;}
-            int controls=used-hits;if(hits<6||controls<20||hits>used*.12)continue;
-            double score=excess/hits*Math.sqrt(hits/(double)used);
+            int controls=used-hits;boolean qualified=hits>=6&&controls>=20&&hits<=used*.12;
+            double score=hits==0?0:excess/hits*Math.sqrt(hits/(double)used);
+            if(audit!=null)audit.append(String.format(Locale.US,"%.0f Hz: %d/%d targets, median %.3f dB, share floor %.4f, score %.6f, %s; ",F[b],hits,used,med,Math.max(b<2?.075:.045,ms*2.2),score,qualified?"qualified":"ineligible"));
+            if(!qualified)continue;
             if(score>bestScore){bestScore=score;best=new Plan(m,b,eligible,target,hits,controls,med,threshold,Math.min(strict?.65:.85,1.4*strength),strict);}
         }
         return best;
