@@ -4,7 +4,7 @@ import java.util.*;
 /** Accepted control targets, not an exact sample-difference or audible-effect map. */
 final class CorrectionTimeline {
     record Region(String stage,int startFrame,int endFrame){
-        String label(int rate,int offset){return String.format(Locale.US,"%s | %s–%s",stage,clock((startFrame+(long)offset)/(double)rate),clock((endFrame+(long)offset)/(double)rate));}
+        String label(int rate,int offset){if((endFrame-startFrame)/(double)rate<.01)return String.format(Locale.US,"%s | %.6f–%.6f s | frames %d–%d (exclusive end)",stage,(startFrame+(long)offset)/(double)rate,(endFrame+(long)offset)/(double)rate,startFrame+(long)offset,endFrame+(long)offset);return String.format(Locale.US,"%s | %s–%s",stage,clock((startFrame+(long)offset)/(double)rate),clock((endFrame+(long)offset)/(double)rate));}
     }
     static String clock(double seconds){long cs=Math.round(seconds*100);return String.format(Locale.US,"%02d:%02d.%02d",cs/6000,(cs/100)%60,cs%100);}
     static List<Region> regions(String stage,boolean[] mask,int block,int frames){

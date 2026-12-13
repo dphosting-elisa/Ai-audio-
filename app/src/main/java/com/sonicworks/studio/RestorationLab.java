@@ -42,7 +42,7 @@ final class RestorationLab {
         checkRender((long)(e.end()-e.start())*original.channels());
         Audio current=new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels());
         Metrics before=e.start()==0&&e.end()==original.frames()&&known!=null?known:analyse(current);
-        double strength=clamp(e.strength(),0,1);boolean noise=e.mode().equals("Verified Noise Repair");int global=0;
+        double strength=clamp(e.strength(),0,1);boolean noise=e.mode().equals("Verified Noise Repair"),explicit=e.mode().equals("Impulse Repair Audition");int global=0;
         ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();
         StringBuilder log=new StringBuilder(e.mode()+" • restoration only\nNo target loudness normalization, widening, coloration or mastering EQ. Selected original PCM is the repair foundation.\n");
         progress.accept(20,"Inspecting selected original samples");
@@ -54,7 +54,11 @@ final class RestorationLab {
                     final boolean[] applied={false};current=globalTrial(dry,"Verified noise",a->{var result=NoiseRepair.process(a,strength);applied[0]=result.applied();return result.detail();},a->{var c=noiseCheck(evidence,a);return new ExpansionEvidence.Check(applied[0]&&c.pass(),c.description());},log);if(current!=dry)global++;
                 }
             }else{
-                var local=LocalRestoration.plan(current,strength);timeline.addAll(LocalRestoration.applyVerified(current,local,log));
+                var local=LocalRestoration.plan(current,strength);var context=ImpulseContext.assess(current,local);log.append(ImpulseContext.describe(context));
+                if(explicit){log.append("Explicit impulse audition: ambiguous candidates may be included; not automatic defect identification.\n");local=new LocalRestoration.Plan(local.events().stream().filter(x->!x.clip()).collect(java.util.stream.Collectors.toList()),0,local.clicks(),local.refused());}
+                else local=ImpulseContext.conservative(local,context);
+                timeline.addAll(LocalRestoration.applyVerified(current,local,log));
+                if(!explicit){
                 progress.accept(45,"Assessing persistent harmonic interference");
                 var reading=Restoration.assess(current);
                 log.append(reading.describe()).append('\n');
@@ -68,6 +72,7 @@ final class RestorationLab {
                     Audio dry=current;current=globalTrial(dry,"Verified rumble",a->{QualityIntelligence.rumble(a,strength*.55);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry)global++;
                 }else log.append("Rumble repair skipped: no qualifying evidence or global repair budget used.\n");
                 log.append("Noise repair remains a separate explicit mode. Global hum/rumble stages are not mapped as local intervals.\n");
+                }else log.append("Explicit impulse audition only; no plateau, hum or rumble repair.\n");
             }
         }else log.append("Restoration skipped: zero strength, unsupported rate or short selection.\n");
         progress.accept(85,"Checking restored output peak");
@@ -81,6 +86,13 @@ final class RestorationLab {
         log.append(CorrectionTimeline.describe(timeline,current.rate(),e.start())).append("\nAudition repair before export. Estimates are not proof of recovered original waveform.");
         progress.accept(92,"Preparing restored preview");
         return new Result(current,before,after,log.toString(),null,null,null,timeline);
+    }
+    static String inspect(Audio original,int start,int end)throws IOException{
+        if(start<0||end>original.frames()||start>=end)throw new IOException("Invalid inspection selection");
+        Audio a=original;if(start!=0||end!=original.frames()){checkRender((long)(end-start)*original.channels());a=new Audio(Arrays.copyOfRange(original.pcm(),start*original.channels(),end*original.channels()),original.rate(),original.channels());}
+        var plan=LocalRestoration.plan(a,.8);var ctx=ImpulseContext.assess(a,plan);var reading=Restoration.assess(a);
+        StringBuilder b=new StringBuilder("Restoration inspection only — no PCM changed, no new render.\n");b.append(String.format(Locale.US,"Selected source frames %d–%d (end exclusive). %d proposed plateau channel events; %d initial impulse channel events; %d original detector refusals.\n",start,end,plan.clips(),plan.clicks(),plan.refused()));b.append(ImpulseContext.describe(ctx)).append(reading.describe()).append("\nEligible local candidate locations (first 40; not repairs):\n");
+        for(int i=0;i<Math.min(40,ctx.strong().size());i++){var x=ctx.strong().get(i);b.append(String.format(Locale.US,"%s | channel %d | source frames %d–%d exclusive | %.6f s\n",x.clip()?"Plateau":"Impulse",x.channel()+1,start+x.start(),start+x.end(),(start+x.start())/(double)a.rate()));}return b.toString();
     }
     static double humEnergy(Audio a,int hz)throws IOException{return ExpansionEvidence.lineShare(a,hz)+ExpansionEvidence.lineShare(a,hz*2)+ExpansionEvidence.lineShare(a,hz*3);}
 }
