@@ -51,7 +51,7 @@ final class LocalRestoration {
             if(overlap){i+=len-1;continue;}
             float[] repl=new float[len];double end=sample(a,c,i+len);
             for(int j=0;j<len;j++)repl[j]=(float)(sample(a,c,i+j)+strength*(p+(end-p)*(j+1)/(len+1)-sample(a,c,i+j)));
-            if(events.size()>=10000||clicks+1>Math.max(5,a.seconds()*ch*6))return new Plan(List.copyOf(events.stream().filter(Event::clip).toList()),clips,0,refused+clicks+1);
+            if(events.size()>=10000||clicks+1>Math.max(5,a.seconds()*ch*6))return new Plan(List.copyOf(events.stream().filter(Event::clip).collect(java.util.stream.Collectors.toList())),clips,0,refused+clicks+1);
             events.add(new Event(c,i,i+len,false,repl));clicks++;i+=len+2;
         }
         events.sort(Comparator.comparingInt(Event::start).thenComparingInt(Event::channel));
