@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.28.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.29.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -844,5 +844,41 @@ public class AudioEngineTest {
     @Test public void arbitrationCenterAdvisoryDoesNotClaimVocalDetection()throws Exception{
         int rate=16000;float[] x=new float[rate*2];for(int i=0;i<rate;i++){x[2*i]=x[2*i+1]=(float)(.2*Math.sin(2*Math.PI*1800*i/rate));}
         String s=CorrectionArbitration.centerAdvisory(new AudioEngine.Audio(x,rate,2));assertTrue(s.contains("mid share 100.0%"));assertTrue(s.contains("no vocal detection"));
+    }
+    @Test public void highFrequencyAuditAllowsEveryBandToWinOnFrozenFixtures(){
+        for(int band=0;band<4;band++){
+            var m=highFixture(false,false);
+            for(int i=40;i<50;i++)m.share()[band][i]=.25;
+            StringBuilder audit=new StringBuilder();
+            var plan=HighFrequencyCorrection.plan(m,48000,.52,true,audit);
+            assertTrue(plan.active());assertEquals(band,plan.band());
+            assertEquals(HighFrequencyCorrection.plan(m,48000,.52,true).band(),plan.band());
+            for(double f:HighFrequencyCorrection.F)assertTrue(audit.toString().contains(String.format(java.util.Locale.US,"%.0f Hz:",f)));
+        }
+    }
+    @Test public void measuredHighFrequencyFiltersPreferTheirOwnCenter()throws Exception{
+        int rate=48000;for(int b=0;b<4;b++){
+            float[] x=new float[rate];double hz=HighFrequencyCorrection.F[b];
+            for(int i=0;i<x.length;i++)x[i]=(float)(.2*Math.sin(2*Math.PI*hz*i/rate));
+            var m=HighFrequencyCorrection.measure(new AudioEngine.Audio(x,rate,1));
+            for(int k=0;k<4;k++)if(k!=b)assertTrue(m.share()[b][10]>m.share()[k][10]);
+        }
+    }
+    @Test public void arbitrationFrequencyCompatibilityIsConservative(){
+        assertTrue(CorrectionArbitration.compatible(330,10000));
+        assertTrue(CorrectionArbitration.compatible(630,10000));
+        assertFalse(CorrectionArbitration.compatible(2520,10000));
+        assertFalse(CorrectionArbitration.compatible(0,10000));
+        assertFalse(CorrectionArbitration.compatible(330,630));
+        assertEquals(.8,CorrectionArbitration.retryFraction(0),0);
+        assertEquals(.5,CorrectionArbitration.retryFraction(2),0);
+        assertEquals(0,CorrectionArbitration.retryFraction(1),0);
+    }
+    @Test public void arbitrationMeasureCacheReusesOnlyItsOwnTrial()throws Exception{
+        int rate=48000;float[] x=new float[rate];for(int i=0;i<x.length;i++)x[i]=(float)(.1*Math.sin(i*.3));
+        var a=new AudioEngine.Audio(x,rate,1);var first=new CorrectionArbitration.Measures(a);
+        assertSame(first.high(),first.high());assertSame(first.multi(),first.multi());
+        assertSame(first.spectral(),first.spectral());assertSame(first.tonal(),first.tonal());
+        var next=new CorrectionArbitration.Measures(a);assertNotSame(first.high(),next.high());
     }
 }
