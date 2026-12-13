@@ -60,8 +60,10 @@ final class HighFrequencyCorrection {
             for(int c=0;c<ch;c++){int j=i*ch+c;double x=a.pcm()[j];a.pcm()[j]=(float)(x+gain*f[c].tick(x));}}
         return p.describe();
     }
-    static ExpansionEvidence.Check verify(Plan p,Measure out){
-        if(!p.active())return new ExpansionEvidence.Check(false,"No active high-frequency plan");
+    record Verification(ExpansionEvidence.Check check,double margin){}
+    static ExpansionEvidence.Check verify(Plan p,Measure out){return verification(p,out).check();}
+    static Verification verification(Plan p,Measure out){
+        if(!p.active())return new Verification(new ExpansionEvidence.Check(false,"No active high-frequency plan"),Double.NEGATIVE_INFINITY);
         double benefit=0,other=0,protectedChange=0,share=0;int nt=0,no=0,np=0;int b=p.band();Measure src=p.source();
         for(int r=0;r<p.target().length;r++){
             if(!p.eligible()[r])continue;
@@ -70,6 +72,8 @@ final class HighFrequencyCorrection {
         }
         benefit/=Math.max(1,nt);other/=Math.max(1,no);share/=Math.max(1,nt);protectedChange/=Math.max(1,np);
         boolean pass=nt>=6&&no>=20&&benefit>=(p.strict()?.18:.14)&&share>=.15&&other<=(p.strict()?.10:.15)&&benefit-other>=.10&&protectedChange<=.08;
-        return new ExpansionEvidence.Check(pass,String.format(Locale.US,"Frozen high-band contrast reduction %.3f dB (%d); other-region change %.3f dB (%d); target share reduction %.3f dB; protected transient share change %.3f dB (%d). No source classification.",benefit,nt,other,no,share,protectedChange,np));
+        double margin=Math.min(Math.min(benefit-(p.strict()?.18:.14),share-.15),Math.min(Math.min((p.strict()?.10:.15)-other,benefit-other-.10),.08-protectedChange));
+        if(nt<6||no<20)margin=Double.NEGATIVE_INFINITY;
+        return new Verification(new ExpansionEvidence.Check(pass,String.format(Locale.US,"Frozen high-band contrast reduction %.3f dB (%d); other-region change %.3f dB (%d); target share reduction %.3f dB; protected transient share change %.3f dB (%d). No source classification.",benefit,nt,other,no,share,protectedChange,np)),margin);
     }
 }

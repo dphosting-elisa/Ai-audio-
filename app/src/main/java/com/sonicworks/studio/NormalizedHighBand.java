@@ -20,12 +20,17 @@ final class NormalizedHighBand {
         for(int k=0;k<bw.length;k++)if(k!=b&&bw[k]>0){ref+=m.share()[k][r]/bw[k];n++;}
         return ExpansionEvidence.ratio(target,Math.max(.025/4800,ref/Math.max(1,n)));
     }
+    record Ranked(HighFrequencyCorrection.Plan plan,double score){}
     static HighFrequencyCorrection.Plan plan(HighFrequencyCorrection.Measure m,int rate,double strength,boolean strict,StringBuilder audit){
+        var list=ranked(m,rate,strength,strict,audit);
+        return list.isEmpty()?new HighFrequencyCorrection.Plan(m,-1,new boolean[m.energy().length],new boolean[m.energy().length],0,0,0,0,0,strict):list.get(0).plan();
+    }
+    static List<Ranked> ranked(HighFrequencyCorrection.Measure m,int rate,double strength,boolean strict,StringBuilder audit){
         int n=m.energy().length;double max=0;for(double e:m.energy())max=Math.max(max,e);
-        var best=new HighFrequencyCorrection.Plan(m,-1,new boolean[n],new boolean[n],0,0,0,0,0,strict);
-        if(rate<24000||strength<=0)return best;
+        ArrayList<Ranked> plans=new ArrayList<>();
+        if(rate<24000||strength<=0)return plans;
         double[] bw=new double[4];for(int b=0;b<4;b++)if(HighFrequencyCorrection.F[b]<rate*.43)bw[b]=bandwidth(rate,HighFrequencyCorrection.F[b]);
-        double refBw=bandwidth(rate,4800),bestScore=0;
+        double refBw=bandwidth(rate,4800);
         for(int b=0;b<4;b++){
             if(bw[b]<=0)continue;
             boolean[] eligible=new boolean[n],raw=new boolean[n],target=new boolean[n];double[] v=new double[n],sh=new double[n],legacy=new double[n];int used=0;
@@ -43,8 +48,8 @@ final class NormalizedHighBand {
             int controls=used-hits;boolean ok=hits>=6&&controls>=20&&hits<=used*.12;
             double score=hits==0?0:excess/hits*Math.sqrt(hits/(double)used);
             audit.append(String.format(Locale.US,"%.0f Hz: ENBW %.1f Hz, %d/%d targets, density contrast median %.3f, threshold %.3f, scale %.3f dB, share floor %.4f, score %.6f, %s; ",HighFrequencyCorrection.F[b],bw[b],hits,used,med,threshold,scale,floor,score,ok?"qualified":"ineligible"));
-            if(ok&&score>bestScore){bestScore=score;best=new HighFrequencyCorrection.Plan(m,b,eligible,target,hits,controls,lm,lm+(strict?5:4),Math.min(strict?.65:.85,1.4*strength),strict);}
+            if(ok&&score>0)plans.add(new Ranked(new HighFrequencyCorrection.Plan(m,b,eligible,target,hits,controls,lm,lm+(strict?5:4),Math.min(strict?.65:.85,1.4*strength),strict),score));
         }
-        return best;
+        plans.sort(Comparator.comparingDouble(Ranked::score).reversed());return List.copyOf(plans);
     }
 }
