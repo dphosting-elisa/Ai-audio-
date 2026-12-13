@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.32.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.33.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -973,5 +973,36 @@ public class AudioEngineTest {
         assertTrue(RestorationLab.noiseCheck(evidence,a).pass());
         for(int i=2048*8;i<x.length;i++)a.pcm()[i]*=.8f;
         assertFalse(RestorationLab.noiseCheck(evidence,a).pass());
+    }
+    @Test public void impulseContextKeepsIsolatedQuietDefectAndVetoesCluster()throws Exception{
+        int rate=48000;float[] x=new float[rate];x[1000]=.2f;x[2000]=.2f;x[2100]=-.2f;
+        var a=new AudioEngine.Audio(x,rate,1);var p=LocalRestoration.plan(a,.8);var ctx=ImpulseContext.assess(a,p);
+        assertEquals(3,p.clicks());assertEquals(2,ctx.clustered());assertEquals(1,ctx.strong().size());assertEquals(1000,ctx.strong().get(0).start());
+        assertEquals(1,ImpulseContext.conservative(p,ctx).clicks());
+    }
+    @Test public void impulseContextProtectsCoincidentStereoActivity()throws Exception{
+        int rate=48000;float[] x=new float[rate*2];x[2000]=.2f;x[2001]=.1f;
+        var a=new AudioEngine.Audio(x,rate,2);var p=LocalRestoration.plan(a,.8);var ctx=ImpulseContext.assess(a,p);
+        assertEquals(2,p.clicks());assertTrue(ctx.strong().isEmpty());assertEquals(2,ctx.clustered());
+    }
+    @Test public void impulseContextVetoesBrightBackground(){
+        int rate=48000;float[] x=new float[rate];for(int i=0;i<x.length;i++)x[i]=(float)(.03*Math.sin(i*1.2));
+        x[1000]=.3f;var a=new AudioEngine.Audio(x,rate,1);
+        var event=new LocalRestoration.Event(0,1000,1001,false,new float[]{0});
+        var p=new LocalRestoration.Plan(java.util.List.of(event),0,1,0);
+        try{var ctx=ImpulseContext.assess(a,p);assertEquals(1,ctx.bright());assertTrue(ctx.strong().isEmpty());}catch(java.io.IOException ex){throw new AssertionError(ex);}
+    }
+    @Test public void microRepairTimelineKeepsExactExclusiveFrames(){
+        var r=new CorrectionTimeline.Region("Impulse repair",1000,1001);
+        assertTrue(r.label(48000,100).contains("frames 1100–1101"));assertTrue(r.label(48000,100).contains("0.022917–0.022938"));
+    }
+    @Test public void visualAnalysisTracksMonoCompatibleStereoAndTone()throws Exception{
+        int rate=16000;float[] x=new float[rate*2];for(int i=0;i<rate;i++)x[i*2]=x[i*2+1]=(float)(.2*Math.sin(2*Math.PI*1000*i/rate));
+        var a=new AudioEngine.Audio(x,rate,2);var v=VisualAnalysis.measure(a,0,rate);
+        assertEquals(rate,v.points());assertEquals(VisualAnalysis.WIDTH*VisualAnalysis.ROWS,v.spectrum().length);
+        int total=0;for(int y=0;y<VisualAnalysis.SCOPE;y++)for(int j=0;j<VisualAnalysis.SCOPE;j++){int n=v.density()[y*VisualAnalysis.SCOPE+j];total+=n;if(j!=VisualAnalysis.SCOPE/2)assertEquals(0,n);}
+        assertEquals(rate,total);int best=0;for(int y=1;y<VisualAnalysis.ROWS;y++)if(v.spectrum()[y*VisualAnalysis.WIDTH+240]>v.spectrum()[best*VisualAnalysis.WIDTH+240])best=y;
+        double f=v.lowHz()*Math.pow(v.highHz()/v.lowHz(),(VisualAnalysis.ROWS-1-best+.5)/VisualAnalysis.ROWS);
+        assertTrue(f>850&&f<1150);
     }
 }
