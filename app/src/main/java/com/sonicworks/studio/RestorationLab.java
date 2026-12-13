@@ -58,12 +58,13 @@ final class RestorationLab {
                 progress.accept(45,"Assessing persistent harmonic interference");
                 var reading=Restoration.assess(current);
                 log.append(reading.describe()).append('\n');
-                if(reading.humHz()!=0){
+                if(!timeline.isEmpty())log.append("Global repairs deferred to a separate pass to preserve accepted local waveform reconstruction.\n");
+                else if(reading.humHz()!=0){
                     int hz=reading.humHz();Audio dry=current;double line=humEnergy(dry,hz);
                     current=globalTrial(dry,"Verified hum",a->{StudioDiagnostics.hum(a,hz,strength*.45);return "Conservative harmonic notch blend at "+hz+" Hz.";},a->{double d=ExpansionEvidence.ratio(line,humEnergy(a,hz));return new ExpansionEvidence.Check(d>=.15,String.format(Locale.US,"Frozen harmonic line energy reduction %.3f dB.",d));},log);if(current!=dry)global++;
                 }else log.append("Hum repair skipped: no persistent harmonic evidence.\n");
                 // Keep automatic global treatment to a single stage to avoid unverified cumulative interaction.
-                if(global==0&&reading.rumble()){
+                if(timeline.isEmpty()&&global==0&&reading.rumble()){
                     Audio dry=current;current=globalTrial(dry,"Verified rumble",a->{QualityIntelligence.rumble(a,strength*.55);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry)global++;
                 }else log.append("Rumble repair skipped: no qualifying evidence or global repair budget used.\n");
                 log.append("Noise repair remains a separate explicit mode. Global hum/rumble stages are not mapped as local intervals.\n");

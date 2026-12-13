@@ -38,6 +38,8 @@ final class LocalRestoration {
         }
         ArrayList<Event> events=new ArrayList<>();
         for(Event e:candidates){int key=2*e.channel()+(sample(a,e.channel(),e.start())<0?1:0);if(repeats[key]>=3){events.add(e);clips++;}else refused++;}
+        long repairedFrames=0;for(Event e:events)repairedFrames+=e.end()-e.start();
+        if(repairedFrames>Math.max(96,frames*(long)ch/100))return new Plan(List.of(),0,0,refused+clips);
         // Conservative isolated one/two-sample click detector, freeze exact original indices.
         for(int c=0;c<ch;c++)for(int i=2;i<frames-3;i++){
             if((i&16383)==0)interrupt();

@@ -658,7 +658,7 @@ public class AudioEngineTest {
     @Test public void diagnosticIdentityIncludesSourceAndAppliedSettings(){
         var a=new AudioEngine.Audio(new float[32000],16000,2);var e=new AudioEngine.Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Intelligent Correction");
         String header=ReportIdentity.header("Recording 3.wav","0123456789abcdef",a,e);
-        assertTrue(header.contains("0.31.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
+        assertTrue(header.contains("0.32.0"));assertTrue(header.contains("Recording 3.wav"));assertTrue(header.contains("0123456789ab"));assertTrue(header.contains("16000 Hz"));assertTrue(header.contains("strength 80%"));assertTrue(header.contains("Intelligent Correction"));
     }
     @Test public void priorObjectiveRechecksFrozenTargets()throws Exception{
         int n=40;double[] low=new double[n],presence=new double[n],shoulder=new double[n],energy=new double[n];
@@ -937,5 +937,41 @@ public class AudioEngineTest {
         var bad=HighFrequencyCorrection.verification(plan,out);
         assertFalse(bad.check().pass());assertTrue(bad.margin()<0);
         assertTrue(MasterExpansion.enabled("Adaptive Arbitration"));
+    }
+    @Test public void localPlateauRepairReducesKnownClippingErrorAndPreservesOutsideTargets()throws Exception{
+        int rate=48000;float[] clean=new float[rate],damaged;
+        for(int center:new int[]{1000,2000,3000,4000})for(int j=-7;j<=7;j++)clean[center+j]=(float)(.6-.01*j*j);
+        damaged=clean.clone();for(int i=0;i<damaged.length;i++)damaged[i]=Math.min(.55f,damaged[i]);
+        var a=new AudioEngine.Audio(damaged.clone(),rate,1);
+        var plan=LocalRestoration.plan(a,.8);assertEquals(4,plan.clips());
+        var regions=LocalRestoration.applyVerified(a,plan,new StringBuilder());assertEquals(4,regions.size());
+        boolean[] changed=new boolean[rate];for(var r:regions)for(int i=r.startFrame();i<r.endFrame();i++)changed[i]=true;
+        double before=0,after=0;for(int i=0;i<rate;i++){before+=Math.pow(damaged[i]-clean[i],2);after+=Math.pow(a.pcm()[i]-clean[i],2);if(!changed[i])assertEquals(damaged[i],a.pcm()[i],0);}
+        assertTrue(after<before);
+    }
+    @Test public void localImpulseRepairHandlesOneAndTwoSampleSpikes()throws Exception{
+        int rate=48000;float[] x=new float[rate];x[1000]=.2f;x[2000]=x[2001]=-.2f;
+        var a=new AudioEngine.Audio(x.clone(),rate,1);var plan=LocalRestoration.plan(a,.8);
+        assertEquals(2,plan.clicks());var regions=LocalRestoration.applyVerified(a,plan,new StringBuilder());
+        assertEquals(2,regions.size());assertEquals(.04,a.pcm()[1000],.00001);assertEquals(-.04,a.pcm()[2000],.00001);assertEquals(-.04,a.pcm()[2001],.00001);
+        for(int i=0;i<rate;i++)if(i!=1000&&i!=2000&&i!=2001)assertEquals(x[i],a.pcm()[i],0);
+    }
+    @Test public void restorationLabPreservesCleanRecordingExactly()throws Exception{
+        int rate=16000;float[] x=new float[rate*2];for(int i=0;i<x.length;i++)x[i]=(float)(.12*Math.sin(2*Math.PI*437*i/rate));
+        var a=new AudioEngine.Audio(x.clone(),rate,1);var e=MasterExpansion.withMode(AudioEngine.Edit.initial(a),"Restoration Lab");
+        var r=RestorationLab.render(a,e,(n,s)->{},null);
+        assertArrayEquals(x,a.pcm(),0);assertArrayEquals(x,r.audio().pcm(),0);assertTrue(r.timeline().isEmpty());assertTrue(r.report().contains("retained exactly"));
+        assertTrue(MasterExpansion.enabled("Restoration Lab"));assertTrue(MasterExpansion.enabled("Verified Noise Repair"));
+    }
+    @Test public void verifiedNoiseEvidenceRejectsDamageToActiveMaterial(){
+        float[] x=new float[2048*16];for(int i=0;i<x.length;i++)x[i]=i<2048*8?.001f:.1f;
+        var a=new AudioEngine.Audio(x.clone(),16000,1);
+        int[] quiet=new int[8],active=new int[8];double[] rms=new double[16];
+        for(int i=0;i<8;i++){quiet[i]=i*2048;active[i]=(i+8)*2048;rms[i]=-60;rms[i+8]=-20;}
+        var evidence=new RestorationLab.NoiseEvidence(quiet,active,rms,40,2048);
+        for(int i=0;i<2048*8;i++)a.pcm()[i]*=.9f;
+        assertTrue(RestorationLab.noiseCheck(evidence,a).pass());
+        for(int i=2048*8;i<x.length;i++)a.pcm()[i]*=.8f;
+        assertFalse(RestorationLab.noiseCheck(evidence,a).pass());
     }
 }
