@@ -6,8 +6,8 @@ android {
         applicationId 'com.sonicworks.studio'
         minSdk 29
         targetSdk 34
-        versionCode 55
-        versionName '0.42.0-test'
+        versionCode 56
+        versionName '0.43.0-test'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

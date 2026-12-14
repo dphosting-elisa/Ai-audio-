@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
     private void locateRecovery(org.json.JSONObject j){pendingRecovery=j;pickAudio(9,false);}
     @Override protected void onPause(){if(!busy&&pendingRecovery==null)saveCheckpoint(false);super.onPause();}
     private File preview(AudioEngine.Audio audio,double scale)throws IOException{File f=File.createTempFile("preview-",".wav",getCacheDir());try(OutputStream o=new FileOutputStream(f)){AudioEngine.writeWav(o,audio,16,scale,true);}catch(IOException|RuntimeException e){f.delete();throw e;}return f;}
-    private record VerifiedExport(double peak,long bytes,String sha){}
+    private record VerifiedExport(double peak,long bytes,String sha,DeliveryReadback.Result decoded){}
     private VerifiedExport writeVerified(Uri uri,AudioEngine.Audio a,boolean flac,boolean compatible,double peak)throws Exception{
         java.security.MessageDigest written=java.security.MessageDigest.getInstance("SHA-256");File encoded=null;
         try{if(flac){encoded=File.createTempFile("export-",".flac",getCacheDir());FlacWriter.writeFile(encoded,a,compatible);}
@@ -324,20 +324,21 @@ public class MainActivity extends Activity {
             stream.flush();
         }
         byte[] expected=written.digest();
-        java.security.MessageDigest read=java.security.MessageDigest.getInstance("SHA-256");long bytes=0;
+        java.security.MessageDigest read=java.security.MessageDigest.getInstance("SHA-256");
+        DeliveryReadback.Result decoded;
         try(InputStream in=getContentResolver().openInputStream(uri)){
             if(in==null)throw new IOException("Written file cannot be reopened for verification");
-            byte[] buffer=new byte[65536];int got;while((got=in.read(buffer))!=-1){AudioEngine.interrupt();read.update(buffer,0,got);bytes+=got;}
+            decoded=DeliveryReadback.verify(new java.security.DigestInputStream(in,read),a,flac);
         }
-        if(bytes==0||!java.security.MessageDigest.isEqual(expected,read.digest()))throw new IOException("Export read-back checksum mismatch");
-        return new VerifiedExport(peak,bytes,hex(expected));
+        if(decoded.bytes()==0||!java.security.MessageDigest.isEqual(expected,read.digest()))throw new IOException("Export read-back checksum mismatch");
+        return new VerifiedExport(peak,decoded.bytes(),hex(expected),decoded);
         }finally{delete(encoded);}
     }
     private void exportAudio(Uri uri,boolean flac,boolean alt){
         Object identity=alt?alternateStorage:rendered.audio();AudioEngine.Audio a=checkedExportAudio;
         if(identity==null||a==null||checkedExportIdentity!=identity){checkedExportAudio=null;checkedExportIdentity=null;error(new IOException("Export preflight no longer matches candidate; retry export."));return;}double peak=checkedExportPeak;boolean compatible=checkedCompatible;checkedExportAudio=null;checkedExportIdentity=null;setBusy(true,"Writing and verifying export…");
         worker.execute(()->{try{VerifiedExport v=writeVerified(uri,a,flac,compatible,peak);
-            runOnUiThread(()->{if(!closed){String info=String.format(Locale.US,"Export verified • %s • independent 32-tap peak %.2f dBTP (estimate) • %,d bytes",flac?(compatible?"FLAC compatible":"FLAC compressed (experimental)"):"WAV",v.peak(),v.bytes());report.append("\n\n"+info+"\nSHA-256: "+v.sha());setBusy(false,info);}});
+            runOnUiThread(()->{if(!closed){String info=String.format(Locale.US,"Export verified • %s • exact decoded 24-bit PCM • render preflight peak %.2f dBTP (estimate) • %,d bytes",flac?(compatible?"FLAC compatible":"FLAC compressed (experimental)"):"WAV",v.peak(),v.bytes());report.append("\n\n"+info+"\nFile SHA-256: "+v.sha()+"\nDecoded PCM SHA-256: "+v.decoded().pcmSha256()+String.format(Locale.US,"\nRead-back: 24-bit, %d Hz, %d ch, %,d frames; sample peak %.3f dBFS. Quantized samples match intended render exactly. Independent post-export LUFS/true-peak measurement pending.",v.decoded().rate(),v.decoded().channels(),v.decoded().frames(),v.decoded().samplePeakDb()));setBusy(false,info);}});
         }catch(Throwable e){runOnUiThread(()->{if(!closed){error(new IOException("Export not verified. Check destination for an incomplete file. "+e.getMessage(),e));}});}});
     }
     private static String runtimeDelta(String before,String after){try{return Long.toString(Long.parseLong(after)-Long.parseLong(before));}catch(RuntimeException unavailable){return "unavailable";}}
@@ -733,7 +734,7 @@ public class MainActivity extends Activity {
                         if(output==null||protectedUris.contains(output))throw new IOException("Destination did not create a distinct new document");
                         created=true;protectedUris.add(output);track.put("output",output.toString());saveBatchJournal(j);
                         VerifiedExport v=writeVerified(output,result.audio(),flac,compatible,checkedPeak);
-                        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("state","verified");track.put("row",csv(n)+","+csv(name(output))+",OK,"+result.before().lufs()+","+result.after().lufs()+","+v.peak()+","+csv(batchMode)+","+csv(pcmHash)+","+csv(decision)+","+csv(v.sha())+","+v.bytes()+","+csv(output.toString())+"\n");
+                        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("decodedPcmSha",v.decoded().pcmSha256());track.put("decodedSamplePeak",v.decoded().samplePeakDb());track.put("state","verified");track.put("row",csv(n)+","+csv(name(output))+",OK,"+result.before().lufs()+","+result.after().lufs()+","+v.peak()+","+csv(batchMode)+","+csv(pcmHash)+","+csv(decision)+","+csv(v.sha())+","+v.bytes()+","+csv(output.toString())+"\n");
                     }catch(java.io.InterruptedIOException e){throw e;}
                     catch(Exception err){
                         // Preserve any created file, including partial data, for inspection; never delete automatically.
