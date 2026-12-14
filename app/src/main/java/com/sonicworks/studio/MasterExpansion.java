@@ -41,7 +41,7 @@ final class MasterExpansion {
             alternate=null;alternateMetrics=null;
             interrupt();System.arraycopy(current.pcm(),0,scratch.pcm(),0,current.pcm().length);tried++;
             long began=System.nanoTime();String details=effect.apply(scratch);long dspDone=System.nanoTime();
-            Metrics m=analyse(scratch);double gain=0;
+            Metrics m=analyse(scratch);long initialLevelDone=System.nanoTime();double gain=0;
             if(m.lufs()>-70&&metrics.lufs()>-70){
                 gain=clamp(metrics.lufs()-m.lufs(),-1,1);
                 gain=Math.min(gain,edit.ceiling()-(correction&&nearTarget?0.02:.20)-m.estimatedPeak());
@@ -56,6 +56,7 @@ final class MasterExpansion {
             report.append(String.format(Locale.US,"%s trial: %s\n%s\nGuard: level delta %+.3f LU; cumulative spectral drift %.3f dB; attack loss %.3f dB; crest loss %.3f dB; peak %.2f dBTP; gain compensation %+.3f dB. %s.\n",name,details,check.description(),m.lufs()-initial.lufs(),spectral,attack,crestLoss,m.estimatedPeak(),gain,check.pass()&&guard?(name.startsWith("Comparison ")?"comparison passed (not selected)":"accepted"):"rejected"));
             report.append(String.format(Locale.US,"Frequency-band correlation drops (low/mid/high): %.4f / %.4f / %.4f.\n",lfDrop,midDrop,highDrop));
             if(correction){long done=System.nanoTime();report.append(String.format(Locale.US,"Stage processing and verification time %.2f s (DSP %.2f; level/peak %.2f; evidence and guards %.2f).\n",(done-began)/1e9,(dspDone-began)/1e9,(levelDone-dspDone)/1e9,(done-levelDone)/1e9));}
+            if(correction)report.append(String.format(Locale.US,"Level/peak breakdown: initial measurement %.2f s; compensation and remeasurement %.2f s.\n",(initialLevelDone-dspDone)/1e9,(levelDone-initialLevelDone)/1e9));
             lastQualityRejected=check.pass()&&!guard;
             if(!check.pass()||!guard)return false;
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;if(correction){currentStereo=trialStereo;if(prior==null)prior=new PriorObjective(name,evidence);}
@@ -207,6 +208,7 @@ final class MasterExpansion {
         s.report.append("Arbitration: independent candidates compared against same foundation; choose most verified frozen objectives, then smallest measured spectral drift. Not a listening score. Comparison passes are not final selections.\n");
         progress.accept(48,"Planning independent correction candidates");
         s.report.append(CorrectionArbitration.centerAdvisory(foundation)).append('\n');
+        long planningStart=System.nanoTime();
         var bands=ProDynamics.measure(foundation);
         var highSource=HighFrequencyCorrection.measure(foundation);
         StringBuilder audit=new StringBuilder();var high=HighFrequencyCorrection.plan(highSource,rate,amount,s.nearTarget,audit);
@@ -225,6 +227,8 @@ final class MasterExpansion {
             boolean pass=Double.isFinite(d)&&d-refDistance<=Math.max(.05,refDistance*.05);
             return new ExpansionEvidence.Check(pass,String.format(Locale.US,"Reference preservation: %.3f → %.3f dB relative distance; %s. Different arrangements may not be comparable.",refDistance,d,pass?"passed":"failed"));
         };
+        s.report.append(String.format(Locale.US,"Arbitration initial planning %.2f s.\n",(System.nanoTime()-planningStart)/1e9));
+        long qualificationStart=System.nanoTime();
         if(adaptive){
             // Qualify at most two normalized plans and one distinct legacy plan before
             // freezing the common family objectives. A rejected plan cannot count as coverage.
@@ -247,6 +251,8 @@ final class MasterExpansion {
             highPlan=qualified==null?new HighFrequencyCorrection.Plan(highSource,-1,new boolean[highSource.energy().length],new boolean[highSource.energy().length],0,0,0,0,0,s.nearTarget):qualified;
             s.report.append(highPlan.active()?String.format(Locale.US,"Final high-band family plan: %.0f Hz, %d target blocks, qualification margin %+.6f dB. Alternative plans not counted separately.\n",HighFrequencyCorrection.F[highPlan.band()],highPlan.hits(),bestMargin):"High-band family omitted: no independently qualified plan.\n");
         }
+        if(adaptive)s.report.append(String.format(Locale.US,"High-band qualification total %.2f s (includes independent ceiling proofs).\n",(System.nanoTime()-qualificationStart)/1e9));
+        long otherPlanningStart=System.nanoTime();
         final var chosenHigh=highPlan;
         var spectral=AdaptiveSpectral.plan(AdaptiveSpectral.measure(foundation),amount,s.nearTarget);
         var tonal=TonalCorrection.plan(TonalCorrection.measure(foundation),amount,s.nearTarget);
@@ -261,6 +267,8 @@ final class MasterExpansion {
         }
         if(s.tonalAnchor.count()>=20&&s.tonalAnchor.hits()>=10&&tonal.active())candidates.add(new ArbCandidate("Fixed tonal 330 Hz",a->TonalCorrection.apply(a,tonal),null,(a,sig)->TonalCorrection.verify(tonal,s.measures(a).tonal(),s.nearTarget),CorrectionTimeline.regions("Fixed tonal 330 Hz",tonal.target(),Math.max(1,rate/2),frames),3,330));
         if(candidates.isEmpty()){s.skip("Arbitration","no qualifying independent plans");return;}
+        s.report.append(String.format(Locale.US,"Remaining candidate planning %.2f s.\n",(System.nanoTime()-otherPlanningStart)/1e9));
+        long comparisonStart=System.nanoTime();
         ArrayList<ArbPass> ranked=new ArrayList<>();SavedWinner saved=null;boolean saveDisabled=!normalized;
         for(int i=0;i<candidates.size();i++){
             final int index=i;ArbCandidate c=candidates.get(i);boolean[] covered=new boolean[candidates.size()];boolean[] transientPass={false};
@@ -298,6 +306,7 @@ final class MasterExpansion {
             }else if(ok)s.report.append("Comparison excluded: independent peak ceiling failed.\n");
             resetComparison(s,foundation);
         }
+        s.report.append(String.format(Locale.US,"Independent comparison total %.2f s (includes ceiling proofs and buffer copies).\n",(System.nanoTime()-comparisonStart)/1e9));
         ranked.sort(Comparator.comparing(ArbPass::ranking,CorrectionArbitration.order()));
         if(ranked.isEmpty()){s.skip("Arbitration","no independently verified candidate; foundation retained");return;}
         ArbPass winner=ranked.get(0);
@@ -311,6 +320,7 @@ final class MasterExpansion {
             var refCheck=referenceGuard.check(a,sig);if(refActive)log.append("\n").append(refCheck.description());
             return new ExpansionEvidence.Check(pass&&peak&&refCheck.pass(),log.toString());
         };
+        long winnerStart=System.nanoTime();
         progress.accept(78,"Verifying selected correction");
         if(reuse){
             // Saved samples are byte-identical to independently qualified candidate.
@@ -324,7 +334,9 @@ final class MasterExpansion {
         }
         saved=null;
         if(!reuse&&!s.trial("Selected "+winner.candidate().name(),winner.candidate().effect(),retain)){s.skip("Arbitration","winner failed repeat verification; foundation retained");return;}
+        s.report.append(String.format(Locale.US,"Selected winner verification total %.2f s.\n",(System.nanoTime()-winnerStart)/1e9));
         s.timeline.addAll(winner.candidate().regions());
+        long complementStart=System.nanoTime();
         // Adaptive mode may try one additional compatible complement on unchanged winner after rejection.
         int complementTrials=0;
         for(ArbPass choice:ranked){
@@ -346,6 +358,7 @@ final class MasterExpansion {
             s.report.append("Complement failed; one alternative compatible candidate may be tested on unchanged primary.\n");
         }
         s.arbMeasures=null;
+        s.report.append(String.format(Locale.US,"Complement assessment and verification total %.2f s.\n",(System.nanoTime()-complementStart)/1e9));
         if(adaptive)s.report.append("Adaptive arbitration: "+complementTrials+" complementary trial(s); maximum two accepted stages.\n");
         s.report.append("Arbitration final selections "+s.accepted+"; comparison trials included in trial count. Existing Intelligent Correction remains independent.\n");
     }

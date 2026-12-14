@@ -20,7 +20,11 @@ final class ExportGuard {
     // Ceiling-only proof: all finite samples and all interpolated values must be within the limit.
     static boolean within(Audio a,double ceiling)throws IOException{
         double limit=amp(ceiling);
-        if(PeakSearch.samplePeak(a)>limit)return false;
+        double sample=PeakSearch.samplePeak(a);
+        if(sample>limit)return false;
+        // A global coefficient bound can prove safety after the mandatory finite-sample scan.
+        // Inconclusive bounds always fall back to the unchanged exact interpolation test.
+        if(PeakSearch.boundedBy(sample,KERNEL,limit))return true;
         return PeakSearch.search(a,KERNEL,limit,limit)<=limit;
     }
     static double verify(Audio a,double ceiling)throws IOException{

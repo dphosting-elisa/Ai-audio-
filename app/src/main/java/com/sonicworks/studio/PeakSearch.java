@@ -17,12 +17,27 @@ final class PeakSearch {
             bound=b;tail=t;center=c;next=n;
         }
     }
+    // A finite sample maximum bounds every interpolation phase, including zero-padded edges.
+    static boolean boundedBy(double sample,Kernel k,double limit){
+        return sample*k.bound+sample*1e-12+1e-30<=limit;
+    }
     // Seed must be a known sample maximum for exact maximum, or a tested limit for ceiling-only search.
     static double search(Audio a,Kernel k,double seed,double stopAbove)throws IOException{
         int ch=a.channels(),frames=a.frames(),left=k.left,taps=k.taps;float[] x=a.pcm();double peak=seed;
         final int block=32;
-        for(int base=0;base<frames;base+=block){
-            if((base&16383)==0)interrupt();int end=Math.min(frames,base+block);
+        final int group=256;
+        // Larger groups include the entire interpolation halo. Skip all inner blocks only
+        // when a conservative bound proves that neither channel can exceed the running peak.
+        // Otherwise visit the original 32-frame blocks in their original order.
+        for(int outer=0;outer<frames;outer+=group){
+            if((outer&16383)==0)interrupt();
+            int groupEnd=Math.min(frames,outer+group);
+            double groupMax=0;
+            int fromSample=Math.max(0,outer-left)*ch,toSample=Math.min(frames,groupEnd+taps-left-1)*ch;
+            for(int j=fromSample;j<toSample;j++)groupMax=Math.max(groupMax,Math.abs(x[j]));
+            if(boundedBy(groupMax,k,peak))continue;
+            for(int base=outer;base<groupEnd;base+=block){
+            int end=Math.min(groupEnd,base+block);
             for(int c=0;c<ch;c++){
                 double local=0;
                 for(int i=Math.max(0,base-left);i<Math.min(frames,end+taps-left-1);i++)local=Math.max(local,Math.abs(x[i*ch+c]));
@@ -38,6 +53,7 @@ final class PeakSearch {
                     peak=Math.max(peak,Math.max(Math.abs(v0),Math.max(Math.abs(v1),Math.abs(v2))));
                     if(peak>stopAbove)return peak;
                 }
+            }
             }
         }return peak;
     }

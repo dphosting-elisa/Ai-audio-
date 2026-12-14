@@ -159,14 +159,37 @@ public final class AudioEngine {
         for(int c=0;c<ch;c++){s[c]=kShelf(a.rate);h[c]=kHighPass(a.rate);}
         int bins=frames/hop;double[] p=new double[bins];double weighted=0,allWeighted=0,sum=0,peak=0,dc=0,l2=0,r2=0,lr=0;int clips=0;
         double[] means=new double[ch];
-        for(int i=0;i<frames;i++){
-            if((i&16383)==0) interrupt();
-            for(int c=0;c<ch;c++){
-                double x=a.pcm[i*ch+c];sum+=x*x;means[c]+=x;peak=Math.max(peak,Math.abs(x));if(Math.abs(x)>=.999969)clips++;
-                double y=h[c].tick(s[c].tick(x));weighted+=y*y;allWeighted+=y*y;
+        int remaining=hop,bin=0;
+        final boolean shortTrack=bins<4;
+        final float[] pcm=a.pcm;
+        // Preserve every accumulator's original operation order, but avoid per-frame
+        // division, channel-array lookups and unused whole-track weighted accumulation.
+        if(ch==2){
+            Biquad sl=s[0],sr=s[1],hl=h[0],hr=h[1];
+            for(int i=0,j=0;i<frames;i++,j+=2){
+                if((i&16383)==0)interrupt();
+                double l=pcm[j],r=pcm[j+1],al=Math.abs(l),ar=Math.abs(r);
+                double lp=l*l,rp=r*r;
+                sum+=lp;sum+=rp;means[0]+=l;means[1]+=r;
+                peak=Math.max(peak,al);peak=Math.max(peak,ar);
+                if(al>=.999969)clips++;if(ar>=.999969)clips++;
+                double yl=hl.tick(sl.tick(l)),yr=hr.tick(sr.tick(r));
+                double pl=yl*yl,pr=yr*yr;
+                weighted+=pl;weighted+=pr;
+                if(shortTrack){allWeighted+=pl;allWeighted+=pr;}
+                l2+=lp;r2+=rp;lr+=l*r;
+                if(--remaining==0){p[bin++]=weighted/hop;weighted=0;remaining=hop;}
             }
-            if(ch==2){double l=a.pcm[i*2],r=a.pcm[i*2+1];l2+=l*l;r2+=r*r;lr+=l*r;}
-            if((i+1)%hop==0){p[i/hop]=weighted/hop;weighted=0;}
+        }else{
+            for(int i=0;i<frames;i++){
+                if((i&16383)==0)interrupt();
+                for(int c=0;c<ch;c++){
+                    double x=pcm[i*ch+c],ax=Math.abs(x);
+                    sum+=x*x;means[c]+=x;peak=Math.max(peak,ax);if(ax>=.999969)clips++;
+                    double y=h[c].tick(s[c].tick(x)),power=y*y;weighted+=power;if(shortTrack)allWeighted+=power;
+                }
+                if(--remaining==0){p[bin++]=weighted/hop;weighted=0;remaining=hop;}
+            }
         }
         for(double m:means)dc=Math.max(dc,Math.abs(m/Math.max(1,frames)));
         double absSum=0;int n=0;
