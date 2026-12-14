@@ -20,7 +20,48 @@ public final class StudioDiagnostics {
         for(double v:a)if(Double.isFinite(v)&&v>=gate&&v>-299)lo=Math.min(lo,v);
         return hi-lo;
     }
+    // Immutable, bounded plans for common FFT sizes. The recurrence is exactly the
+    // original butterfly recurrence, evaluated once per size rather than once per group.
+    private static final FftPlan[] FFT_PLANS=new FftPlan[5]; // 2048..32768, ~1.25 MiB maximum
+    private static final class FftPlan {
+        final int[] reverse;
+        final double[] wr,wi;
+        FftPlan(int n){
+            reverse=new int[n];wr=new double[n-1];wi=new double[n-1];
+            int shift=32-Integer.numberOfTrailingZeros(n);
+            for(int i=0;i<n;i++)reverse[i]=Integer.reverse(i)>>>shift;
+            for(int len=2;len<=n;len<<=1){
+                int half=len/2,offset=half-1;
+                double ang=-2*Math.PI/len,wr0=Math.cos(ang),wi0=Math.sin(ang),r=1,j=0;
+                for(int k=0;k<half;k++){wr[offset+k]=r;wi[offset+k]=j;double w=r*wr0-j*wi0;j=r*wi0+j*wr0;r=w;}
+            }
+        }
+        void apply(double[] re,double[] im){
+            int n=re.length;
+            for(int i=1;i<n;i++){int j=reverse[i];if(i<j){double x=re[i];re[i]=re[j];re[j]=x;x=im[i];im[i]=im[j];im[j]=x;}}
+            for(int len=2;len<=n;len<<=1){
+                int half=len/2,offset=half-1;
+                for(int i=0;i<n;i+=len)for(int k=0;k<half;k++){
+                    int u=i+k,v=u+half;double r=wr[offset+k],j=wi[offset+k];
+                    double rr=r*re[v]-j*im[v],ii=r*im[v]+j*re[v];re[v]=re[u]-rr;im[v]=im[u]-ii;re[u]+=rr;im[u]+=ii;
+                }
+            }
+        }
+    }
+    private static synchronized FftPlan fftPlan(int n){
+        if(n<2048||n>32768||(n&(n-1))!=0)return null;
+        int slot=Integer.numberOfTrailingZeros(n)-11;
+        if(FFT_PLANS[slot]==null){
+            try{FFT_PLANS[slot]=new FftPlan(n);}catch(OutOfMemoryError ignored){return null;}
+        }
+        return FFT_PLANS[slot];
+    }
     static void fft(double[] re,double[] im){
+        FftPlan p=fftPlan(re.length);
+        if(p==null)fftUncached(re,im);else p.apply(re,im);
+    }
+    // Original implementation retained as fallback and exact regression oracle.
+    static void fftUncached(double[] re,double[] im){
         int n=re.length;
         for(int i=1,j=0;i<n;i++){int b=n>>1;for(; (j&b)!=0;b>>=1)j^=b;j^=b;if(i<j){double x=re[i];re[i]=re[j];re[j]=x;x=im[i];im[i]=im[j];im[j]=x;}}
         for(int len=2;len<=n;len<<=1){double ang=-2*Math.PI/len,wr0=Math.cos(ang),wi0=Math.sin(ang);
@@ -55,6 +96,11 @@ public final class StudioDiagnostics {
         }
         for(int i=0;i<bands.length;i++)bands[i]=total>0?bands[i]/total:0;
         return new Spectrum(bands,total>0?voice/total:0,lineContrast(power,rate,n,50),lineContrast(power,rate,n,60),windows);
+    }
+    /** Identical spectrum bands without unrelated full-track section/stereo statistics. */
+    static double[] spectralBands(Audio a)throws IOException{
+        int ch=a.channels();
+        return spectrum(a.rate(),ch,a.frames(),(start,len,out)->System.arraycopy(a.pcm(),(int)start*ch,out,0,len*ch)).bands();
     }
     public static Scan scan(Audio a)throws IOException{
         int rate=a.rate(),ch=a.channels(),frames=a.frames();

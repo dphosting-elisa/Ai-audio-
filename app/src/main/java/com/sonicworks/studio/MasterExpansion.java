@@ -221,7 +221,7 @@ final class MasterExpansion {
         if(normalized)s.report.append(refActive?String.format(Locale.US,"Reference-assisted preservation: %.3f dB relative spectral distance across %d frozen bands. Veto worsening above max(0.05 dB, 5%% of baseline); not a reference-matching EQ target.\n",refDistance,refTarget.count()):"Reference assistance inactive: no comparable loaded reference. No inferred ideal spectrum.\n");
         Evidence referenceGuard=(a,sig)->{
             if(!refActive)return new ExpansionEvidence.Check(true,"");
-            double d=ExpansionEvidence.distance(refTarget,StudioDiagnostics.scan(a).bands());
+            double d=ExpansionEvidence.distance(refTarget,StudioDiagnostics.spectralBands(a));
             boolean pass=Double.isFinite(d)&&d-refDistance<=Math.max(.05,refDistance*.05);
             return new ExpansionEvidence.Check(pass,String.format(Locale.US,"Reference preservation: %.3f → %.3f dB relative distance; %s. Different arrangements may not be comparable.",refDistance,d,pass?"passed":"failed"));
         };
