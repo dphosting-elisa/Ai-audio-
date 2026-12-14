@@ -153,7 +153,7 @@ final class RestorationLab {
         log.append(String.format(Locale.US,"Local repairs accepted %d channel events; global repairs accepted %d.\nIndependent peak %.3f dBTP; final uniform safety attenuation %+.3f dB. Attenuation is not reconstruction.\n",timeline.size(),global,independent,trim));
         if(timeline.isEmpty()&&global==0&&trim==0)log.append("No verified repair: selected original PCM retained exactly.\n");
         log.append(CorrectionTimeline.describe(timeline,current.rate(),e.start())).append("\nAudition repair before export. Estimates are not proof of recovered original waveform.");
-        log.append(String.format(Locale.US,"Restoration timing: setup %.3f s; local detection %.3f s; context %.3f s; local application %.3f s; global assessment/trials %.3f s; final metrics/peak %.3f s; total %.3f s.\n",setupNs/1e9,planNs/1e9,contextNs/1e9,localNs/1e9,globalNs/1e9,(System.nanoTime()-stage)/1e9,(System.nanoTime()-started)/1e9));
+        log.append(String.format(Locale.US,"\nRestoration timing: setup %.3f s; local detection %.3f s; context %.3f s; local application %.3f s; global assessment/trials %.3f s; final metrics/peak %.3f s; total %.3f s.\n",setupNs/1e9,planNs/1e9,contextNs/1e9,localNs/1e9,globalNs/1e9,(System.nanoTime()-stage)/1e9,(System.nanoTime()-started)/1e9));
         if(borrowed)log.append(current==original?"Integrated copy-on-write: full source borrowed read-only; no restoration PCM copy required.\n":"Integrated copy-on-write: independent candidate allocated before mutation.\n");
         progress.accept(92,"Preparing restored preview");
         return new Result(current,before,after,log.toString(),null,null,null,timeline);

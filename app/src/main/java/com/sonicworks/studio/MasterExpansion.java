@@ -94,6 +94,21 @@ final class MasterExpansion {
     // Preserve a clean near-target source regardless of crest factor. Does not infer mastering history.
     static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate)throws IOException{return correctionRender(original,e,progress,known,keepAlternate,null);}
     static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref)throws IOException{
+        return correctionRender(original,e,progress,known,keepAlternate,ref,null);
+    }
+    // Only populated after successful final dual-peak verification; not a mutable-PCM cache.
+    static final class FinalPeakReceipt {
+        private Audio audio;private double peak=Double.NaN;
+        private void publish(Audio a,double p){audio=a;peak=p;}
+        double consume(Audio a,double ceiling)throws IOException{
+            double p=audio==a?peak:Double.NaN;audio=null;peak=Double.NaN;
+            if(!Double.isFinite(p))return ExportGuard.verify(a,ceiling);
+            if(p>ceiling+.01)throw new IOException("Final correction peak receipt exceeds delivery ceiling");
+            return p;
+        }
+        boolean matches(Audio a){return audio==a&&Double.isFinite(peak);}
+    }
+    static Result correctionRender(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref,FinalPeakReceipt receipt)throws IOException{
         long started=System.nanoTime();boolean preserve=e.mode().equals("Preservation Master"),spectralOnly=e.mode().equals("Adaptive Spectral Correction"),highOnly=e.mode().equals("Verified High-Frequency Correction"),adaptive=e.mode().equals("Adaptive Arbitration"),normalized=e.mode().equals("Normalized Arbitration")||adaptive,arbitration=e.mode().equals("Correction Arbitration")||normalized;
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid trim region");
         boolean full=e.start()==0&&e.end()==original.frames(),unchanged=plain(e);
@@ -123,7 +138,7 @@ final class MasterExpansion {
         if(!eligible){
             String reason=preserve?"Explicit preservation: no discretionary correction.":"Correction skipped: zero strength, quiet/short recording or unsupported rate.";
             if(exactBase)return exactCorrection(base,e,originalIndependent,reason,started);
-            return finishCorrection(base,base.audio(),base.after(),null,null,e,0,0,reason,started);
+            return finishCorrection(base,base.audio(),base.after(),null,null,e,0,0,reason,started,receipt);
         }
         long assessmentStart=System.nanoTime();Session s=new Session(base,e,keepAlternate);
         double amount=clamp(e.strength(),0,1)*.65;
@@ -211,7 +226,7 @@ final class MasterExpansion {
         if(exactBase&&s.accepted==0)return exactCorrection(base,e,originalIndependent,s.report+"Corrective stages accepted 0 of "+s.tried+". Original retained; no candidate accepted (see skip/rejection reasons).\n",started);
         s.timeline.sort(Comparator.comparingInt(CorrectionTimeline.Region::startFrame));
         s.report.append(CorrectionTimeline.describe(s.timeline,s.current.rate(),e.start())).append('\n');
-        Result finalResult=finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started);
+        Result finalResult=finishCorrection(base,s.current,s.metrics,s.alternate,s.alternateMetrics,e,s.accepted,s.tried,s.report.toString(),started,receipt);
         return new Result(finalResult.audio(),finalResult.before(),finalResult.after(),finalResult.report(),finalResult.alternate(),finalResult.alternateMetrics(),finalResult.alternateName(),s.timeline);
     }
     record ArbCandidate(String name,Effect effect,Effect lower,Evidence objective,List<CorrectionTimeline.Region> regions,int type,double center){
@@ -399,7 +414,7 @@ final class MasterExpansion {
     private static Result exactCorrection(Result base,Edit e,double independent,String detail,long started){
         return new Result(base.audio(),base.before(),base.after(),String.format(Locale.US,"%s • Protected original\nSource samples retained exactly. Integrated loudness %.2f LUFS; independent peak %.3f dBTP.\n%s\nCorrection engine time %.2f s.",e.mode(),base.before().lufs(),independent,detail,(System.nanoTime()-started)/1e9));
     }
-    private static Result finishCorrection(Result base,Audio current,Metrics measured,Audio alt,Metrics altMetrics,Edit e,int accepted,int tried,String detail,long started)throws IOException{
+    private static Result finishCorrection(Result base,Audio current,Metrics measured,Audio alt,Metrics altMetrics,Edit e,int accepted,int tried,String detail,long started,FinalPeakReceipt receipt)throws IOException{
         long finalStart=System.nanoTime();double peak=ExportGuard.peak(current),trim=Math.min(0,e.ceiling()-.2-peak);
         // Do not attenuate an already legal peak just to impose an extra margin.
         if(peak<=e.ceiling()+.001)trim=0;
@@ -412,6 +427,7 @@ final class MasterExpansion {
         if(alt!=null&&!ExportGuard.within(alt,e.ceiling()+.01)){alt=null;altMetrics=null;}
         detail+=String.format(Locale.US,"\nFinal peak and metrics verification %.2f s (exact dual peak estimates; unchanged non-peak metrics reused; alternate ceiling-only proof if present).",(System.nanoTime()-finalStart)/1e9);
         String report=String.format(Locale.US,"%s • %s\nIntegrated loudness %.2f → %.2f LUFS (target %.1f)\nEstimated peak %.2f → %.2f dBTP; independent peak %.3f dBTP; final safety trim %+.3f dB\nCorrective stages accepted %d of %d. No claim of objectively ideal sound.\n%s\nFoundation report:\n%s\nCorrection engine time %.2f s.",e.mode(),accepted>0?"Verified correction":"Preservation",base.before().lufs(),after.lufs(),e.target(),base.before().estimatedPeak(),after.estimatedPeak(),independent,trim,accepted,tried,detail,base.report(),(System.nanoTime()-started)/1e9);
+        if(receipt!=null)receipt.publish(current,independent);
         return new Result(current,base.before(),after,report,alt,altMetrics,alt==null?null:"Previous verified stage");
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,Reference ref)throws IOException{

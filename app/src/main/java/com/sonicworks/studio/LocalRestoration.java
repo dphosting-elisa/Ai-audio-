@@ -15,13 +15,21 @@ final class LocalRestoration {
     }
     static Plan plan(Audio a,double strength)throws IOException{
         int ch=a.channels(),frames=a.frames(),maxRun=Math.max(3,Math.min(96,a.rate()/1000));ArrayList<Event> candidates=new ArrayList<>();int refused=0,clips=0,clicks=0;
-        double[] peaks=new double[ch*2];int[] repeats=new int[ch*2];
-        for(int i=0;i<frames;i++){if((i&16383)==0)interrupt();for(int c=0;c<ch;c++){float x=sample(a,c,i);int key=2*c+(x<0?1:0);peaks[key]=Math.max(peaks[key],Math.abs(x));}}
+        double[] peaks=new double[ch*2];int[] repeats=new int[ch*2];final float[] pcm=a.pcm();
+        for(int c=0;c<ch;c++){
+            double positive=0,negative=0;
+            for(int i=0,j=c;i<frames;i++,j+=ch){if((i&16383)==0)interrupt();float x=pcm[j];if(x<0)negative=Math.max(negative,Math.abs(x));else positive=Math.max(positive,Math.abs(x));}
+            peaks[2*c]=positive;peaks[2*c+1]=negative;
+        }
+        // Fixed thresholds: computed from the same signed extrema.
+        double[] floors=new double[ch*2];for(int k=0;k<floors.length;k++)floors[k]=peaks[k]*.985;
         // Only repeated, nearly identical extrema with rising/falling shoulders.
         for(int c=0;c<ch;c++)for(int i=3;i<frames-3;i++){
-            if((i&16383)==0)interrupt();float x=sample(a,c,i);double sign=Math.signum(x),v=Math.abs(x);int key=2*c+(x<0?1:0);
-            if(v<.1||v<peaks[key]*.985||Math.abs(x-sample(a,c,i-1))<=1e-6)continue;
-            int end=i+1;while(end<frames&&Math.abs(sample(a,c,end)-x)<=1e-6){end++;if((end&16383)==0)interrupt();}
+            if((i&16383)==0)interrupt();int index=i*ch+c;float x=pcm[index];double v=Math.abs(x);int key=2*c+(x<0?1:0);
+            if(v<.1||v<floors[key]||Math.abs(x-pcm[index-ch])<=1e-6)continue;
+            // Preserve float subtraction (not double) and original run handling.
+            int end=i+1;while(end<frames&&Math.abs(pcm[end*ch+c]-x)<=1e-6){end++;if((end&16383)==0)interrupt();}
+            double sign=Math.signum(x);
             int len=end-i;if(len<3)continue;
             int start=i;i=end-1;
             if(len>maxRun||end+2>=frames){refused++;continue;}
@@ -43,11 +51,22 @@ final class LocalRestoration {
         // Conservative isolated one/two-sample click detector, freeze exact original indices.
         for(int c=0;c<ch;c++)for(int i=2;i<frames-3;i++){
             if((i&16383)==0)interrupt();
-            double p=sample(a,c,i-1),q=sample(a,c,i-2),x=sample(a,c,i),r=sample(a,c,i+1),s=sample(a,c,i+2),t=sample(a,c,i+3);
-            double base=Math.abs(p-q)+Math.abs(r-s)+Math.abs(r-p),base2=Math.abs(p-q)+Math.abs(s-t)+Math.abs(s-p);
+            int index=i*ch+c;
+            double p=pcm[index-ch],x=pcm[index],r=pcm[index+ch],s=pcm[index+2*ch];
+            double d=x-p,rs=r-s,one=Math.abs(x-(p+r)*.5);
             int len=0;
-            if(Math.abs(x-p)>Math.max(.045,8*base2+.008)&&Math.abs(r-s)>Math.max(.045,8*base2+.008)&&Math.signum(x-p)==Math.signum(r-s)&&Math.abs(x-r)<=Math.max(.008,.15*Math.abs(x-p)))len=2;
-            else if(Math.abs(x-(p+r)*.5)>Math.max(.045,8*base+.008))len=1;
+            // Necessary conditions of original strict max(.045,...) tests.
+            // No detector threshold, replacement or overlap rule is changed.
+            if(Math.abs(d)>.045&&Math.abs(rs)>.045&&Math.signum(d)==Math.signum(rs)&&Math.abs(x-r)<=Math.max(.008,.15*Math.abs(d))){
+                double q=pcm[index-2*ch],t=pcm[index+3*ch];
+                double base2=Math.abs(p-q)+Math.abs(s-t)+Math.abs(s-p);
+                double threshold=Math.max(.045,8*base2+.008);
+                if(Math.abs(d)>threshold&&Math.abs(rs)>threshold)len=2;
+            }
+            if(len==0&&one>.045){
+                double q=pcm[index-2*ch],base=Math.abs(p-q)+Math.abs(r-s)+Math.abs(r-p);
+                if(one>Math.max(.045,8*base+.008))len=1;
+            }
             if(len==0)continue;
             boolean overlap=false;for(Event e:events)if(e.channel()==c&&e.start()<i+len+3&&e.end()>i-3){overlap=true;break;}
             if(overlap){i+=len-1;continue;}

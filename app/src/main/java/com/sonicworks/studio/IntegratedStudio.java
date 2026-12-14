@@ -40,9 +40,11 @@ final class IntegratedStudio {
         // No-op path uses the original selection and original source metrics, not a copied substitute.
         Audio foundation=changed?restore.changed():original;
         Edit master=rebase(e,changed?0:e.start(),changed?foundation.frames():e.end(),"Adaptive Arbitration");
-        long masterStart=System.nanoTime();Result out=MasterExpansion.correctionRender(foundation,master,(p,s)->progress.accept(35+Math.min(60,p*60/100),"Master: "+s),changed?restore.after():known,keepAlternate&&!changed,ref);
+        MasterExpansion.FinalPeakReceipt receipt=new MasterExpansion.FinalPeakReceipt();
+        long masterStart=System.nanoTime();Result out=MasterExpansion.correctionRender(foundation,master,(p,s)->progress.accept(35+Math.min(60,p*60/100),"Master: "+s),changed?restore.after():known,keepAlternate&&!changed,ref,receipt);
         long masterEnd=System.nanoTime();progress.accept(96,"Checking integrated delivery");
-        double peak=ExportGuard.verify(out.audio(),e.ceiling());
+        // No DSP or PCM writes occur between final correction and receipt consumption.
+        boolean reusedPeak=receipt.matches(out.audio());double peak=receipt.consume(out.audio(),e.ceiling());
         if(out.audio().frames()!=e.end()-e.start()||out.audio().channels()!=original.channels()||out.audio().rate()!=original.rate()||!MasterExpansion.finite(out.after())||out.after().clips()!=0||out.after().estimatedPeak()>e.ceiling()+.01)
             throw new IOException("Integrated final format, level or integrity verification failed.");
         var audit=restore.proof().verify(out.audio(),restore.before(),out.after());
@@ -57,6 +59,7 @@ final class IntegratedStudio {
         String altName=changed?(keepAlternate?"Restored pre-master (not mastered)":null):out.alternateName();
         String report=MODE+" • verified sequential workflow\nIntegrated restoration: "+state+
             String.format(Locale.US,"\nIntegrated timing: restoration %.3f s; mastering %.3f s; final independent peak and proof %.3f s.",(restoreEnd-restoreStart)/1e9,(masterEnd-masterStart)/1e9,(System.nanoTime()-masterEnd)/1e9)+
+            "\nIntegrated final peak: "+(reusedPeak?"unrounded independent result reused from final mastering verification; no intervening PCM mutation.":"fresh independent scan; no final correction receipt.")+
             "\nIntegrated mastering: Adaptive Arbitration; manual edits applied only here."+
             String.format(Locale.US,"\nIntegrated final verification: %.3f dBTP; %d frames; %d Hz; %d channels.\n",peak,out.audio().frames(),out.audio().rate(),out.audio().channels())+
             "Integrated source-to-final comparison: "+String.format(Locale.US,"%.2f → %.2f LUFS.\n",restore.before().lufs(),out.after().lufs())+
