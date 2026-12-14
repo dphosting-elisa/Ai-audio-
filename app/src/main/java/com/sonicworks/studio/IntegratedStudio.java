@@ -7,7 +7,7 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Composition only: existing conservative restoration and unchanged Adaptive Arbitration. */
 final class IntegratedStudio {
     static final String MODE="Integrated Auto Studio";
-    record RestorationStage(Audio changed,Metrics before,Metrics after,String report,List<CorrectionTimeline.Region> regions){}
+    record RestorationStage(Audio changed,Metrics before,Metrics after,String report,List<CorrectionTimeline.Region> regions,RestorationProof proof){}
     static Edit rebase(Edit e,int start,int end,String mode){
         return new Edit(start,end,e.fadeIn(),e.fadeOut(),e.bass(),e.treble(),e.gain(),e.strength(),e.target(),e.ceiling(),mode,e.bellHz(),e.bellDb(),e.bellQ(),e.bell2Hz(),e.bell2Db(),e.bell2Q(),e.bell3Hz(),e.bell3Db(),e.bell3Q());
     }
@@ -22,9 +22,10 @@ final class IntegratedStudio {
     // No-op restoration copy becomes unreachable before the mastering stage begins.
     private static RestorationStage restore(Audio source,Edit e,Metrics known,BiConsumer<Integer,String> progress)throws IOException{
         Edit neutral=new Edit(e.start(),e.end(),0,0,0,0,0,e.strength(),e.target(),e.ceiling(),"Restoration Lab");
-        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known);
+        RestorationProof proof=new RestorationProof();
+        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known,proof);
         boolean same=sameSelection(source,e.start(),r.audio());
-        return new RestorationStage(same?null:r.audio(),r.before(),r.after(),r.report(),r.timeline());
+        return new RestorationStage(same?null:r.audio(),r.before(),r.after(),r.report(),r.timeline(),proof);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,MasterExpansion.Reference ref)throws IOException{
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid integrated studio selection.");
@@ -41,6 +42,8 @@ final class IntegratedStudio {
         double peak=ExportGuard.verify(out.audio(),e.ceiling());
         if(out.audio().frames()!=e.end()-e.start()||out.audio().channels()!=original.channels()||out.audio().rate()!=original.rate()||!MasterExpansion.finite(out.after())||out.after().clips()!=0||out.after().estimatedPeak()>e.ceiling()+.01)
             throw new IOException("Integrated final format, level or integrity verification failed.");
+        var audit=restore.proof().verify(out.audio(),restore.before(),out.after());
+        if(!audit.pass())throw new IOException("Integrated restoration objective failed after mastering. Previous result retained; use Restoration Lab separately or revise manual settings. "+audit.detail());
         ArrayList<CorrectionTimeline.Region> regions=new ArrayList<>();
         for(var x:restore.regions())regions.add(new CorrectionTimeline.Region("Restore: "+x.stage(),x.startFrame(),x.endFrame()));
         for(var x:out.timeline())regions.add(new CorrectionTimeline.Region("Master: "+x.stage(),x.startFrame(),x.endFrame()));
@@ -53,7 +56,8 @@ final class IntegratedStudio {
             "\nIntegrated mastering: Adaptive Arbitration; manual edits applied only here."+
             String.format(Locale.US,"\nIntegrated final verification: %.3f dBTP; %d frames; %d Hz; %d channels.\n",peak,out.audio().frames(),out.audio().rate(),out.audio().channels())+
             "Integrated source-to-final comparison: "+String.format(Locale.US,"%.2f → %.2f LUFS.\n",restore.before().lufs(),out.after().lufs())+
-            "Restoration verification applies before mastering; mastering verifies against its own foundation. No new cumulative restoration-specific proof after mastering. Explicit noise and ambiguous impulse modes remain separate.\n"+
+            "Integrated restoration re-verification: "+(restore.proof().empty()?"not applicable — no accepted repair": "passed")+"\n"+audit.detail()+"\n"+
+            "Repair objectives rechecked on final PCM using gain-normalized local boundaries or frozen relative-energy measurements. This is not proof of recovered original sound. Explicit noise and ambiguous impulse modes remain separate.\n"+
             (changed?"Mastering detail times are relative to restored selection. Combined timeline below uses original source offset.\n":"")+
             "\nRESTORATION STAGE\n"+restore.report()+"\n\nMASTERING STAGE\n"+out.report()+"\n\nCOMBINED TARGET TIMELINE\n"+CorrectionTimeline.describe(regions,original.rate(),e.start());
         return new Result(out.audio(),restore.before(),out.after(),report,alt,altMetrics,altName,regions);

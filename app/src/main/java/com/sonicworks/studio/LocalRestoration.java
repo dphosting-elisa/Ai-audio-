@@ -60,13 +60,18 @@ final class LocalRestoration {
         return new Plan(List.copyOf(events),clips,clicks,refused);
     }
     static List<CorrectionTimeline.Region> applyVerified(Audio a,Plan p,StringBuilder report)throws IOException{
+        return applyVerified(a,p,report,null);
+    }
+    static List<CorrectionTimeline.Region> applyVerified(Audio a,Plan p,StringBuilder report,List<RestorationProof.Local> receipts)throws IOException{
         ArrayList<CorrectionTimeline.Region> regions=new ArrayList<>();int accepted=0;
         for(Event e:p.events()){
             interrupt();int c=e.channel(),s=e.start(),t=e.end();double before=boundary(a,e);float[] old=new float[t-s];
+            RestorationProof.Local receipt=receipts==null?null:RestorationProof.capture(a,e);
             for(int j=s;j<t;j++){old[j-s]=sample(a,c,j);a.pcm()[j*a.channels()+c]=e.replacement()[j-s];}
             double after=boundary(a,e);boolean ok=Double.isFinite(after)&&before>1e-7&&after<=before*.8;
             if(e.clip()){double max=0;for(int j=s;j<t;j++)max=Math.max(max,Math.abs(sample(a,c,j)));ok&=max>Math.abs(old[0])*1.001;}
             if(!ok){for(int j=s;j<t;j++)a.pcm()[j*a.channels()+c]=old[j-s];continue;}
+            if(receipts!=null)receipts.add(receipt);
             accepted++;regions.add(new CorrectionTimeline.Region(e.clip()?"Plateau reconstruction":"Impulse repair",s,t));
         }
         report.append(String.format(Locale.US,"Local restoration: %d proposed plateau channel events, %d proposed impulse channel events, %d refused/ambiguous; %d accepted after boundary slope verification (>=20%% improvement). Only accepted sample locations changed before safety gain. Reconstruction is an estimate, not recovered original audio.\n",p.clips(),p.clicks(),p.refused(),accepted));
