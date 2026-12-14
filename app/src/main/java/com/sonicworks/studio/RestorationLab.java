@@ -26,11 +26,15 @@ final class RestorationLab {
     }
     interface Repair {String apply(Audio a)throws IOException;}
     interface Check {ExpansionEvidence.Check check(Audio a)throws IOException;}
+    private record GlobalBaseline(Metrics metrics,QualityIntelligence.Signature signature){}
     static Audio globalTrial(Audio dry,String name,Repair repair,Check check,StringBuilder report)throws IOException{
+        return globalTrial(dry,name,repair,check,report,null);
+    }
+    private static Audio globalTrial(Audio dry,String name,Repair repair,Check check,StringBuilder report,GlobalBaseline cached)throws IOException{
         try{checkRender(dry.pcm().length);}catch(IOException e){report.append(name).append(": skipped — insufficient extra memory.\n");return dry;}
         Audio out;try{out=new Audio(dry.pcm().clone(),dry.rate(),dry.channels());}catch(OutOfMemoryError e){report.append(name).append(": skipped — allocation failed.\n");return dry;}
         String details=repair.apply(out);var evidence=check.check(out);
-        var before=analyse(dry,false);var after=analyse(out,false);var source=QualityIntelligence.signature(dry);var target=QualityIntelligence.signature(out);
+        var before=cached==null?analyse(dry,false):cached.metrics();var after=analyse(out,false);var source=cached==null?QualityIntelligence.signature(dry):cached.signature();var target=QualityIntelligence.signature(out);
         double drift=MasterExpansion.drift(source,target),attack=Math.max(0,source.transientIndex()-target.transientIndex());
         boolean pass=evidence.pass()&&MasterExpansion.finite(after)&&after.clips()<=before.clips()&&Math.abs(after.lufs()-before.lufs())<=.35&&drift<=.35&&attack<=.25&&after.correlation()>=before.correlation()-.015;
         report.append(String.format(Locale.US,"%s: %s\n%s\nRestoration guard: spectral drift %.3f dB, attack loss %.3f dB, loudness delta %+.3f LU; %s.\n",name,details,evidence.description(),drift,attack,after.lufs()-before.lufs(),pass?"accepted":"rejected"));
@@ -40,9 +44,12 @@ final class RestorationLab {
     // Independent full-strength then reduced retries. First passing candidate wins.
     // Never stack retries; never relax the fixed-source evidence or preservation guards.
     static Audio boundedGlobal(Audio dry,String name,StrengthRepair repair,Check check,StringBuilder log)throws IOException{
+        try{checkRender(dry.pcm().length);}catch(IOException e){log.append(name).append(": skipped — insufficient extra memory.\n");return dry;}
+        // Dry PCM is immutable throughout retries; share only the baseline analysis.
+        GlobalBaseline baseline=new GlobalBaseline(analyse(dry,false),QualityIntelligence.signature(dry));
         for(double fraction:new double[]{1,.75,.5,.25}){
             interrupt();if(fraction!=1)log.append(String.format(Locale.US,"Reduced global retry %.0f%% of requested correction; identical source and thresholds.\n",fraction*100));
-            Audio out=globalTrial(dry,name+String.format(Locale.US," (%.0f%%)",fraction*100),a->repair.apply(a,fraction),check,log);
+            Audio out=globalTrial(dry,name+String.format(Locale.US," (%.0f%%)",fraction*100),a->repair.apply(a,fraction),check,log,baseline);
             if(out!=dry){log.append(String.format(Locale.US,"Global arbitration selected %.0f%% of requested correction.\n",fraction*100));return out;}
         }
         log.append("Global arbitration refused all candidates; dry PCM retained.\n");return dry;
