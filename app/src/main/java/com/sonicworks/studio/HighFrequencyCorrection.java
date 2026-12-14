@@ -15,15 +15,35 @@ final class HighFrequencyCorrection {
     static Measure measure(Audio a)throws IOException{
         int rate=a.rate(),ch=a.channels(),block=Math.max(1,rate/25),n=a.frames()/block;
         double[][] shares=new double[F.length][n];double[] e=new double[n],crest=new double[n],rise=new double[n],edge=new double[n];
-        Biquad[][] f=new Biquad[ch][F.length];for(int c=0;c<ch;c++){for(int b=0;b<F.length;b++)if(F[b]<rate*.43)f[c][b]=SectionIntelligence.band(rate,F[b],1.0);}
-        double prev=0;double[] s=new double[F.length];
-        for(int r=0;r<n;r++){interrupt();Arrays.fill(s,0);double sum=0,peak=0,first=0,last=0;
-            for(int i=0;i<block;i++)for(int c=0;c<ch;c++){double x=a.pcm()[(r*block+i)*ch+c];double power=x*x;sum+=power;peak=Math.max(peak,Math.abs(x));if(i<block/4)first+=power;if(i>=block*3/4)last+=power;
-                for(int b=0;b<F.length;b++)if(f[c][b]!=null){double y=f[c][b].tick(x);s[b]+=y*y;}}
-            e[r]=sum/(block*(double)ch);crest[r]=db(peak/Math.max(1e-15,Math.sqrt(e[r])));
-            rise[r]=ExpansionEvidence.ratio(e[r],Math.max(1e-12,prev));prev=e[r];
-            edge[r]=ExpansionEvidence.ratio(first,Math.max(1e-12,last));
-            for(int b=0;b<F.length;b++)shares[b][r]=s[b]/Math.max(1e-20,sum);
+        Biquad[][] f=new Biquad[ch][F.length];for(int c=0;c<ch;c++)for(int b=0;b<F.length;b++)if(F[b]<rate*.43)f[c][b]=SectionIntelligence.band(rate,F[b],1.0);
+        double prev=0;final float[] pcm=a.pcm();
+        // Common stereo/mono path: explicit filter states, scalar accumulators, one PCM read.
+        // Accumulate each band's power in exactly the original frame/channel order.
+        if(ch==1||ch==2){
+            Biquad l0=f[0][0],l1=f[0][1],l2=f[0][2],l3=f[0][3];
+            Biquad r0=ch==2?f[1][0]:null,r1=ch==2?f[1][1]:null,r2=ch==2?f[1][2]:null,r3=ch==2?f[1][3]:null;
+            boolean stereo=ch==2;
+            for(int r=0,pos=0;r<n;r++){
+                interrupt();double sum=0,peak=0,first=0,last=0,s0=0,s1=0,s2=0,s3=0;
+                for(int x=0;x<block;x++){
+                    double v=pcm[pos++],power=v*v,y;sum+=power;peak=Math.max(peak,Math.abs(v));if(x<block/4)first+=power;if(x>=block*3/4)last+=power;
+                    if(l0!=null){y=l0.tick(v);s0+=y*y;}if(l1!=null){y=l1.tick(v);s1+=y*y;}if(l2!=null){y=l2.tick(v);s2+=y*y;}if(l3!=null){y=l3.tick(v);s3+=y*y;}
+                    if(stereo){
+                        v=pcm[pos++];power=v*v;sum+=power;peak=Math.max(peak,Math.abs(v));if(x<block/4)first+=power;if(x>=block*3/4)last+=power;
+                        if(r0!=null){y=r0.tick(v);s0+=y*y;}if(r1!=null){y=r1.tick(v);s1+=y*y;}if(r2!=null){y=r2.tick(v);s2+=y*y;}if(r3!=null){y=r3.tick(v);s3+=y*y;}
+                    }
+                }
+                e[r]=sum/(block*(double)ch);crest[r]=db(peak/Math.max(1e-15,Math.sqrt(e[r])));
+                rise[r]=ExpansionEvidence.ratio(e[r],Math.max(1e-12,prev));prev=e[r];edge[r]=ExpansionEvidence.ratio(first,Math.max(1e-12,last));
+                double denom=Math.max(1e-20,sum);shares[0][r]=s0/denom;shares[1][r]=s1/denom;shares[2][r]=s2/denom;shares[3][r]=s3/denom;
+            }
+        }else{
+            double[] ss=new double[F.length];
+            for(int r=0;r<n;r++){interrupt();Arrays.fill(ss,0);double sum=0,peak=0,first=0,last=0;
+                for(int x=0;x<block;x++)for(int c=0;c<ch;c++){double v=pcm[(r*block+x)*ch+c],power=v*v;sum+=power;peak=Math.max(peak,Math.abs(v));if(x<block/4)first+=power;if(x>=block*3/4)last+=power;
+                    for(int b=0;b<F.length;b++)if(f[c][b]!=null){double y=f[c][b].tick(v);ss[b]+=y*y;}}
+                e[r]=sum/(block*(double)ch);crest[r]=db(peak/Math.max(1e-15,Math.sqrt(e[r])));rise[r]=ExpansionEvidence.ratio(e[r],Math.max(1e-12,prev));prev=e[r];edge[r]=ExpansionEvidence.ratio(first,Math.max(1e-12,last));for(int b=0;b<F.length;b++)shares[b][r]=ss[b]/Math.max(1e-20,sum);
+            }
         }
         return new Measure(shares,e,crest,rise,edge);
     }

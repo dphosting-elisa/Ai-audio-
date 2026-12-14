@@ -246,8 +246,8 @@ final class MasterExpansion {
         progress.accept(48,"Planning independent correction candidates");
         s.report.append(CorrectionArbitration.centerAdvisory(foundation)).append('\n');
         long planningStart=System.nanoTime();
-        var bands=ProDynamics.measure(foundation);
-        var highSource=HighFrequencyCorrection.measure(foundation);
+        long scanStart=System.nanoTime();var bands=ProDynamics.measure(foundation);long multiEnd=System.nanoTime();
+        var highSource=HighFrequencyCorrection.measure(foundation);long highEnd=System.nanoTime();
         StringBuilder audit=new StringBuilder();var high=HighFrequencyCorrection.plan(highSource,rate,amount,s.nearTarget,audit);
         s.report.append("High-frequency selection audit (existing unequal share floors and overlapping filter bands; scores not perceptual): ").append(audit).append('\n');
         boolean adaptive=s.edit.mode().equals("Adaptive Arbitration");
@@ -264,7 +264,7 @@ final class MasterExpansion {
             boolean pass=Double.isFinite(d)&&d-refDistance<=Math.max(.05,refDistance*.05);
             return new ExpansionEvidence.Check(pass,String.format(Locale.US,"Reference preservation: %.3f → %.3f dB relative distance; %s. Different arrangements may not be comparable.",refDistance,d,pass?"passed":"failed"));
         };
-        s.report.append(String.format(Locale.US,"Arbitration initial planning %.2f s.\n",(System.nanoTime()-planningStart)/1e9));
+        s.report.append(String.format(Locale.US,"Arbitration initial planning %.2f s.\nPlanning breakdown: multiband scan %.3f s; shared high-frequency scan %.3f s; remaining ranking/reference %.3f s.\n",(System.nanoTime()-planningStart)/1e9,(multiEnd-scanStart)/1e9,(highEnd-multiEnd)/1e9,(System.nanoTime()-highEnd)/1e9));
         long qualificationStart=System.nanoTime();
         PreparedTrial qualifiedPcm=null;
         if(adaptive){

@@ -17,9 +17,17 @@ final class ProDynamics {
     static Bands measure(Audio a)throws IOException{
         int block=Math.max(1,a.rate()/20),n=a.frames()/block,ch=a.channels();
         double[][] share=new double[3][n];double[] rms=new double[n];boolean[] valid=new boolean[n];boolean[][] events=new boolean[3][n];
-        Split[] f=new Split[ch];for(int c=0;c<ch;c++)f[c]=new Split(a.rate());double[] part=new double[3],sum=new double[3];double total=0,max=0;
-        for(int i=0;i<n*block;i++){if((i&16383)==0)interrupt();for(int c=0;c<ch;c++){double x=a.pcm()[i*ch+c];f[c].tick(x,part);total+=x*x;for(int k=0;k<3;k++)sum[k]+=part[k]*part[k];}
-            if((i+1)%block==0){int b=i/block;rms[b]=total/(block*ch);max=Math.max(max,rms[b]);for(int k=0;k<3;k++){share[k][b]=sum[k]/Math.max(1e-20,total);sum[k]=0;}total=0;}}
+        Split[] f=new Split[ch];for(int c=0;c<ch;c++)f[c]=new Split(a.rate());double max=0;final float[] pcm=a.pcm();
+        // Explicit block boundaries replace a per-frame remainder operation.
+        for(int b=0,pos=0;b<n;b++){
+            interrupt();double total=0,s0=0,s1=0,s2=0;
+            for(int i=0;i<block;i++)for(int c=0;c<ch;c++){
+                double x=pcm[pos++],l=f[c].low.tick(x),u=f[c].upper.tick(x),mid=u-l,hi=x-u;
+                total+=x*x;s0+=l*l;s1+=mid*mid;s2+=hi*hi;
+            }
+            rms[b]=total/(block*ch);max=Math.max(max,rms[b]);double den=Math.max(1e-20,total);
+            share[0][b]=s0/den;share[1][b]=s1/den;share[2][b]=s2/den;
+        }
         int active=0;for(int i=0;i<n;i++)if(rms[i]>Math.max(1e-8,max*.003)){valid[i]=true;active++;}
         int count=0;
         for(int k=0;k<3;k++){double[] good=new double[active];int used=0;for(int i=0;i<n;i++)if(valid[i])good[used++]=share[k][i];double median=QualityIntelligence.percentile(good,used,.5);
@@ -29,14 +37,22 @@ final class ProDynamics {
         return new Bands(share,rms,valid,events,count);
     }
     static Outcome apply(Audio a,Bands b,double strength)throws IOException{
-        int ch=a.channels(),rate=a.rate(),block=Math.max(1,rate/20);double[] goal=new double[3],g=new double[3],max=new double[3],minGain=new double[3];double attack=1-Math.exp(-1.0/(rate*.018)),release=1-Math.exp(-1.0/(rate*.085));
-        Split[] f=new Split[ch];for(int c=0;c<ch;c++)f[c]=new Split(rate);double[] part=new double[3];int active=0;
+        int ch=a.channels(),rate=a.rate(),block=Math.max(1,rate/20);double[] max=new double[3],minGain=new double[3];double attack=1-Math.exp(-1.0/(rate*.018)),release=1-Math.exp(-1.0/(rate*.085));
+        Split[] f=new Split[ch];for(int c=0;c<ch;c++)f[c]=new Split(rate);int active=0;final float[] pcm=a.pcm();
         if(strength<=0||b.count()==0)return new Outcome(max,0,"Linked complementary dynamics");double cut=amp(-1.2*strength)-1;
-        for(int i=0;i<a.frames();i++){if((i&16383)==0)interrupt();int idx=i/block;
-            if(i%block==0){boolean any=false;for(int k=0;k<3;k++){boolean hit=idx<b.valid().length&&b.events()[k][idx];goal[k]=hit?cut:0;any|=hit;}if(any)active++;}
-            for(int k=0;k<3;k++){g[k]+=(Math.abs(goal[k])>Math.abs(g[k])?attack:release)*(goal[k]-g[k]);minGain[k]=Math.min(minGain[k],g[k]);}
-            for(int c=0;c<ch;c++){int j=i*ch+c;double x=a.pcm()[j];f[c].tick(x,part);a.pcm()[j]=(float)(x+part[0]*g[0]+part[1]*g[1]+part[2]*g[2]);}
+        double g0=0,g1=0,g2=0,m0=0,m1=0,m2=0;
+        for(int base=0,idx=0,pos=0;base<a.frames();base+=block,idx++){
+            interrupt();boolean h0=idx<b.valid().length&&b.events()[0][idx],h1=idx<b.valid().length&&b.events()[1][idx],h2=idx<b.valid().length&&b.events()[2][idx];
+            double t0=h0?cut:0,t1=h1?cut:0,t2=h2?cut:0;if(h0||h1||h2)active++;
+            int count=Math.min(block,a.frames()-base);
+            for(int i=0;i<count;i++){
+                g0+=(Math.abs(t0)>Math.abs(g0)?attack:release)*(t0-g0);m0=Math.min(m0,g0);
+                g1+=(Math.abs(t1)>Math.abs(g1)?attack:release)*(t1-g1);m1=Math.min(m1,g1);
+                g2+=(Math.abs(t2)>Math.abs(g2)?attack:release)*(t2-g2);m2=Math.min(m2,g2);
+                for(int c=0;c<ch;c++){double x=pcm[pos],low=f[c].low.tick(x),upper=f[c].upper.tick(x);pcm[pos++]=(float)(x+low*g0+(upper-low)*g1+(x-upper)*g2);}
+            }
         }
+        minGain[0]=m0;minGain[1]=m1;minGain[2]=m2;
         for(int k=0;k<3;k++)max[k]=-db(1+minGain[k]);
         return new Outcome(max,active,"Linked complementary dynamics");
     }
