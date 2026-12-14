@@ -20,17 +20,20 @@ final class IntegratedStudio {
         }return true;
     }
     // No-op restoration copy becomes unreachable before the mastering stage begins.
-    private static RestorationStage restore(Audio source,Edit e,Metrics known,BiConsumer<Integer,String> progress)throws IOException{
+    private static RestorationStage restore(Audio source,Edit e,Metrics known,BiConsumer<Integer,String> progress,Set<CorrectionTimeline.Region> exclusions)throws IOException{
         Edit neutral=new Edit(e.start(),e.end(),0,0,0,0,0,e.strength(),e.target(),e.ceiling(),"Restoration Lab");
         RestorationProof proof=new RestorationProof();
-        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known,proof);
+        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known,proof,exclusions);
         boolean same=sameSelection(source,e.start(),r.audio());
         return new RestorationStage(same?null:r.audio(),r.before(),r.after(),r.report(),r.timeline(),proof);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,MasterExpansion.Reference ref)throws IOException{
+        return render(original,e,progress,known,keepAlternate,ref,Set.of());
+    }
+    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,MasterExpansion.Reference ref,Set<CorrectionTimeline.Region> exclusions)throws IOException{
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid integrated studio selection.");
         progress.accept(1,"Assessing original");
-        var restore=restore(original,e,known,progress);
+        var restore=restore(original,e,known,progress,exclusions);
         boolean changed=restore.changed()!=null;
         progress.accept(35,changed?"Mastering verified restoration":"Mastering unchanged original");
         // Manual edits are applied exactly once in mastering. Restoration is always neutral.

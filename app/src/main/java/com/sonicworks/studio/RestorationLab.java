@@ -51,6 +51,9 @@ final class RestorationLab {
         return render(original,e,progress,known,null);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,RestorationProof proof)throws IOException{
+        return render(original,e,progress,known,proof,Set.of());
+    }
+    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,RestorationProof proof,Set<CorrectionTimeline.Region> exclusions)throws IOException{
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid restoration selection.");
         if(!MasterExpansion.plain(e))throw new IOException("Restoration-only mode requires neutral manual EQ, gain and fades. Apply mastering separately.");
         checkRender((long)(e.end()-e.start())*original.channels());
@@ -71,18 +74,46 @@ final class RestorationLab {
                 var local=LocalRestoration.plan(current,strength);var context=ImpulseContext.assess(current,local);log.append(ImpulseContext.describe(context));
                 if(explicit){log.append("Explicit impulse audition: ambiguous candidates may be included; not automatic defect identification.\n");local=new LocalRestoration.Plan(local.events().stream().filter(x->!x.clip()).collect(java.util.stream.Collectors.toList()),0,local.clicks(),local.refused());}
                 else local=ImpulseContext.conservative(local,context);
+                if(!exclusions.isEmpty()){
+                    var filtered=RestorationSelection.filter(local,exclusions);
+                    log.append("User-excluded local repair channel events: ").append(local.events().size()-filtered.events().size()).append(". Matching event intervals only; not a protected region against subsequent mastering or uniform peak attenuation.\n");
+                    local=filtered;
+                }
                 timeline.addAll(LocalRestoration.applyVerified(current,local,log,proof==null?null:proof.local));
                 if(!explicit){
                 progress.accept(45,"Assessing persistent harmonic interference");
                 var reading=Restoration.assess(current);
                 log.append(reading.describe()).append('\n');
-                if(!timeline.isEmpty())log.append("Global repairs deferred to a separate pass to preserve accepted local waveform reconstruction.\n");
+                Audio preGlobal=current;
+                if(!timeline.isEmpty()||!exclusions.isEmpty())log.append("Global repairs deferred to a separate pass to preserve accepted local waveform reconstruction.\n");
                 else if(reading.humHz()!=0){
                     int hz=reading.humHz();Audio dry=current;double line=humEnergy(dry,hz);
                     current=boundedGlobal(dry,"Verified hum",(a,fraction)->{StudioDiagnostics.hum(a,hz,strength*.45*fraction);return "Conservative harmonic notch blend at "+hz+" Hz.";},a->{double d=ExpansionEvidence.ratio(line,humEnergy(a,hz));return new ExpansionEvidence.Check(d>=.15,String.format(Locale.US,"Frozen harmonic line energy reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("hum",hz,line,.15));}
                 }else log.append("Hum repair skipped: no persistent harmonic evidence.\n");
-                // Keep automatic global treatment to a single stage to avoid unverified cumulative interaction.
-                if(timeline.isEmpty()&&global==0&&reading.rumble()){
+                // Freeze initial eligibility. A second global stage is allowed only for
+                // originally eligible rumble after accepted hum; no automatic local/global stacking.
+                if(timeline.isEmpty()&&exclusions.isEmpty()&&global==1&&reading.rumble()){
+                    Audio hum=current;int hz=reading.humHz();
+                    double originalLine=humEnergy(preGlobal,hz),humLine=humEnergy(hum,hz);
+                    double marginalRumble=Restoration.assess(hum).rumbleShare();
+                    Metrics originalMetrics=analyse(preGlobal,false);
+                    var originalSignature=QualityIntelligence.signature(preGlobal);
+                    if(marginalRumble>.025){
+                        current=boundedGlobal(hum,"Cumulative rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Complementary subsonic filter after verified hum.";},a->{
+                            double share=Restoration.assess(a).rumbleShare(),line=humEnergy(a,hz);
+                            double originalReduction=ExpansionEvidence.ratio(reading.rumbleShare(),share),marginalReduction=ExpansionEvidence.ratio(marginalRumble,share),humReduction=ExpansionEvidence.ratio(originalLine,line);
+                            // Do not materially undo the first objective (0.05 dB maximum loss).
+                            double priorLoss=ExpansionEvidence.ratio(line,humLine);
+                            Metrics candidate=analyse(a,false);var signature=QualityIntelligence.signature(a);
+                            double drift=MasterExpansion.drift(originalSignature,signature),attack=Math.max(0,originalSignature.transientIndex()-signature.transientIndex());
+                            boolean guard=MasterExpansion.finite(candidate)&&candidate.clips()<=originalMetrics.clips()&&Math.abs(candidate.lufs()-originalMetrics.lufs())<=.35&&drift<=.35&&attack<=.25&&candidate.correlation()>=originalMetrics.correlation()-.015;
+                            boolean pass=originalReduction>=.20&&marginalReduction>=.20&&humReduction>=.15&&priorLoss<=.05&&guard;
+                            return new ExpansionEvidence.Check(pass,String.format(Locale.US,"Cumulative restoration proof: hum %.3f dB; prior hum loss %.3f dB; rumble original/marginal %.3f / %.3f dB; original-source drift %.3f dB, attack loss %.3f dB, loudness delta %+.3f LU; %s.",humReduction,priorLoss,originalReduction,marginalReduction,drift,attack,candidate.lufs()-originalMetrics.lufs(),pass?"passed":"failed"));
+                        },log);
+                        if(current!=hum){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));log.append("Cumulative restoration accepted both global stages.\n");}
+                        else log.append("Cumulative complement refused; verified hum candidate retained.\n");
+                    }else log.append("Cumulative rumble skipped: marginal evidence no longer eligible.\n");
+                }else if(timeline.isEmpty()&&exclusions.isEmpty()&&global==0&&reading.rumble()){
                     Audio dry=current;current=boundedGlobal(dry,"Verified rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));}
                 }else log.append("Rumble repair skipped: no qualifying evidence or global repair budget used.\n");
                 log.append("Noise repair remains a separate explicit mode. Global hum/rumble stages are not mapped as local intervals.\n");

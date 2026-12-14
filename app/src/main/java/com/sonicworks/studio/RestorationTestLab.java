@@ -52,7 +52,7 @@ final class RestorationTestLab {
         Audio a=f.damaged();Result r=RestorationLab.render(a,new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,f.mode()),(p,s)->{},null);
         double before=error(f.clean(),a),after=error(f.clean(),r.audio());boolean unchanged=IntegratedStudio.sameSelection(a,0,r.audio());
         String verdict=unchanged?"REFUSED / unchanged — no demonstrated repair":after<before?"IMPROVED — known-reference RMSE reduced":"NO IMPROVEMENT — review before use";
-        String evidence="";for(String line:r.report().split("\n"))if(line.startsWith("Restoration evidence:")||line.startsWith("Restoration guard:")||line.startsWith("Local repairs accepted")||line.startsWith("Frozen harmonic")||line.startsWith("Frozen sub-12")||line.startsWith("Frozen quiet-window")||line.startsWith("Reduced global retry")||line.startsWith("Global arbitration"))evidence+=line+"\n";
+        String evidence="";for(String line:r.report().split("\n"))if(line.startsWith("Restoration evidence:")||line.startsWith("Restoration guard:")||line.startsWith("Local repairs accepted")||line.startsWith("Frozen harmonic")||line.startsWith("Frozen sub-12")||line.startsWith("Frozen quiet-window")||line.startsWith("Reduced global retry")||line.startsWith("Global arbitration")||line.startsWith("Cumulative restoration")||line.startsWith("Cumulative complement"))evidence+=line+"\n";
         return String.format(Locale.US,"%s: %s\nFull-track RMSE %.8f → %.8f (%.2f%% reduction).\n%s",f.name(),verdict,before,after,100*(1-after/Math.max(1e-20,before)),evidence);
     }
     static double unityError(int rate,int channels,int frames)throws IOException{
@@ -72,6 +72,26 @@ final class RestorationTestLab {
         var a=new Audio(pcm,rate,2);var r=RestorationLab.render(a,new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Restoration Lab"),(p,msg)->{},null);
         return "Shared musical-like transient control: "+(IntegratedStudio.sameSelection(a,0,r.audio())?"PASS — exact PCM retained":"CHANGED — investigate")+"; "+r.timeline().size()+" accepted local events.";
     }
+    static GlobalFixture musicalFixture(boolean damage){
+        int rate=48000,frames=rate*8;float[] clean=new float[frames*2],bad=new float[clean.length];java.util.Random rng=new java.util.Random(1212);
+        for(int i=0;i<frames;i++){
+            double t=i/(double)rate,beat=t%.5,phrase=t%2,env=Math.min(1,Math.min(t*12,(8-t)*12));
+            double bass=.05*Math.sin(2*Math.PI*(t<4?110:123.47)*t)*(Math.exp(-2*beat));
+            double chord=0;for(double hz:new double[]{261.63,329.63,392,523.25})chord+=.022*Math.sin(2*Math.PI*hz*t+.2*Math.sin(2*Math.PI*5*t))*Math.exp(-phrase);
+            double kick=.08*Math.exp(-20*beat)*Math.sin(2*Math.PI*(75*beat-25*beat*beat));
+            double hit=.05*Math.exp(-80*beat)*Math.sin(2*Math.PI*4100*t);
+            double noise=.0015*(2*rng.nextDouble()-1),hum=.012*Math.sin(2*Math.PI*50*t)+.006*Math.sin(2*Math.PI*100*t),rumble=.023*Math.sin(2*Math.PI*7*t);
+            for(int c=0;c<2;c++){double y=env*(bass+kick+hit*(c==0?1:.8)+chord*(c==0?1:.7));clean[2*i+c]=(float)y;bad[2*i+c]=(float)(y+(damage?hum+rumble+noise:0));}
+        }
+        return new GlobalFixture(damage?"Complex musical-like mixed interference":"Complex clean music control",new Audio(clean,rate,2),new Audio(bad,rate,2),"Restoration Lab");
+    }
+    static String exclusionControl()throws IOException{
+        var f=impulses();Audio a=f.damaged();Edit e=new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Restoration Lab");
+        Result all=RestorationLab.render(a,e,(p,s)->{},null);var key=all.timeline().get(0);
+        Result partial=RestorationLab.render(a,e,(p,s)->{},null,null,java.util.Set.of(key));
+        boolean exact=true;for(int i=key.startFrame()*a.channels();i<key.endFrame()*a.channels();i++)exact&=Float.floatToRawIntBits(a.pcm()[i])==Float.floatToRawIntBits(partial.audio().pcm()[i]);
+        return "Local exclusion control: "+(exact&&partial.timeline().size()==1&&!partial.timeline().contains(key)?"PASS":"FAIL")+"; excluded samples unchanged, remaining verified events "+partial.timeline().size()+".";
+    }
     static String report()throws IOException{
         StringBuilder s=new StringBuilder("Synthetic restoration controls — known clean reference.\nNo changes to loaded recording. Error is measured only at deliberately damaged samples.\n\n");
         for(Fixture f:new Fixture[]{impulses(),plateaus()}){var x=run(f);s.append(String.format(Locale.US,"%s: %s\nAccepted events %d; target RMSE %.8f → %.8f; outside-target sample changes %d.\n\n",x.name(),x.pass()?"PASS":"FAIL",x.events(),x.beforeError(),x.afterError(),x.outsideChanges()));}
@@ -84,7 +104,10 @@ final class RestorationTestLab {
             double err=unityError(rate,rate==16000?1:2,4099);
             s.append(String.format(Locale.US,"FFT unity reconstruction %d Hz: %s; maximum absolute error %.10g.\n",rate,err<=1e-6?"PASS":"FAIL",err));
         }
-        s.append(transientControl()).append("\nSynthetic controls do not establish real-world repair accuracy.");
+        s.append(transientControl()).append('\n').append(exclusionControl()).append("\n\nCOMPLEX MUSICAL-LIKE CONTROLS\n");
+        s.append(globalReport(musicalFixture(true))).append('\n');
+        var cleanMusic=musicalFixture(false);var a=cleanMusic.damaged();var cleanResult=RestorationLab.render(a,new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Restoration Lab"),(p,msg)->{},null);
+        s.append("Complex clean music: ").append(IntegratedStudio.sameSelection(a,0,cleanResult.audio())?"PASS — exact PCM retained":"CHANGED — investigate").append("\nSynthetic controls do not establish real-world repair accuracy.");
         return s.toString();
     }
 }
