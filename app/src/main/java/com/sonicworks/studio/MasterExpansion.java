@@ -19,7 +19,12 @@ final class MasterExpansion {
     static ExpansionEvidence.Check recheck(PriorObjective prior,Audio a,QualityIntelligence.Signature sig)throws IOException{
         var check=prior.evidence().check(a,sig);return new ExpansionEvidence.Check(check.pass(),"Cumulative re-verification — "+prior.name()+": "+check.description()+"; "+(check.pass()?"passed":"failed"));
     }
-    private static final class Session {
+    // One-shot snapshot, valid only while its PCM remains in the session scratch buffer.
+    record PreparedTrial(long generation,Audio foundation,Metrics foundationMetrics,Audio audio,Metrics metrics,
+                         QualityIntelligence.Signature signature,ExpansionEvidence.Stereo stereo,
+                         CorrectionArbitration.Measures measures,String details,double gain){}
+    static final class Session {
+        PreparedTrial lastPrepared;long scratchGeneration;
         Audio current,scratch,alternate;Metrics metrics,alternateMetrics;final Metrics initial;final QualityIntelligence.Signature anchor;QualityIntelligence.Signature signature;final ExpansionEvidence.Stereo stereoAnchor;ExpansionEvidence.Stereo currentStereo,trialStereo;final Edit edit;final boolean correction,nearTarget;final CorrectionAssessment.Tonal tonalAnchor;final StringBuilder report=new StringBuilder();final boolean keepAlternate;PriorObjective prior;CorrectionArbitration.Measures arbMeasures;final ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();boolean lastQualityRejected;int accepted=0,tried=0;
         Session(Result base,Edit edit,boolean keepAlternate)throws IOException{
             current=base.audio();initial=metrics=base.after();this.edit=edit;this.keepAlternate=keepAlternate;anchor=signature=QualityIntelligence.signature(current);correction=edit.mode().equals("Intelligent Correction")||edit.mode().equals("Adaptive Spectral Correction")||edit.mode().equals("Verified High-Frequency Correction")||edit.mode().equals("Correction Arbitration")||edit.mode().equals("Normalized Arbitration")||edit.mode().equals("Adaptive Arbitration");stereoAnchor=current.channels()==2?ExpansionEvidence.stereo(current):null;currentStereo=stereoAnchor;nearTarget=correction&&nearLevel(base.before(),edit);tonalAnchor=correction?CorrectionAssessment.tonal(current):null;
@@ -34,20 +39,36 @@ final class MasterExpansion {
         }
         CorrectionArbitration.Measures measures(Audio a){if(arbMeasures==null||arbMeasures.audio!=a)arbMeasures=new CorrectionArbitration.Measures(a);return arbMeasures;}
         boolean trial(String name,Effect effect,Evidence evidence)throws IOException{
+            return trial(name,effect,evidence,null);
+        }
+        boolean trial(String name,Effect effect,Evidence evidence,PreparedTrial prepared)throws IOException{
+            lastPrepared=null;
             arbMeasures=null;
             lastQualityRejected=false;
             if(!allocate()){skip(name,"insufficient extra PCM memory; previous candidate retained");return false;}
             // Scratch may contain a previous alternate; don't expose an overwritten candidate.
             alternate=null;alternateMetrics=null;
-            interrupt();System.arraycopy(current.pcm(),0,scratch.pcm(),0,current.pcm().length);tried++;
-            long began=System.nanoTime();String details=effect.apply(scratch);long dspDone=System.nanoTime();
-            Metrics m=analyse(scratch);long initialLevelDone=System.nanoTime();double gain=0;
+            interrupt();tried++;
+            boolean reused=prepared!=null&&prepared.generation()==scratchGeneration&&correction&&prior==null&&prepared.foundation()==current&&prepared.foundationMetrics()==metrics&&prepared.audio()==scratch;
+            long began=System.nanoTime();String details;long dspDone,initialLevelDone;
+            Metrics m;double gain;
+            if(reused){
+                details=prepared.details();m=prepared.metrics();gain=prepared.gain();
+                dspDone=initialLevelDone=System.nanoTime();
+                arbMeasures=prepared.measures();
+                report.append("Qualified high-band PCM reused; complete comparison objectives and preservation guards still evaluated.\n");
+            }else{
+            scratchGeneration++;
+            System.arraycopy(current.pcm(),0,scratch.pcm(),0,current.pcm().length);
+            details=effect.apply(scratch);dspDone=System.nanoTime();
+            m=analyse(scratch);initialLevelDone=System.nanoTime();gain=0;
             if(m.lufs()>-70&&metrics.lufs()>-70){
                 gain=clamp(metrics.lufs()-m.lufs(),-1,1);
                 gain=Math.min(gain,edit.ceiling()-(correction&&nearTarget?0.02:.20)-m.estimatedPeak());
                 if(Math.abs(gain)>.00001){double g=amp(gain);for(int i=0;i<scratch.pcm().length;i++){if((i&65535)==0)interrupt();scratch.pcm()[i]*=(float)g;}if(correction){double scaledPeak=m.estimatedPeak()+gain;Metrics scaled=analyse(scratch,false);m=new Metrics(scaled.lufs(),scaled.samplePeak(),Math.max(scaled.samplePeak(),scaledPeak),scaled.rms(),scaled.dc(),scaled.correlation(),scaled.clips());}else m=analyse(scratch);}
             }
-            long levelDone=System.nanoTime();var sig=QualityIntelligence.signature(scratch);if(correction)trialStereo=stereoAnchor==null?null:ExpansionEvidence.stereo(scratch);var check=evidence.check(scratch,sig);
+            }
+            long levelDone=System.nanoTime();var sig=reused?prepared.signature():QualityIntelligence.signature(scratch);if(correction)trialStereo=reused?prepared.stereo():stereoAnchor==null?null:ExpansionEvidence.stereo(scratch);var check=evidence.check(scratch,sig);
             double spectral=drift(anchor,sig),attack=Math.max(0,anchor.transientIndex()-sig.transientIndex()),crestLoss=Math.max(0,(initial.samplePeak()-initial.rms())-(m.samplePeak()-m.rms()));
             double lfDrop=0,midDrop=0,highDrop=0;if(stereoAnchor!=null){var bands=correction?trialStereo:ExpansionEvidence.stereo(scratch);lfDrop=Math.max(0,stereoAnchor.corr()[0]-bands.corr()[0]);midDrop=Math.max(0,stereoAnchor.corr()[1]-bands.corr()[1]);highDrop=Math.max(0,stereoAnchor.corr()[2]-bands.corr()[2]);}
             boolean guard=lfDrop<=.03&&midDrop<=.08&&highDrop<=.08&&finite(m)&&m.clips()==0&&m.estimatedPeak()<=edit.ceiling()+.01&&Math.abs(m.lufs()-initial.lufs())<=.30&&spectral<=1.25&&attack<=1&&crestLoss<=1.5&&m.correlation()>=initial.correlation()-.06;
@@ -59,6 +80,7 @@ final class MasterExpansion {
             if(correction)report.append(String.format(Locale.US,"Level/peak breakdown: initial measurement %.2f s; compensation and remeasurement %.2f s.\n",(initialLevelDone-dspDone)/1e9,(levelDone-initialLevelDone)/1e9));
             lastQualityRejected=check.pass()&&!guard;
             if(!check.pass()||!guard)return false;
+            if(correction&&prior==null&&name.startsWith("Comparison high-band qualification "))lastPrepared=new PreparedTrial(scratchGeneration,current,metrics,scratch,m,sig,trialStereo,arbMeasures,details,gain);
             Audio prev=current;Metrics prevMetrics=metrics;current=scratch;metrics=m;signature=sig;scratch=prev;accepted++;if(correction){currentStereo=trialStereo;if(prior==null)prior=new PriorObjective(name,evidence);}
             if(keepAlternate){alternate=prev;alternateMetrics=prevMetrics;}
             return true;
@@ -197,10 +219,10 @@ final class MasterExpansion {
     }
     record ArbPass(ArbCandidate candidate,CorrectionArbitration.Ranking ranking,boolean[] passed){}
     // Undo a comparison's pointer swap without overwriting the immutable foundation buffer.
-    private static void resetComparison(Session s,Audio foundation){
+    static void resetComparison(Session s,Audio foundation){
         if(s.current!=foundation){Audio trial=s.current;s.current=foundation;s.scratch=trial;}
         s.metrics=s.initial;s.signature=s.anchor;s.currentStereo=s.stereoAnchor;s.trialStereo=null;
-        s.accepted=0;s.prior=null;s.alternate=null;s.alternateMetrics=null;s.arbMeasures=null;
+        s.accepted=0;s.prior=null;s.alternate=null;s.alternateMetrics=null;s.arbMeasures=null;s.lastPrepared=null;
     }
     record SavedWinner(ArbPass pass,Audio audio,Metrics metrics,QualityIntelligence.Signature signature,ExpansionEvidence.Stereo stereo){}
     private static void arbitrate(Session s,double amount,BiConsumer<Integer,String> progress,boolean normalized,Reference ref)throws IOException{
@@ -229,12 +251,15 @@ final class MasterExpansion {
         };
         s.report.append(String.format(Locale.US,"Arbitration initial planning %.2f s.\n",(System.nanoTime()-planningStart)/1e9));
         long qualificationStart=System.nanoTime();
+        PreparedTrial qualifiedPcm=null;
         if(adaptive){
             // Qualify at most two normalized plans and one distinct legacy plan before
             // freezing the common family objectives. A rejected plan cannot count as coverage.
             var options=HighBandFallback.options(normRanked,high);
             HighFrequencyCorrection.Plan qualified=null;double bestMargin=Double.NEGATIVE_INFINITY;
             for(var option:options){
+                // Every new qualification may overwrite the scratch buffer. Never retain stale PCM.
+                qualifiedPcm=null;
                 var plan=option.plan();double[] margin={Double.NEGATIVE_INFINITY};
                 progress.accept(51,"Qualifying "+option.label());
                 boolean ok=s.trial("Comparison high-band qualification "+option.label(),a->HighFrequencyCorrection.apply(a,plan),(a,sig)->{
@@ -244,7 +269,7 @@ final class MasterExpansion {
                     return new ExpansionEvidence.Check(measured.check().pass()&&trans.pass()&&reference.pass(),measured.check().description()+String.format(Locale.US,"\nMinimum high-band objective margin %+.6f dB; ",margin[0])+trans.description()+"\n"+reference.description());
                 });
                 boolean safe=ok&&ExportGuard.within(s.current,s.edit.ceiling()+.001);
-                if(safe&&HighBandFallback.prefer(margin[0],bestMargin)){qualified=plan;bestMargin=margin[0];s.report.append(String.format(Locale.US,"High-band provisional choice: %s, %.0f Hz, minimum margin %+.6f dB.\n",option.label(),HighFrequencyCorrection.F[plan.band()],bestMargin));}
+                if(safe&&HighBandFallback.prefer(margin[0],bestMargin)){qualified=plan;qualifiedPcm=s.lastPrepared;bestMargin=margin[0];s.report.append(String.format(Locale.US,"High-band provisional choice: %s, %.0f Hz, minimum margin %+.6f dB.\n",option.label(),HighFrequencyCorrection.F[plan.band()],bestMargin));}
                 resetComparison(s,foundation);
                 if(safe&&HighBandFallback.robust(margin[0]))break;
             }
@@ -270,9 +295,17 @@ final class MasterExpansion {
         s.report.append(String.format(Locale.US,"Remaining candidate planning %.2f s.\n",(System.nanoTime()-otherPlanningStart)/1e9));
         long comparisonStart=System.nanoTime();
         ArrayList<ArbPass> ranked=new ArrayList<>();SavedWinner saved=null;boolean saveDisabled=!normalized;
-        for(int i=0;i<candidates.size();i++){
+        // The last qualified winner is already in scratch. Compare it before scratch is
+        // overwritten, retaining the original candidate index as the ranking tie-breaker.
+        ArrayList<Integer> comparisonOrder=new ArrayList<>();
+        if(qualifiedPcm!=null&&qualifiedPcm.audio()==s.scratch){
+            for(int i=0;i<candidates.size();i++)if(candidates.get(i).type()==1)comparisonOrder.add(i);
+        }else qualifiedPcm=null;
+        for(int i=0;i<candidates.size();i++)if(!comparisonOrder.contains(i))comparisonOrder.add(i);
+        for(int ordinal=0;ordinal<comparisonOrder.size();ordinal++){
+            int i=comparisonOrder.get(ordinal);
             final int index=i;ArbCandidate c=candidates.get(i);boolean[] covered=new boolean[candidates.size()];boolean[] transientPass={false};
-            progress.accept(55+i*5,"Comparing "+c.name()+" against foundation");
+            progress.accept(55+ordinal*5,"Comparing "+c.name()+" against foundation");
             Evidence comparison=(a,sig)->{
                 StringBuilder log=new StringBuilder();
                 for(int j=0;j<candidates.size();j++){var check=candidates.get(j).objective().check(a,sig);covered[j]=check.pass();
@@ -282,7 +315,8 @@ final class MasterExpansion {
                 var refCheck=referenceGuard.check(a,sig);if(refActive)log.append("\n").append(refCheck.description());
                 return new ExpansionEvidence.Check(covered[index]&&transientCheck.pass()&&refCheck.pass(),log.toString());
             };
-            boolean ok=s.trial("Comparison "+c.name(),c.effect(),comparison);
+            boolean ok=s.trial("Comparison "+c.name(),c.effect(),comparison,c.type()==1?qualifiedPcm:null);
+            qualifiedPcm=null;
             // Retry only from original foundation, preserving every original mask and threshold.
             if(!ok&&c.lower()!=null&&((c.type()==0&&covered[index]&&!transientPass[0])||(c.type()==2&&!covered[index]&&transientPass[0]))){
                 c=c.reduced();Arrays.fill(covered,false);transientPass[0]=false;
