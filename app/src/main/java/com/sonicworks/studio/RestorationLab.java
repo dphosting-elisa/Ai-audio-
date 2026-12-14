@@ -36,6 +36,17 @@ final class RestorationLab {
         report.append(String.format(Locale.US,"%s: %s\n%s\nRestoration guard: spectral drift %.3f dB, attack loss %.3f dB, loudness delta %+.3f LU; %s.\n",name,details,evidence.description(),drift,attack,after.lufs()-before.lufs(),pass?"accepted":"rejected"));
         return pass?out:dry;
     }
+    interface StrengthRepair {String apply(Audio a,double fraction)throws IOException;}
+    // Independent full-strength then reduced retries. First passing candidate wins.
+    // Never stack retries; never relax the fixed-source evidence or preservation guards.
+    static Audio boundedGlobal(Audio dry,String name,StrengthRepair repair,Check check,StringBuilder log)throws IOException{
+        for(double fraction:new double[]{1,.75,.5,.25}){
+            interrupt();if(fraction!=1)log.append(String.format(Locale.US,"Reduced global retry %.0f%% of requested correction; identical source and thresholds.\n",fraction*100));
+            Audio out=globalTrial(dry,name+String.format(Locale.US," (%.0f%%)",fraction*100),a->repair.apply(a,fraction),check,log);
+            if(out!=dry){log.append(String.format(Locale.US,"Global arbitration selected %.0f%% of requested correction.\n",fraction*100));return out;}
+        }
+        log.append("Global arbitration refused all candidates; dry PCM retained.\n");return dry;
+    }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known)throws IOException{
         return render(original,e,progress,known,null);
     }
@@ -54,7 +65,7 @@ final class RestorationLab {
                 var evidence=noiseEvidence(current);
                 if(evidence.gap()<25||evidence.quiet().length<8)log.append("Noise repair skipped: insufficient quiet comparison material.\n");
                 else{progress.accept(45,"Verifying explicit noise reduction");Audio dry=current;
-                    final boolean[] applied={false};current=globalTrial(dry,"Verified noise",a->{var result=NoiseRepair.process(a,strength);applied[0]=result.applied();return result.detail();},a->{var c=noiseCheck(evidence,a);return new ExpansionEvidence.Check(applied[0]&&c.pass(),c.description());},log);if(current!=dry)global++;
+                    final boolean[] applied={false};current=globalTrial(dry,"Experimental noise audition",a->{var result=NoiseRepair.process(a,strength);applied[0]=result.applied();return result.detail();},a->{var c=noiseCheck(evidence,a);return new ExpansionEvidence.Check(applied[0]&&c.pass(),c.description());},log);if(current!=dry)global++;
                 }
             }else{
                 var local=LocalRestoration.plan(current,strength);var context=ImpulseContext.assess(current,local);log.append(ImpulseContext.describe(context));
@@ -68,11 +79,11 @@ final class RestorationLab {
                 if(!timeline.isEmpty())log.append("Global repairs deferred to a separate pass to preserve accepted local waveform reconstruction.\n");
                 else if(reading.humHz()!=0){
                     int hz=reading.humHz();Audio dry=current;double line=humEnergy(dry,hz);
-                    current=globalTrial(dry,"Verified hum",a->{StudioDiagnostics.hum(a,hz,strength*.45);return "Conservative harmonic notch blend at "+hz+" Hz.";},a->{double d=ExpansionEvidence.ratio(line,humEnergy(a,hz));return new ExpansionEvidence.Check(d>=.15,String.format(Locale.US,"Frozen harmonic line energy reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("hum",hz,line,.15));}
+                    current=boundedGlobal(dry,"Verified hum",(a,fraction)->{StudioDiagnostics.hum(a,hz,strength*.45*fraction);return "Conservative harmonic notch blend at "+hz+" Hz.";},a->{double d=ExpansionEvidence.ratio(line,humEnergy(a,hz));return new ExpansionEvidence.Check(d>=.15,String.format(Locale.US,"Frozen harmonic line energy reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("hum",hz,line,.15));}
                 }else log.append("Hum repair skipped: no persistent harmonic evidence.\n");
                 // Keep automatic global treatment to a single stage to avoid unverified cumulative interaction.
                 if(timeline.isEmpty()&&global==0&&reading.rumble()){
-                    Audio dry=current;current=globalTrial(dry,"Verified rumble",a->{QualityIntelligence.rumble(a,strength*.55);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));}
+                    Audio dry=current;current=boundedGlobal(dry,"Verified rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));}
                 }else log.append("Rumble repair skipped: no qualifying evidence or global repair budget used.\n");
                 log.append("Noise repair remains a separate explicit mode. Global hum/rumble stages are not mapped as local intervals.\n");
                 }else log.append("Explicit impulse audition only; no plateau, hum or rumble repair.\n");

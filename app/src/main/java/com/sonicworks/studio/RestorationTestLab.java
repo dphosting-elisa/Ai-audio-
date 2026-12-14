@@ -31,15 +31,19 @@ final class RestorationTestLab {
         return new Reading(f.name(),r.timeline().size(),Math.sqrt(before/Math.max(1,n)),Math.sqrt(after/Math.max(1,n)),outside,r.timeline().size()>0&&after<before&&outside==0);
     }
     record GlobalFixture(String name,Audio clean,Audio damaged,String mode){}
-    static GlobalFixture globalFixture(String kind){
-        int rate=16000,frames=rate*8;float[] clean=new float[frames],damaged=new float[frames];java.util.Random random=new java.util.Random(74123);
+    static GlobalFixture globalFixture(String kind){return globalFixture(kind,16000,1,74123);}
+    static GlobalFixture globalFixture(String kind,int rate,int channels,long seed){
+        int frames=rate*8;float[] clean=new float[frames*channels],damaged=new float[clean.length];java.util.Random random=new java.util.Random(seed);double coloured=0;
         for(int i=0;i<frames;i++){double t=i/(double)rate;
-            double envelope=kind.equals("noise")?(t<2||t>=7?0:Math.min(1,Math.min((t-2)*10,(7-t)*10))):1;
+            double envelope=kind.startsWith("noise")?(t<2||t>=7?0:Math.min(1,Math.min((t-2)*10,(7-t)*10))):1;
             double x=envelope*(.11*Math.sin(2*Math.PI*317*t)+.07*Math.sin(2*Math.PI*719*t)+.035*Math.sin(2*Math.PI*1243*t));
-            double defect=switch(kind){case "hum"->.018*Math.sin(2*Math.PI*50*t)+.009*Math.sin(2*Math.PI*100*t)+.004*Math.sin(2*Math.PI*150*t);case "rumble"->.035*Math.sin(2*Math.PI*7*t);case "noise"->.0015*(2*random.nextDouble()-1);default->0;};
-            clean[i]=(float)x;damaged[i]=(float)(x+defect);
+            for(int c=0;c<channels;c++){
+                double defect=switch(kind){case "hum"->.018*Math.sin(2*Math.PI*50*t)+.009*Math.sin(2*Math.PI*100*t)+.004*Math.sin(2*Math.PI*150*t);case "rumble"->.035*Math.sin(2*Math.PI*7*t);case "noise"->.0015*(2*random.nextDouble()-1);case "noise-coloured"->{coloured=.85*coloured+.15*(2*random.nextDouble()-1);yield .005*coloured;}case "mixed"->.018*Math.sin(2*Math.PI*50*t)+.009*Math.sin(2*Math.PI*100*t)+.004*Math.sin(2*Math.PI*150*t)+.035*Math.sin(2*Math.PI*7*t);default->0;};
+                double y=c==0?x:.7*x;
+                clean[i*channels+c]=(float)y;damaged[i*channels+c]=(float)(y+defect);
+            }
         }
-        return new GlobalFixture(kind,new Audio(clean,rate,1),new Audio(damaged,rate,1),kind.equals("noise")?"Verified Noise Repair":"Restoration Lab");
+        return new GlobalFixture(kind+" ("+rate+" Hz, "+channels+" ch)",new Audio(clean,rate,channels),new Audio(damaged,rate,channels),kind.startsWith("noise")?"Verified Noise Repair":"Restoration Lab");
     }
     static double error(Audio clean,Audio other)throws IOException{
         double sum=0;for(int i=0;i<clean.pcm().length;i++){if((i&65535)==0)interrupt();double d=clean.pcm()[i]-other.pcm()[i];sum+=d*d;}return Math.sqrt(sum/clean.pcm().length);
@@ -48,8 +52,25 @@ final class RestorationTestLab {
         Audio a=f.damaged();Result r=RestorationLab.render(a,new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,f.mode()),(p,s)->{},null);
         double before=error(f.clean(),a),after=error(f.clean(),r.audio());boolean unchanged=IntegratedStudio.sameSelection(a,0,r.audio());
         String verdict=unchanged?"REFUSED / unchanged — no demonstrated repair":after<before?"IMPROVED — known-reference RMSE reduced":"NO IMPROVEMENT — review before use";
-        String evidence="";for(String line:r.report().split("\n"))if(line.startsWith("Restoration evidence:")||line.startsWith("Restoration guard:")||line.startsWith("Local repairs accepted")||line.startsWith("Frozen harmonic")||line.startsWith("Frozen sub-12")||line.startsWith("Frozen quiet-window"))evidence+=line+"\n";
+        String evidence="";for(String line:r.report().split("\n"))if(line.startsWith("Restoration evidence:")||line.startsWith("Restoration guard:")||line.startsWith("Local repairs accepted")||line.startsWith("Frozen harmonic")||line.startsWith("Frozen sub-12")||line.startsWith("Frozen quiet-window")||line.startsWith("Reduced global retry")||line.startsWith("Global arbitration"))evidence+=line+"\n";
         return String.format(Locale.US,"%s: %s\nFull-track RMSE %.8f → %.8f (%.2f%% reduction).\n%s",f.name(),verdict,before,after,100*(1-after/Math.max(1e-20,before)),evidence);
+    }
+    static double unityError(int rate,int channels,int frames)throws IOException{
+        float[] pcm=new float[frames*channels];java.util.Random random=new java.util.Random(912);
+        for(int i=0;i<pcm.length;i++)pcm[i]=(float)(.5*(2*random.nextDouble()-1));
+        var dry=new Audio(pcm,rate,channels);var out=new Audio(pcm.clone(),rate,channels);
+        NoiseRepair.unity(out);double max=0;
+        for(int i=0;i<pcm.length;i++)max=Math.max(max,Math.abs((double)pcm[i]-out.pcm()[i]));
+        return max;
+    }
+    static String transientControl()throws IOException{
+        int rate=48000;float[] pcm=new float[rate*2*2];
+        for(int i=0;i<pcm.length/2;i++){double t=i/(double)rate;double burst=0;
+            for(double onset:new double[]{.4,.9,1.4})if(t>=onset&&t<onset+.025)burst+=.2*Math.exp(-180*(t-onset))*Math.cos(2*Math.PI*3600*(t-onset));
+            pcm[i*2]=(float)(.03*Math.sin(2*Math.PI*200*t)+burst);pcm[i*2+1]=(float)(.02*Math.sin(2*Math.PI*250*t)+burst*.9);
+        }
+        var a=new Audio(pcm,rate,2);var r=RestorationLab.render(a,new Edit(0,a.frames(),0,0,0,0,0,.8,-14,-1,"Restoration Lab"),(p,msg)->{},null);
+        return "Shared musical-like transient control: "+(IntegratedStudio.sameSelection(a,0,r.audio())?"PASS — exact PCM retained":"CHANGED — investigate")+"; "+r.timeline().size()+" accepted local events.";
     }
     static String report()throws IOException{
         StringBuilder s=new StringBuilder("Synthetic restoration controls — known clean reference.\nNo changes to loaded recording. Error is measured only at deliberately damaged samples.\n\n");
@@ -57,7 +78,13 @@ final class RestorationTestLab {
         Audio clean=impulses().clean();var r=RestorationLab.render(clean,new Edit(0,clean.frames(),0,0,0,0,0,.8,-14,-1,"Restoration Lab"),(p,msg)->{},null);
         boolean same=IntegratedStudio.sameSelection(clean,0,r.audio());s.append("Undamaged control: ").append(same?"PASS — exact PCM retained":"FAIL — PCM changed").append("\n\nGLOBAL CONTROLS — exploratory, refusal is not a repair pass\n");
         for(String kind:new String[]{"hum","rumble","noise"})s.append(globalReport(globalFixture(kind))).append('\n');
-        s.append("Synthetic controls do not establish real-world repair accuracy.");
+        s.append("EXTENDED CONTROLS — additional signal types, not general accuracy proof\n");
+        for(var fixture:new GlobalFixture[]{globalFixture("noise",44100,2,1234),globalFixture("noise-coloured",48000,2,573),globalFixture("mixed")})s.append(globalReport(fixture)).append('\n');
+        for(int rate:new int[]{16000,44100,48000}){
+            double err=unityError(rate,rate==16000?1:2,4099);
+            s.append(String.format(Locale.US,"FFT unity reconstruction %d Hz: %s; maximum absolute error %.10g.\n",rate,err<=1e-6?"PASS":"FAIL",err));
+        }
+        s.append(transientControl()).append("\nSynthetic controls do not establish real-world repair accuracy.");
         return s.toString();
     }
 }
