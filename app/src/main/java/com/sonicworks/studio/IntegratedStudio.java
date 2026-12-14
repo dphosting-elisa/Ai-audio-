@@ -23,8 +23,8 @@ final class IntegratedStudio {
     private static RestorationStage restore(Audio source,Edit e,Metrics known,BiConsumer<Integer,String> progress,Set<CorrectionTimeline.Region> exclusions)throws IOException{
         Edit neutral=new Edit(e.start(),e.end(),0,0,0,0,0,e.strength(),e.target(),e.ceiling(),"Restoration Lab");
         RestorationProof proof=new RestorationProof();
-        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known,proof,exclusions);
-        boolean same=sameSelection(source,e.start(),r.audio());
+        Result r=RestorationLab.render(source,neutral,(p,s)->progress.accept(Math.min(34,p*34/100),"Restore: "+s),known,proof,exclusions,true);
+        boolean same=r.audio()==source||sameSelection(source,e.start(),r.audio());
         return new RestorationStage(same?null:r.audio(),r.before(),r.after(),r.report(),r.timeline(),proof);
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,MasterExpansion.Reference ref)throws IOException{
@@ -33,15 +33,15 @@ final class IntegratedStudio {
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,boolean keepAlternate,MasterExpansion.Reference ref,Set<CorrectionTimeline.Region> exclusions)throws IOException{
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid integrated studio selection.");
         progress.accept(1,"Assessing original");
-        var restore=restore(original,e,known,progress,exclusions);
+        long restoreStart=System.nanoTime();var restore=restore(original,e,known,progress,exclusions);long restoreEnd=System.nanoTime();
         boolean changed=restore.changed()!=null;
         progress.accept(35,changed?"Mastering verified restoration":"Mastering unchanged original");
         // Manual edits are applied exactly once in mastering. Restoration is always neutral.
         // No-op path uses the original selection and original source metrics, not a copied substitute.
         Audio foundation=changed?restore.changed():original;
         Edit master=rebase(e,changed?0:e.start(),changed?foundation.frames():e.end(),"Adaptive Arbitration");
-        Result out=MasterExpansion.correctionRender(foundation,master,(p,s)->progress.accept(35+Math.min(60,p*60/100),"Master: "+s),changed?restore.after():known,keepAlternate&&!changed,ref);
-        progress.accept(96,"Checking integrated delivery");
+        long masterStart=System.nanoTime();Result out=MasterExpansion.correctionRender(foundation,master,(p,s)->progress.accept(35+Math.min(60,p*60/100),"Master: "+s),changed?restore.after():known,keepAlternate&&!changed,ref);
+        long masterEnd=System.nanoTime();progress.accept(96,"Checking integrated delivery");
         double peak=ExportGuard.verify(out.audio(),e.ceiling());
         if(out.audio().frames()!=e.end()-e.start()||out.audio().channels()!=original.channels()||out.audio().rate()!=original.rate()||!MasterExpansion.finite(out.after())||out.after().clips()!=0||out.after().estimatedPeak()>e.ceiling()+.01)
             throw new IOException("Integrated final format, level or integrity verification failed.");
@@ -56,6 +56,7 @@ final class IntegratedStudio {
         Metrics altMetrics=changed?(keepAlternate?restore.after():null):out.alternateMetrics();
         String altName=changed?(keepAlternate?"Restored pre-master (not mastered)":null):out.alternateName();
         String report=MODE+" • verified sequential workflow\nIntegrated restoration: "+state+
+            String.format(Locale.US,"\nIntegrated timing: restoration %.3f s; mastering %.3f s; final independent peak and proof %.3f s.",(restoreEnd-restoreStart)/1e9,(masterEnd-masterStart)/1e9,(System.nanoTime()-masterEnd)/1e9)+
             "\nIntegrated mastering: Adaptive Arbitration; manual edits applied only here."+
             String.format(Locale.US,"\nIntegrated final verification: %.3f dBTP; %d frames; %d Hz; %d channels.\n",peak,out.audio().frames(),out.audio().rate(),out.audio().channels())+
             "Integrated source-to-final comparison: "+String.format(Locale.US,"%.2f → %.2f LUFS.\n",restore.before().lufs(),out.after().lufs())+

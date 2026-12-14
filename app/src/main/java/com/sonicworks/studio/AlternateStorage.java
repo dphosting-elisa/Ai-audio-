@@ -13,6 +13,12 @@ final class AlternateStorage implements Closeable{
     String detail(){return detail;}
     boolean onDisk(){return disk!=null;}
     Audio load()throws IOException{return disk!=null?disk.materialize():heap;}
+    int rate(){return disk!=null?disk.rate():heap.rate();}int channels(){return disk!=null?disk.channels():heap.channels();}int frames(){return disk!=null?disk.frames():heap.frames();}
+    void verifyRead()throws IOException{if(disk!=null)disk.verify();}
+    void readFrames(int start,int count,float[] out)throws IOException{
+        if(disk!=null)disk.readFrames(start,count,out);
+        else {if(start<0||count<0||(long)start+count>heap.frames()||(long)count*heap.channels()>out.length)throw new IOException("Invalid alternate range");System.arraycopy(heap.pcm(),start*heap.channels(),out,0,count*heap.channels());}
+    }
     void preview(OutputStream out,double scale)throws IOException{if(disk!=null)disk.writeWav(out,16,scale,true);else AudioEngine.writeWav(out,heap,16,scale,true);}
     float[][] waveform()throws IOException{return disk!=null?disk.waveform(512):AudioEngine.waveform(heap,512);}
     @Override public void close()throws IOException{if(disk!=null)disk.close();}

@@ -61,11 +61,18 @@ final class RestorationLab {
         return render(original,e,progress,known,proof,Set.of());
     }
     static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,RestorationProof proof,Set<CorrectionTimeline.Region> exclusions)throws IOException{
+        return render(original,e,progress,known,proof,exclusions,false);
+    }
+    // Only the integrated caller consumes an aliased no-op result as read-only.
+    static Result render(Audio original,Edit e,BiConsumer<Integer,String> progress,Metrics known,RestorationProof proof,Set<CorrectionTimeline.Region> exclusions,boolean allowReadOnlySource)throws IOException{
+        long started=System.nanoTime(),planNs=0,contextNs=0,localNs=0,globalNs=0,stage;
         if(e.start()<0||e.end()>original.frames()||e.start()>=e.end())throw new IOException("Invalid restoration selection.");
         if(!MasterExpansion.plain(e))throw new IOException("Restoration-only mode requires neutral manual EQ, gain and fades. Apply mastering separately.");
         checkRender((long)(e.end()-e.start())*original.channels());
-        Audio current=new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels());
+        boolean borrowed=allowReadOnlySource&&e.start()==0&&e.end()==original.frames()&&!e.mode().equals("Verified Noise Repair");
+        Audio current=borrowed?original:new Audio(Arrays.copyOfRange(original.pcm(),e.start()*original.channels(),e.end()*original.channels()),original.rate(),original.channels());
         Metrics before=e.start()==0&&e.end()==original.frames()&&known!=null?known:analyse(current);
+        long setupNs=System.nanoTime()-started;
         double strength=clamp(e.strength(),0,1);boolean noise=e.mode().equals("Verified Noise Repair"),explicit=e.mode().equals("Impulse Repair Audition");int global=0;
         ArrayList<CorrectionTimeline.Region> timeline=new ArrayList<>();
         StringBuilder log=new StringBuilder(e.mode()+" • restoration only\nNo target loudness normalization, widening, coloration or mastering EQ. Selected original PCM is the repair foundation.\n");
@@ -78,7 +85,8 @@ final class RestorationLab {
                     final boolean[] applied={false};current=globalTrial(dry,"Experimental noise audition",a->{var result=NoiseRepair.process(a,strength);applied[0]=result.applied();return result.detail();},a->{var c=noiseCheck(evidence,a);return new ExpansionEvidence.Check(applied[0]&&c.pass(),c.description());},log);if(current!=dry)global++;
                 }
             }else{
-                var local=LocalRestoration.plan(current,strength);var context=ImpulseContext.assess(current,local);log.append(ImpulseContext.describe(context));
+                stage=System.nanoTime();var local=LocalRestoration.plan(current,strength);planNs=System.nanoTime()-stage;
+                stage=System.nanoTime();var context=ImpulseContext.assess(current,local);contextNs=System.nanoTime()-stage;log.append(ImpulseContext.describe(context));
                 if(explicit){log.append("Explicit impulse audition: ambiguous candidates may be included; not automatic defect identification.\n");local=new LocalRestoration.Plan(local.events().stream().filter(x->!x.clip()).collect(java.util.stream.Collectors.toList()),0,local.clicks(),local.refused());}
                 else local=ImpulseContext.conservative(local,context);
                 if(!exclusions.isEmpty()){
@@ -86,8 +94,12 @@ final class RestorationLab {
                     log.append("User-excluded local repair channel events: ").append(local.events().size()-filtered.events().size()).append(". Matching event intervals only; not a protected region against subsequent mastering or uniform peak attenuation.\n");
                     local=filtered;
                 }
+                stage=System.nanoTime();
+                if(current==original&&!local.events().isEmpty()){checkRender(current.pcm().length);current=new Audio(current.pcm().clone(),current.rate(),current.channels());}
                 timeline.addAll(LocalRestoration.applyVerified(current,local,log,proof==null?null:proof.local));
+                localNs=System.nanoTime()-stage;
                 if(!explicit){
+                stage=System.nanoTime();
                 progress.accept(45,"Assessing persistent harmonic interference");
                 var reading=Restoration.assess(current);
                 log.append(reading.describe()).append('\n');
@@ -102,12 +114,12 @@ final class RestorationLab {
                 if(timeline.isEmpty()&&exclusions.isEmpty()&&global==1&&reading.rumble()){
                     Audio hum=current;int hz=reading.humHz();
                     double originalLine=humEnergy(preGlobal,hz),humLine=humEnergy(hum,hz);
-                    double marginalRumble=Restoration.assess(hum).rumbleShare();
+                    double marginalRumble=Restoration.rumbleShare(hum);
                     Metrics originalMetrics=analyse(preGlobal,false);
                     var originalSignature=QualityIntelligence.signature(preGlobal);
                     if(marginalRumble>.025){
                         current=boundedGlobal(hum,"Cumulative rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Complementary subsonic filter after verified hum.";},a->{
-                            double share=Restoration.assess(a).rumbleShare(),line=humEnergy(a,hz);
+                            double share=Restoration.rumbleShare(a),line=humEnergy(a,hz);
                             double originalReduction=ExpansionEvidence.ratio(reading.rumbleShare(),share),marginalReduction=ExpansionEvidence.ratio(marginalRumble,share),humReduction=ExpansionEvidence.ratio(originalLine,line);
                             // Do not materially undo the first objective (0.05 dB maximum loss).
                             double priorLoss=ExpansionEvidence.ratio(line,humLine);
@@ -121,24 +133,28 @@ final class RestorationLab {
                         else log.append("Cumulative complement refused; verified hum candidate retained.\n");
                     }else log.append("Cumulative rumble skipped: marginal evidence no longer eligible.\n");
                 }else if(timeline.isEmpty()&&exclusions.isEmpty()&&global==0&&reading.rumble()){
-                    Audio dry=current;current=boundedGlobal(dry,"Verified rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.assess(a).rumbleShare());return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));}
+                    Audio dry=current;current=boundedGlobal(dry,"Verified rumble",(a,fraction)->{QualityIntelligence.rumble(a,strength*.55*fraction);return "Conservative subsonic filter blend.";},a->{double d=ExpansionEvidence.ratio(reading.rumbleShare(),Restoration.rumbleShare(a));return new ExpansionEvidence.Check(d>=.20,String.format(Locale.US,"Frozen sub-12 Hz energy-share reduction %.3f dB.",d));},log);if(current!=dry){global++;if(proof!=null)proof.global.add(new RestorationProof.Global("rumble",0,reading.rumbleShare(),.20));}
                 }else log.append("Rumble repair skipped: no qualifying evidence or global repair budget used.\n");
+                globalNs=System.nanoTime()-stage;
                 log.append("Noise repair remains a separate explicit mode. Global hum/rumble stages are not mapped as local intervals.\n");
                 }else log.append("Explicit impulse audition only; no plateau, hum or rumble repair.\n");
             }
         }else log.append("Restoration skipped: zero strength, unsupported rate or short selection.\n");
         progress.accept(85,"Checking restored output peak");
+        stage=System.nanoTime();
         boolean reuseMetrics=proof!=null&&timeline.isEmpty()&&global==0;
         Metrics after=reuseMetrics?before:analyse(current);
         if(reuseMetrics)log.append("Unchanged restoration PCM: exact source metrics reused; independent peak scan still performed.\n");
         double independent=ExportGuard.peak(current),trim=Math.min(0,e.ceiling()-.02-Math.max(independent,after.estimatedPeak()));
         // No peak attenuation if already within ceiling; no gain increase in restoration.
         if(Math.max(independent,after.estimatedPeak())<=e.ceiling()+.001&&after.clips()==0)trim=0;
-        if(trim<0){double g=amp(trim);for(int i=0;i<current.pcm().length;i++){if((i&65535)==0)interrupt();current.pcm()[i]*=(float)g;}after=analyse(current);independent=ExportGuard.peak(current);}
+        if(trim<0){if(current==original){checkRender(current.pcm().length);current=new Audio(current.pcm().clone(),current.rate(),current.channels());}double g=amp(trim);for(int i=0;i<current.pcm().length;i++){if((i&65535)==0)interrupt();current.pcm()[i]*=(float)g;}after=analyse(current);independent=ExportGuard.peak(current);}
         if(!MasterExpansion.finite(after)||after.clips()!=0||Math.max(independent,after.estimatedPeak())>e.ceiling()+.01)throw new IOException("Restoration final safety verification failed.");
         log.append(String.format(Locale.US,"Local repairs accepted %d channel events; global repairs accepted %d.\nIndependent peak %.3f dBTP; final uniform safety attenuation %+.3f dB. Attenuation is not reconstruction.\n",timeline.size(),global,independent,trim));
         if(timeline.isEmpty()&&global==0&&trim==0)log.append("No verified repair: selected original PCM retained exactly.\n");
         log.append(CorrectionTimeline.describe(timeline,current.rate(),e.start())).append("\nAudition repair before export. Estimates are not proof of recovered original waveform.");
+        log.append(String.format(Locale.US,"Restoration timing: setup %.3f s; local detection %.3f s; context %.3f s; local application %.3f s; global assessment/trials %.3f s; final metrics/peak %.3f s; total %.3f s.\n",setupNs/1e9,planNs/1e9,contextNs/1e9,localNs/1e9,globalNs/1e9,(System.nanoTime()-stage)/1e9,(System.nanoTime()-started)/1e9));
+        if(borrowed)log.append(current==original?"Integrated copy-on-write: full source borrowed read-only; no restoration PCM copy required.\n":"Integrated copy-on-write: independent candidate allocated before mutation.\n");
         progress.accept(92,"Preparing restored preview");
         return new Result(current,before,after,log.toString(),null,null,null,timeline);
     }

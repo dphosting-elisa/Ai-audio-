@@ -38,7 +38,7 @@ final class RestorationProof {
         boolean all=passed==local.size();
         if(!local.isEmpty())detail.insert(0,String.format(Locale.US,"Frozen local repair objectives: %d/%d passed; worst gain-normalized boundary improvement %.2f%%. Plateau peak reconstruction condition also checked.\n",passed,local.size(),100*min));
         for(Global g:global){
-            double measured=g.kind().equals("hum")?RestorationLab.humEnergy(finalPcm,g.hz()):Restoration.assess(finalPcm).rumbleShare();
+            double measured=g.kind().equals("hum")?RestorationLab.humEnergy(finalPcm,g.hz()):Restoration.rumbleShare(finalPcm);
             double reduction=ExpansionEvidence.ratio(g.original(),measured);boolean ok=Double.isFinite(reduction)&&reduction>=g.minimumDb();
             all&=ok;detail.append(String.format(Locale.US,"Frozen %s objective: relative energy reduction %.3f dB (minimum %.3f); %s.\n",g.kind(),reduction,g.minimumDb(),ok?"passed":"failed"));
         }

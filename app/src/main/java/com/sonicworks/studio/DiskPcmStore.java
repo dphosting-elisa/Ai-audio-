@@ -5,6 +5,16 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Experimental private temporary raw float PCM store. Header matches PcmFingerprint exactly. */
 final class DiskPcmStore implements Closeable {
     private final File file;private final RandomAccessFile reader;
+    private final byte[] readBuffer=new byte[65536];
+    // Only files created by this class, inactive in this process and older than seven days.
+    private static final java.util.Set<String> ACTIVE=new java.util.HashSet<>();
+    static synchronized int cleanupOld(File directory,long now){
+        File[] files=directory.listFiles();if(files==null)return 0;int removed=0;
+        for(File f:files)if(f.isFile()&&f.getName().startsWith("pcm-prototype-")&&f.getName().endsWith(".bin")&&!ACTIVE.contains(f.getAbsolutePath())&&f.lastModified()>0&&now-f.lastModified()>7L*24*60*60*1000&&f.delete())removed++;
+        return removed;
+    }
+    private static synchronized File createActive(File directory)throws IOException{File f=File.createTempFile("pcm-prototype-",".bin",directory);ACTIVE.add(f.getAbsolutePath());return f;}
+    private static synchronized void deleteActive(File f)throws IOException{try{if(!f.delete()&&f.exists())throw new IOException("Temporary PCM cache could not be deleted");}finally{ACTIVE.remove(f.getAbsolutePath());}}
     private final int rate,channels,frames;private final String expected;
     private DiskPcmStore(File file,int rate,int channels,int frames,String expected)throws IOException{
         this.file=file;this.rate=rate;this.channels=channels;this.frames=frames;this.expected=expected;reader=new RandomAccessFile(file,"r");
@@ -15,7 +25,7 @@ final class DiskPcmStore implements Closeable {
         long samples=a.pcm().length,bytes=12+4*samples;
         if(a.channels()<1||a.channels()>2||a.rate()<8000||a.rate()>192000||samples<1||samples>MAX_SAMPLES||samples%a.channels()!=0)throw new IOException("Invalid PCM format");
         if(directory.getUsableSpace()<bytes+16*MIB)throw new IOException("Insufficient private storage for PCM cache");
-        File f=File.createTempFile("pcm-prototype-",".bin",directory);boolean success=false;
+        File f=createActive(directory);boolean success=false;
         try{
             String expected=PcmFingerprint.sha256(a);
             byte[] b=new byte[65536];
@@ -27,7 +37,7 @@ final class DiskPcmStore implements Closeable {
             DiskPcmStore store=new DiskPcmStore(f,a.rate(),a.channels(),a.frames(),expected);
             try{store.verify();}catch(IOException e){store.close();throw e;}
             success=true;return store;
-        }finally{if(!success)f.delete();}
+        }finally{if(!success)deleteActive(f);}
     }
     String verify()throws IOException{
         if(file.length()!=12+4L*frames*channels)throw new IOException("PCM store size mismatch");
@@ -39,9 +49,9 @@ final class DiskPcmStore implements Closeable {
         if(!s.toString().equals(expected))throw new IOException("PCM store checksum mismatch");return expected;
     }
     // Bounded block read, caller owns output; raw bit pattern and interleaving retained.
-    void readFrames(int start,int count,float[] dest)throws IOException{
+    synchronized void readFrames(int start,int count,float[] dest)throws IOException{
         if(start<0||count<0||(long)start+count>frames||(long)count*channels>dest.length)throw new IOException("Invalid PCM read range");
-        reader.seek(12+4L*start*channels);byte[] b=new byte[65536];int total=count*channels,done=0;
+        reader.seek(12+4L*start*channels);byte[] b=readBuffer;int total=count*channels,done=0;
         while(done<total){interrupt();int n=Math.min(total-done,b.length/4);reader.readFully(b,0,n*4);for(int i=0;i<n;i++)dest[done+i]=Float.intBitsToFloat(get(b,i*4));done+=n;}
     }
     int rate(){return rate;}int channels(){return channels;}int frames(){return frames;}
@@ -92,7 +102,7 @@ final class DiskPcmStore implements Closeable {
     }
     long bytes(){return file.length();}
     File testFile(){return file;}
-    @Override public void close()throws IOException{try{reader.close();}finally{if(!file.delete()&&file.exists())throw new IOException("Temporary PCM cache could not be deleted");}}
+    @Override public synchronized void close()throws IOException{try{reader.close();}finally{deleteActive(file);}}
     static String selfTest(File dir)throws IOException{
         int frames=48000*2+17;float[] pcm=new float[frames*2];java.util.Random r=new java.util.Random(172);
         for(int i=0;i<pcm.length;i++)pcm[i]=(float)(r.nextDouble()-.5);
