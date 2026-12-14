@@ -44,6 +44,52 @@ final class DiskPcmStore implements Closeable {
         reader.seek(12+4L*start*channels);byte[] b=new byte[65536];int total=count*channels,done=0;
         while(done<total){interrupt();int n=Math.min(total-done,b.length/4);reader.readFully(b,0,n*4);for(int i=0;i<n;i++)dest[done+i]=Float.intBitsToFloat(get(b,i*4));done+=n;}
     }
+    int rate(){return rate;}int channels(){return channels;}int frames(){return frames;}
+    Audio materialize()throws IOException{
+        verify();checkRender((long)frames*channels);
+        float[] pcm;try{pcm=new float[frames*channels];}catch(OutOfMemoryError e){throw new IOException("Not enough heap to reload alternate; selected master unchanged.",e);}
+        readFrames(0,frames,pcm);Audio a=new Audio(pcm,rate,channels);
+        if(!PcmFingerprint.sha256(a).equals(expected))throw new IOException("Reloaded alternate checksum mismatch");return a;
+    }
+    // Same sample order, quantizer, RNG seed, gain and header as AudioEngine.writeWav.
+    void writeWav(OutputStream out,int bits,double gain,boolean dither)throws IOException{
+        verify();if(bits!=16&&bits!=24)throw new IOException("Unsupported preview depth");
+        int step=bits/8,n=frames*channels*step,scale=1<<(bits-1);
+        DataOutputStream o=new DataOutputStream(new BufferedOutputStream(out,65536));
+        o.writeBytes("RIFF");le32(o,36+n+(n&1));o.writeBytes("WAVEfmt ");le32(o,16);le16(o,1);le16(o,channels);le32(o,rate);le32(o,rate*channels*step);le16(o,channels*step);le16(o,bits);o.writeBytes("data");le32(o,n);
+        java.util.Random rng=new java.util.Random(0x534f4e49);float[] block=new float[16384];byte[] buffer=new byte[16384*step];
+        int blockFrames=block.length/channels;
+        for(int start=0;start<frames;start+=blockFrames){
+            int count=Math.min(blockFrames,frames-start);readFrames(start,count,block);int pos=0;
+            for(int i=0;i<count*channels;i++){double x=block[i]*gain*scale+(dither?rng.nextDouble()-rng.nextDouble():0);int q=(int)clamp(Math.rint(x),-scale,scale-1);buffer[pos++]=(byte)q;buffer[pos++]=(byte)(q>>8);if(bits==24)buffer[pos++]=(byte)(q>>16);}
+            o.write(buffer,0,pos);
+        }
+        if((n&1)!=0)o.writeByte(0);o.flush();
+    }
+    float[][] waveform(int buckets)throws IOException{
+        float[][] w=new float[channels][buckets];float[] block=new float[8192*channels];
+        for(int start=0;start<frames;start+=8192){int count=Math.min(8192,frames-start);readFrames(start,count,block);for(int i=0;i<count;i++){int b=(int)((long)(start+i)*buckets/frames);for(int c=0;c<channels;c++)w[c][b]=Math.max(w[c][b],Math.abs(block[i*channels+c]));}}
+        return w;
+    }
+    StudioDiagnostics.Spectrum spectrum()throws IOException{
+        verify();return StudioDiagnostics.spectrum(rate,channels,frames,(start,len,out)->readFrames((int)start,len,out));
+    }
+    static String benchmark(File dir)throws IOException{
+        int rate=48000,frames=rate*180,channels=2;checkRender((long)frames*channels);
+        float[] pcm=new float[frames*channels];java.util.Random rng=new java.util.Random(173);
+        for(int i=0;i<pcm.length;i++){if((i&65535)==0)interrupt();pcm[i]=(float)(.2*(rng.nextDouble()-.5));}pcm[0]=-0f;
+        Audio a=new Audio(pcm,rate,channels);long start=System.nanoTime();
+        try(var store=write(dir,a)){
+            double write=(System.nanoTime()-start)/1e9;long bytes=store.bytes();start=System.nanoTime();
+            String hash=store.verify();double verification=(System.nanoTime()-start)/1e9;float[] block=new float[8192*channels];start=System.nanoTime();
+            for(int pos=0;pos<frames;pos+=8192){int n=Math.min(8192,frames-pos);store.readFrames(pos,n,block);for(int i=0;i<n*channels;i++)if(Float.floatToRawIntBits(block[i])!=Float.floatToRawIntBits(pcm[pos*channels+i]))throw new IOException("Large PCM block mismatch");}
+            double read=(System.nanoTime()-start)/1e9;start=System.nanoTime();
+            var disk=store.spectrum();double spectral=(System.nanoTime()-start)/1e9;
+            var heap=StudioDiagnostics.spectrum(rate,channels,frames,(pos,len,out)->System.arraycopy(pcm,(int)pos*channels,out,0,len*channels));
+            if(!java.util.Arrays.equals(disk.bands(),heap.bands())||disk.windows()!=heap.windows()||Double.doubleToRawLongBits(disk.voice())!=Double.doubleToRawLongBits(heap.voice())||Double.doubleToRawLongBits(disk.hum50())!=Double.doubleToRawLongBits(heap.hum50())||Double.doubleToRawLongBits(disk.hum60())!=Double.doubleToRawLongBits(heap.hum60()))throw new IOException("Disk spectral profile mismatch");
+            return String.format(java.util.Locale.US,"PASS — large disk PCM benchmark\n180 seconds; 48 kHz stereo; %,d frames; %,d bytes (%.2f MiB).\nWrite + initial verification %.3f s; repeat checksum %.3f s; full block comparison %.3f s; disk sampled spectrum %.3f s.\nSequential block comparison throughput %.2f MiB/s (includes comparison).\nRaw PCM SHA-256: %s\nAll samples and sampled spectral profile exactly match heap reference. Read blocks max 8192 frames. Private temporary file removed.\nGenerated heap reference used for benchmark only; timings are not full mastering runtime.",frames,bytes,bytes/1048576.0,write,verification,read,spectral,bytes/1048576.0/Math.max(.000001,read),hash);
+        }
+    }
     long bytes(){return file.length();}
     File testFile(){return file;}
     @Override public void close()throws IOException{try{reader.close();}finally{if(!file.delete()&&file.exists())throw new IOException("Temporary PCM cache could not be deleted");}}
