@@ -31,7 +31,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Build checksum-pinned native MP3 encoder
+        shell: bash
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+          test -n "$manager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018/toolchains" ]]; then
+            "$manager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
+          fi
+          bash scripts/build-native-mp3.sh
       - run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+      - name: Verify native MP3 packaging
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libstudio_mp3.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/x86_64/libstudio_mp3.so'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-lame-source-and-build
+          path: |
+            build/native-mp3/lame-3.100.tar.gz
+            build/native-mp3/studio_mp3.c
+            build/native-mp3/build-native-mp3.sh
+            app/src/main/assets/third-party/
+          if-no-files-found: error
       - name: Validate native FLAC with reference decoder
         run: |
           if ! command -v flac >/dev/null; then sudo apt-get update && sudo apt-get install -y flac; fi
@@ -60,7 +82,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v0.45.0-test
+          name: SonicWorks-Studio-v0.46.0-test
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

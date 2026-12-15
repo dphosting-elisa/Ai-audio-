@@ -16,44 +16,71 @@ import java.util.Locale;
 final class StreamingCodecCheck {
     private static final long TIMEOUT=30000;
     private record Encoded(String name,int actualBitrate,long bytes) {}
-    private record Decoded(String name,int encoding,CodecMetrics.Result metrics) {}
-    static String run(File cache,AudioEngine.Audio a,double ceiling)throws IOException{
+    private record Decoded(String name,int encoding,CodecMetrics.Result metrics,CodecAlignment.Result aligned) {}
+    static final class Control {
+        volatile boolean cancelled;
+        final java.util.function.Consumer<String> progress;
+        Control(java.util.function.Consumer<String> progress){this.progress=progress;}
+        void check()throws IOException{AudioEngine.interrupt();if(cancelled)throw new InterruptedIOException("Codec check cancelled");}
+        void update(String message)throws IOException{check();progress.accept(message);}
+    }
+    static String run(File cache,AudioEngine.Audio a,double ceiling,Control control)throws IOException{
         if(a.frames()<1||a.channels()<1||a.channels()>2)throw new IOException("Unsupported master layout");
-        StringBuilder out=new StringBuilder("STREAMING CODEC INTELLIGENCE • advisory only\nFull selected render at native rate; platform encoder fed 16-bit PCM (rounded, not a change to delivery). Decoder delay/padding included; spectral/attack statistics are not listening scores. No streaming-service simulation or certification.");
-        CodecMetrics.Result base=CodecMetrics.measure(a);
+        StringBuilder out=new StringBuilder("STREAMING CODEC INTELLIGENCE • advisory only\nFull selected render at native rate. Android encoder uses rounded 16-bit PCM; bundled LAME uses normalized float PCM. Full-decode safety includes delay/padding; aligned comparisons only when two prefix anchors agree. Spectral/attack statistics are not listening scores. No streaming-service simulation or certification.");
+        control.update("Measuring lossless master…");CodecMetrics.Result base=CodecMetrics.measure(a,control);
         out.append(String.format(Locale.US,"\nLossless render: %.3f LUFS; %.3f dBTP (estimate); %,d frames; ceiling %.2f dBTP",base.meter().lufs(),base.meter().truePeakDb(),base.frames(),ceiling));
-        int completed=0;
+        int completed=0,floatCount=0;double maxPeak=-300;long rails=0,overs=0;
         for(String mime:new String[]{"audio/mp4a-latm","audio/mpeg"}){
             boolean aac=mime.equals("audio/mp4a-latm");
             for(int bitrate:aac?new int[]{128000,256000}:new int[]{128000,320000}){
-                AudioEngine.interrupt();String label=(aac?"AAC-LC":"MP3")+" "+bitrate/1000+" kb/s";
-                out.append("\n\n").append(label).append(" (requested)");
+                control.check();String label=(aac?"AAC-LC":"MP3")+" "+bitrate/1000+" kb/s";
+                out.append("\n\n").append(label).append(" (requested)");control.update("Testing "+label+"…");
                 File file=null;
                 try{
                     MediaFormat fmt=MediaFormat.createAudioFormat(mime,a.rate(),a.channels());
                     fmt.setInteger(MediaFormat.KEY_BIT_RATE,bitrate);
                     fmt.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT);
                     if(aac)fmt.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-                    String name=new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt);
-                    if(name==null){out.append(": unavailable — no compatible device encoder.");continue;}
+                    boolean nativeMp3=!aac&&NativeMp3.supports(a.rate(),a.channels());
+                    String name=nativeMp3?"LAME 3.100 (bundled)":new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt);
+                    if(name==null){out.append(": unavailable — no compatible encoder for this ABI/rate/layout.");continue;}
                     file=File.createTempFile("codec-check-",aac?".m4a":".mp3",cache);
-                    Encoded e=encode(a,fmt,name,file,aac);
-                    Decoded z=decode(file,a);
+                    Encoded e;
+                    if(nativeMp3){NativeMp3.write(file,a,bitrate,control);e=new Encoded(name,bitrate,file.length());}
+                    else e=encode(a,fmt,name,file,aac,control);
+                    control.update("Decoding "+label+"…");
+                    Decoded z=decode(file,a,control);
                     out.append(String.format(Locale.US,"\nEncoder: %s; measured container bitrate %.1f kb/s; output format bitrate %s\nDecoder: %s; PCM %s\n",e.name(),e.bytes()*8.0/a.seconds()/1000,e.actualBitrate()>0?String.valueOf(e.actualBitrate()/1000)+" kb/s":"not reported",z.name(),z.encoding()==AudioFormat.ENCODING_PCM_FLOAT?"float":"16-bit integer"));
                     out.append(CodecMetrics.describe(base,z.metrics(),ceiling,z.encoding()==AudioFormat.ENCODING_PCM_FLOAT,a.rate()));
+                    if(z.aligned()!=null){
+                        out.append(String.format(Locale.US,"\nAligned comparison: +%d leading frames (%.3f ms), full source-length overlap; tail excluded. Two prefix anchors; not proof of whole-track synchronization.\n",z.aligned().delay(),1000.0*z.aligned().delay()/a.rate()));
+                        CodecMetrics.Result m=z.aligned().metrics();
+                        out.append(String.format(Locale.US,"Aligned loudness %.3f LUFS; correlation %.4f; high-pass energy share %.3f%%; attack crest %.2f dB.",m.meter().lufs(),m.correlation(),m.highShare()*100,m.attack()));
+                    }else out.append("\nAligned comparison unavailable: insufficient unique prefix agreement or complete overlap; raw safety metrics retained.");
+                    maxPeak=Math.max(maxPeak,z.metrics().meter().truePeakDb());rails+=z.metrics().rails();overs+=z.metrics().overs();
+                    if(z.encoding()==AudioFormat.ENCODING_PCM_FLOAT)floatCount++;
                     completed++;
                 }catch(InterruptedIOException stop){throw stop;}
                 catch(IOException|RuntimeException e){out.append(": not validated — ").append(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
                 finally{if(file!=null&&!file.delete())out.append("\nTemporary codec file cleanup failed: ").append(file.getName());}
             }
         }
-        return out.append("\n\nCompleted profiles: ").append(completed).append("/4. Unavailable/failed profiles are not passes. No changes made to the lossless render.").toString();
+        out.append("\n\nCODEC SUMMARY\nCompleted profiles: ").append(completed).append("/4; float decoded: ").append(floatCount).append(". Unavailable/failed profiles are not passes.");
+        if(completed>0){
+            out.append(String.format(Locale.US,"\nWorst measured decoded peak %.3f dBTP; near-rail samples %,d; >1 samples %,d.",maxPeak,rails,overs));
+            double extra=Math.max(0,maxPeak-ceiling);
+            out.append(extra>0?String.format(Locale.US,"\nEstimated additional headroom %.2f dB (plus margin; re-test after adjustment).",extra):
+                "\nNo additional attenuation indicated by measured peak versus selected ceiling.");
+            if(rails>0||overs>0)out.append("\nInvestigate observed rail/over events before accepting headroom advice.");
+            if(floatCount<completed)out.append("\nInteger decode limits clipping certainty; headroom advice is provisional.");
+        }
+        return out.append("\nNo changes made to the lossless render.").toString();
     }
-    private static void check(long last)throws IOException{
-        AudioEngine.interrupt();if(SystemClock.elapsedRealtime()-last>TIMEOUT)throw new IOException("Codec stalled");
+    private static void check(long last,Control control)throws IOException{
+        control.check();if(SystemClock.elapsedRealtime()-last>TIMEOUT)throw new IOException("Codec stalled");
     }
     private static void release(MediaCodec c){if(c!=null){try{c.stop();}catch(Exception ignored){}try{c.release();}catch(Exception ignored){}}}
-    private static Encoded encode(AudioEngine.Audio a,MediaFormat fmt,String name,File file,boolean aac)throws IOException{
+    private static Encoded encode(AudioEngine.Audio a,MediaFormat fmt,String name,File file,boolean aac,Control control)throws IOException{
         MediaCodec c=null;MediaMuxer mux=null;OutputStream raw=null;boolean muxStarted=false;
         int track=-1,actual=0,frame=0,packets=0;boolean sent=false,done=false;
         long last=SystemClock.elapsedRealtime();
@@ -64,7 +91,7 @@ final class StreamingCodecCheck {
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             byte[] bytes=new byte[65536];
             while(!done){
-                check(last);
+                check(last,control);
                 if(!sent){
                     int i=c.dequeueInputBuffer(10000);
                     if(i>=0){
@@ -123,7 +150,7 @@ final class StreamingCodecCheck {
         if(enc!=AudioFormat.ENCODING_PCM_FLOAT&&enc!=AudioFormat.ENCODING_PCM_16BIT)throw new IOException("Unsupported decoder PCM encoding "+enc);
         return enc;
     }
-    private static Decoded decode(File file,AudioEngine.Audio a)throws IOException{
+    private static Decoded decode(File file,AudioEngine.Audio a,Control control)throws IOException{
         MediaExtractor ex=new MediaExtractor();MediaCodec c=null;
         try{
             ex.setDataSource(file.getAbsolutePath());
@@ -131,11 +158,11 @@ final class StreamingCodecCheck {
             for(int i=0;i<ex.getTrackCount();i++){MediaFormat o=ex.getTrackFormat(i);String m=o.getString(MediaFormat.KEY_MIME);if(m!=null&&m.startsWith("audio/")){ex.selectTrack(i);fmt=o;mime=m;break;}}
             if(fmt==null)throw new IOException("No encoded audio track");
             try{c=decoder(fmt,mime,true);}catch(RuntimeException|IOException unavailable){c=decoder(fmt,mime,false);}
-            String name=c.getName();CodecMetrics meter=new CodecMetrics(a.rate(),a.channels());
+            String name=c.getName();CodecMetrics meter=new CodecMetrics(a.rate(),a.channels());CodecAlignment alignment=new CodecAlignment(a);
             int enc=0;long samples=0,last=SystemClock.elapsedRealtime();boolean sent=false,done=false;
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
             while(!done){
-                check(last);
+                check(last,control);
                 if(!sent){
                     int i=c.dequeueInputBuffer(10000);
                     if(i>=0){
@@ -157,8 +184,8 @@ final class StreamingCodecCheck {
                             ByteBuffer b=c.getOutputBuffer(i);if(b==null)throw new IOException("Decoder output missing");
                             b.order(ByteOrder.LITTLE_ENDIAN);b.position(info.offset);b.limit(info.offset+info.size);
                             while(b.hasRemaining()){
-                                if((samples&65535)==0)AudioEngine.interrupt();
-                                meter.put(width==4?b.getFloat():b.getShort()/32768.0);
+                                if((samples&65535)==0)control.check();
+                                double value=width==4?b.getFloat():b.getShort()/32768.0;meter.put(value);alignment.put(value);
                                 if(++samples>(a.frames()+8192L)*a.channels())throw new IOException("Unexpected decoder duration");
                             }
                         }
@@ -169,7 +196,7 @@ final class StreamingCodecCheck {
             }
             CodecMetrics.Result m=meter.finish();
             if(Math.abs(m.frames()-a.frames())>8192||m.frames()<a.frames()*.90)throw new IOException("Decoded duration mismatch");
-            return new Decoded(name,enc,m);
+            control.check();return new Decoded(name,enc,m,alignment.finish());
         }finally{release(c);ex.release();}
     }
 }

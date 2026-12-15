@@ -7,12 +7,12 @@ import java.util.Locale;
 /** Streaming advisory metrics; no modification, normalization or perceptual quality score. */
 final class CodecMetrics {
     record Result(DeliveryMeter.Result meter,long frames,double samplePeak,long rails,long overs,
-                  double correlation,double highShare,double attack) {}
+                  double correlation,double highShare,double attack,long peakFrame,long firstRailFrame,long firstOverFrame) {}
     private final int ch,block;
     private final DeliveryMeter meter;
     private final AudioEngine.Biquad[] hp;
     private final ArrayList<Double> rms=new ArrayList<>(),crest=new ArrayList<>();
-    private int channel,blockFrames;private long frames,rails,overs;
+    private int channel,blockFrames;private long frames,rails,overs,peakFrame,firstRailFrame=-1,firstOverFrame=-1;
     private double peak,power,highPower,l,r,l2,r2,lr,blockPower,blockPeak,maxRms;
     CodecMetrics(int rate,int ch){
         this.ch=ch;block=Math.max(1,rate/50);meter=new DeliveryMeter(rate,ch);
@@ -21,8 +21,8 @@ final class CodecMetrics {
     }
     void put(double x)throws IOException{
         meter.putSample(x);
-        double abs=Math.abs(x);peak=Math.max(peak,abs);
-        if(abs>=32767/32768.0)rails++;if(abs>1)overs++;
+        double abs=Math.abs(x);if(abs>peak){peak=abs;peakFrame=frames;}
+        if(abs>=32767/32768.0){if(rails++==0)firstRailFrame=frames;}if(abs>1){if(overs++==0)firstOverFrame=frames;}
         power+=x*x;blockPower+=x*x;blockPeak=Math.max(blockPeak,abs);
         double h=hp[channel].tick(x);highPower+=h*h;
         if(channel==0)l=x;else r=x;
@@ -43,11 +43,16 @@ final class CodecMetrics {
         for(int i=0;i<rms.size();i++)if(rms.get(i)>Math.max(1e-12,maxRms*.0316228))active[n++]=crest.get(i);
         return new Result(meter.finish(),frames,AudioEngine.db(peak),rails,overs,
             ch==1?1:l2*r2>0?lr/Math.sqrt(l2*r2):0,power>1e-20?highPower/power:0,
-            QualityIntelligence.percentile(active,n,.9));
+            QualityIntelligence.percentile(active,n,.9),peakFrame,firstRailFrame,firstOverFrame);
     }
     static Result measure(AudioEngine.Audio a)throws IOException{
         CodecMetrics m=new CodecMetrics(a.rate(),a.channels());
         for(int i=0;i<a.pcm().length;i++){if((i&65535)==0)AudioEngine.interrupt();m.put(a.pcm()[i]);}
+        return m.finish();
+    }
+    static Result measure(AudioEngine.Audio a,StreamingCodecCheck.Control control)throws IOException{
+        CodecMetrics m=new CodecMetrics(a.rate(),a.channels());
+        for(int i=0;i<a.pcm().length;i++){if((i&65535)==0)control.check();m.put(a.pcm()[i]);}
         return m.finish();
     }
     static String describe(Result base,Result decoded,double ceiling,boolean floatOutput,int rate){
@@ -61,6 +66,7 @@ final class CodecMetrics {
         return String.format(Locale.US,
             "Decoded: %,d frames (delta %+d; includes codec delay/padding), %.3f LUFS, sample peak %.3f dBFS, estimated TP %.3f dBTP (%+.3f dB)\nLoudness change: %s; near-rail samples %,d; observed >1 samples %,d\nStereo correlation %.4f → %.4f; high-pass %.0f Hz energy share %.3f%% → %.3f%%; active 20 ms attack crest p90 %.2f → %.2f dB\n%s",
             decoded.frames(),decoded.frames()-base.frames(),decoded.meter().lufs(),decoded.samplePeak(),tp,delta,loud,decoded.rails(),decoded.overs(),
-            base.correlation(),decoded.correlation(),Math.min(8000,rate*.4),base.highShare()*100,decoded.highShare()*100,base.attack(),decoded.attack(),risk);
+            base.correlation(),decoded.correlation(),Math.min(8000,rate*.4),base.highShare()*100,decoded.highShare()*100,base.attack(),decoded.attack(),risk)+String.format(Locale.US,"\nDecoded sample maximum at %.3f s; first near rail %s; first >1 %s.",decoded.peakFrame()/(double)rate,time(decoded.firstRailFrame(),rate),time(decoded.firstOverFrame(),rate));
     }
+    private static String time(long frame,int rate){return frame<0?"none":String.format(Locale.US,"%.3f s",frame/(double)rate);}
 }
