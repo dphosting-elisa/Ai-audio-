@@ -20,13 +20,15 @@ public final class AudioEngine {
         long seconds=count/Math.max(1L,(long)rate*channels);
         return String.format(java.util.Locale.US,"%d:%02d at %d Hz %s",seconds/60,seconds%60,rate,channels==2?"stereo":"mono");
     }
+    /** Typed, recoverable admission refusal, not an actual allocation failure. */
+    static final class MemoryAdmissionException extends IOException { MemoryAdmissionException(String message){super(message);} }
     static void checkImport(long count,int rate,int channels,int budget)throws IOException{
         if(count>MAX_SAMPLES)throw new IOException("Recording exceeds the absolute PCM limit ("+durationLimit(MAX_SAMPLES,rate,channels)+"). Split it into shorter tracks.");
-        if(count>budget)throw new IOException("Not enough available processing memory for this recording. Current safe limit: "+durationLimit(budget,rate,channels)+". Reopen the app to release earlier recordings, or use a shorter track.");
+        if(count>budget)throw new MemoryAdmissionException("Not enough available processing memory for this recording. Current safe limit: "+durationLimit(budget,rate,channels)+". Reopen the app to release earlier recordings, or use a shorter track.");
     }
     static void checkRender(long samples)throws IOException{
         if(samples<1||samples>MAX_SAMPLES)throw new IOException("Invalid render sample count");
-        if(availableHeap()<samples*4L+48*MIB)throw new IOException("Not enough free processing memory for another full-length render. Reopen the app, or use a shorter selected range.");
+        if(availableHeap()<samples*4L+48*MIB)throw new MemoryAdmissionException("Not enough free processing memory for another full-length render. Reopen the app, or use a shorter selected range.");
     }
     public record Audio(float[] pcm, int rate, int channels) {
         public int frames() { return pcm.length / channels; }

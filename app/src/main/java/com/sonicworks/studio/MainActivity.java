@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
         releaseCheck=button("Run combined release validation",true,()->checkStreamingCodecs(true));add(codecPanel,releaseCheck,50);
         codecCancel=button("Cancel codec test",false,()->{if(codecControl!=null){codecControl.cancelled=true;codecCancel.setEnabled(false);status.setText("Cancelling codec test…");}});add(codecPanel,codecCancel,44);
         LinearLayout batch=panel(delivery,"BATCH MASTERING");
-        batchLabel=text("Select recordings to render sequentially. Uses Studio strength, target and peak ceiling; choose batch mode below. Full tracks, no trim or manual EQ.",13,MUTED,false);add(batch,batchLabel,-2);gap(batch,8);batchModePicker=spinner(batch,"Batch mode",new String[]{"Auto Studio","Integrated Auto Studio","Intelligent Correction","Correction Arbitration","Normalized Arbitration","Adaptive Arbitration","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Restoration Lab","Verified Noise Repair","Impulse Repair Audition","Auto Producer","Auto Producer Pro","Auto Producer Pro v2","Auto Producer Pro v3","Auto Producer Pro v4","Auto Producer Pro v5","Auto Producer Pro v6","Auto Producer Pro v7","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo","Auto Master","Natural Master","Enhanced Master","Section Master","Adaptive Sections","Creative Clarity","Creative Warmth","Creative Depth","Presence Focus","Studio Polish","Stereo Precision","Transient Detail","Dynamic Presence","Harshness Control","Bass Focus","Intelligent De-Esser","Dynamic Bass","Multiband Control","Harmonic Detail","Profile Acoustic","Profile Rock","Profile Pop","Profile Vintage","Restore & Master","Smart Restore","Auto Repair"},0);
+        batchLabel=text("Select recordings to render sequentially. Uses Studio strength, target and peak ceiling; choose batch mode below. Full tracks, no trim or manual EQ. For maximum memory, start with no Studio recording loaded.",13,MUTED,false);add(batch,batchLabel,-2);gap(batch,8);batchModePicker=spinner(batch,"Batch mode",new String[]{"Auto Studio","Integrated Auto Studio","Intelligent Correction","Correction Arbitration","Normalized Arbitration","Adaptive Arbitration","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Restoration Lab","Verified Noise Repair","Impulse Repair Audition","Auto Producer","Auto Producer Pro","Auto Producer Pro v2","Auto Producer Pro v3","Auto Producer Pro v4","Auto Producer Pro v5","Auto Producer Pro v6","Auto Producer Pro v7","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo","Auto Master","Natural Master","Enhanced Master","Section Master","Adaptive Sections","Creative Clarity","Creative Warmth","Creative Depth","Presence Focus","Studio Polish","Stereo Precision","Transient Detail","Dynamic Presence","Harshness Control","Bass Focus","Intelligent De-Esser","Dynamic Bass","Multiband Control","Harmonic Detail","Profile Acoustic","Profile Rock","Profile Pop","Profile Vintage","Restore & Master","Smart Restore","Auto Repair"},0);
         batchPick=button("Select audio files",false,()->pickAudio(5,true));add(batch,batchPick,46);gap(batch,8);
         batchRun=button("Choose destination & run batch",true,this::chooseBatchFolder);add(batch,batchRun,50);gap(batch,8);
         batchResume=button("Resume saved batch",true,this::resumeBatch);add(batch,batchResume,48);gap(batch,8);
@@ -702,8 +702,11 @@ public class MainActivity extends Activity {
     }
     private static final String BATCH_KEY="batchJournalV1";
     private static final String BATCH_HEADER="Source,Output,Status,Before LUFS,After LUFS,Independent estimated peak dBTP,Mode,Rendered PCM SHA-256,Decision summary,Export SHA-256,Bytes,Output URI,Delivered LUFS,Delivered estimated dBTP,Delivery loudness check,Short clip fallback,Decoded PCM SHA-256\n";
+    private static final class BatchJournalFailure extends IOException {
+        BatchJournalFailure(String message){super(message);}
+    }
     private void saveBatchJournal(org.json.JSONObject j)throws IOException{
-        if(!getPreferences(0).edit().putString(BATCH_KEY,j.toString()).commit())throw new IOException("Batch recovery record could not be saved; stopped to avoid losing track of exports.");
+        if(!getPreferences(0).edit().putString(BATCH_KEY,j.toString()).commit())throw new BatchJournalFailure("Batch recovery record could not be saved; stopped to avoid losing track of exports.");
     }
     private org.json.JSONObject loadBatchJournal()throws Exception{
         String value=getPreferences(0).getString(BATCH_KEY,null);
@@ -732,8 +735,12 @@ public class MainActivity extends Activity {
                 b.append(i+1).append(". ").append(ReleaseSummary.line(t.optString("name"))).append(" | ").append(state);
                 if(state.equals("verified"))b.append(" | ").append(t.optString("deliveryLufs","not recorded")).append(" LUFS | ").append(t.optString("deliveryPeak","not recorded")).append(" dBTP | meter ").append(t.optString("deliveryLoudnessCheck","not recorded"));
                 else if(state.equals("failed"))b.append(" | ").append(ReleaseSummary.line(t.optString("failure","see saved CSV")));
+                if(t.has("batchMemory"))b.append(" | memory ").append(ReleaseSummary.line(t.optString("batchMemory")));
+                if(t.has("memoryRetry"))b.append(" | admission retries ").append(t.optInt("memoryRetry"));
+                if(t.has("postTrackHeapMiB"))b.append(String.format(Locale.US," | after track %.1f MiB available",t.optDouble("postTrackHeapMiB")));
                 b.append("\n");
             }
+            if(j.has("lastRunReused"))b.append("Last run: ").append(j.optInt("lastRunReused")).append(" checksum-verified reused, ").append(j.optInt("lastRunAttempted")).append(" attempted; ").append(j.optInt("lastRunGcRequests")).append(" GC requests, ").append(j.optInt("lastRunMemoryRetries")).append(" admission retries. ").append(j.optString("lastRunStatus")).append("\n");
             b.append("Recorded verified ").append(verified).append("/").append(tracks.length()).append("; failed ").append(failed).append("; pending/running ").append(pending).append("; verified delivery advisories ").append(warnings).append(".\nRecovery journal retained. Codec and listening validation are not part of batch export.");
             copyText("SonicWorks batch",b.toString());
         }catch(Exception e){new AlertDialog.Builder(this).setTitle("Batch report unavailable").setMessage(e.getMessage()).setPositiveButton("OK",null).show();}
@@ -776,43 +783,83 @@ public class MainActivity extends Activity {
         }catch(java.io.InterruptedIOException e){throw e;}catch(Exception e){return false;}
         return BatchRecoveryPolicy.skip("verified",expected,expectedBytes,hex(md.digest()),bytes);
     }
+    private record BatchPrepared(AudioEngine.Audio audio,double before,double after,double peak,String pcmHash,String decision){}
+    /** Full-length source and candidate temporaries cannot escape this preparation scope. */
+    private BatchPrepared prepareBatchTrack(Uri input,org.json.JSONObject track,org.json.JSONObject journal,double amount,double target,double ceiling,String batchMode,java.util.function.BiConsumer<Integer,String> progress)throws Exception{
+        AudioEngine.Audio audio=readUri(input).audio();String sourcePcm=PcmFingerprint.sha256(audio);
+        if(!ReleaseSummary.sourceMatches(track.optString("sourcePcmSha",""),sourcePcm))throw new IOException("Source decoded PCM changed since previous attempt; start a new batch to use changed audio.");
+        track.put("sourcePcmSha",sourcePcm);saveBatchJournal(journal);
+        AudioEngine.Edit edit=new AudioEngine.Edit(0,audio.frames(),0,0,0,0,0,amount,target,ceiling,batchMode);
+        AudioEngine.Result result=AudioEngine.render(audio,edit,progress);
+        String pcmHash=PcmFingerprint.sha256(result.audio()),decision=ResultSummary.decision(result);
+        double peak=ExportGuard.verify(result.audio(),ceiling);
+        return new BatchPrepared(result.audio(),result.before().lufs(),result.after().lufs(),peak,pcmHash,decision);
+    }
+    /** Only the verified candidate enters delivery; this frame ends before the next track. */
+    private void processBatchTrack(Uri input,Uri folder,String outName,org.json.JSONObject track,org.json.JSONObject journal,HashSet<Uri> protectedUris,double amount,double target,double ceiling,String batchMode,boolean flac,boolean compatible,java.util.function.BiConsumer<Integer,String> progress,long baseline)throws Exception{
+        BatchPrepared prepared;
+        try{prepared=prepareBatchTrack(input,track,journal,amount,target,ceiling,batchMode,progress);}
+        catch(AudioEngine.MemoryAdmissionException pressure){
+            // The entire first preparation frame has unwound; no document created yet.
+            if(!BatchMemory.retryAllowed(pressure,track.optInt("memoryRetry"),false))throw pressure;
+            progress.accept(0,"Reclaiming memory • one safe retry");
+            BatchMemory.Snapshot snapshot=BatchMemory.reclaim(baseline,true);
+            track.put("memoryRetry",1);track.put("batchMemory",track.optString("batchMemory")+"; retry "+snapshot.describe());saveBatchJournal(journal);
+            prepared=prepareBatchTrack(input,track,journal,amount,target,ceiling,batchMode,progress);
+        }
+        Uri output=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,flac?"audio/flac":"audio/wav",outName);
+        if(output==null||protectedUris.contains(output))throw new IOException("Destination did not create a distinct new document");
+        protectedUris.add(output);track.put("output",output.toString());saveBatchJournal(journal);
+        VerifiedExport v=writeVerified(output,prepared.audio(),flac,compatible,prepared.peak(),ceiling);
+        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("decodedPcmSha",v.decoded().pcmSha256());track.put("decodedSamplePeak",v.decoded().samplePeakDb());
+        track.put("deliveryLufs",v.decoded().meter().lufs());track.put("deliveryPeak",v.decoded().meter().truePeakDb());track.put("deliveryShort",v.decoded().meter().shortTrack());track.put("deliveryLoudnessCheck",deliveryLoudnessAgrees(v.renderLufs(),v.decoded().meter().lufs())?"PASS":"WARNING");
+        track.put("renderedPcm",prepared.pcmHash());track.put("beforeLufs",prepared.before());track.put("afterLufs",prepared.after());track.put("preflightPeak",v.peak());track.put("decision",prepared.decision());track.put("outputName",name(output));track.put("state","verified");
+    }
     private void executeBatch(org.json.JSONObject j){
-        if(busy)return;stopBatch=false;batchActive=true;setBusy(true,"Batch processing • saved settings");progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);
+        if(busy)return;stopBatch=false;batchActive=true;checkedExportAudio=null;checkedExportIdentity=null;setBusy(true,"Batch processing • saved settings");progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);
         worker.execute(()->{
-            int success=0,attempted=0,skipped=0;String runStamp=Long.toString(System.currentTimeMillis());
+            int success=0,attempted=0,skipped=0,gcRequests=0,memoryRetries=0;String runStamp=Long.toString(System.currentTimeMillis());
+            long baseline=AudioEngine.availableHeap();boolean allocationFailure=false;
             try{
                 var tracks=j.getJSONArray("tracks");Uri tree=Uri.parse(j.getString("folder")),folder=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,android.provider.DocumentsContract.getTreeDocumentId(tree));
                 final double amount=j.getDouble("strength"),target=j.getDouble("target"),ceiling=j.getDouble("ceiling");final boolean flac=j.getBoolean("flac"),compatible=j.getBoolean("compatible");final String batchMode=j.getString("mode");
+                j.put("lastRunReused",0);j.put("lastRunAttempted",0);j.put("lastRunGcRequests",0);j.put("lastRunMemoryRetries",0);j.put("lastRunStatus","Running or interrupted");saveBatchJournal(j);
                 HashSet<Uri> protectedUris=new HashSet<>();for(int i=0;i<tracks.length();i++){var track=tracks.getJSONObject(i);protectedUris.add(Uri.parse(track.getString("source")));String old=track.optString("output","");if(!old.isEmpty())protectedUris.add(Uri.parse(old));}
                 for(int i=0;i<tracks.length();i++){
                     if(stopBatch)break;AudioEngine.interrupt();final int index=i,total=tracks.length();var track=tracks.getJSONObject(i);Uri input=Uri.parse(track.getString("source"));String n=track.getString("name");
                     runOnUiThread(()->{if(!closed){status.setText("Batch "+(index+1)+"/"+total+" • checking "+n);progress.setProgress(index*100/total);}});
                     boolean valid=false;try{valid=verifySavedOutput(track);}catch(java.io.InterruptedIOException e){throw e;}catch(Exception ignored){}
-                    if(valid){success++;skipped++;continue;}
-                    attempted++;
+                    if(valid){success++;skipped++;j.put("lastRunReused",skipped);saveBatchJournal(j);continue;}
+                    attempted++;j.put("lastRunAttempted",attempted);
                     String outName=n.replaceFirst("(?i)[.][a-z0-9]+$","")+" - SonicWorks "+j.getString("stamp")+"-"+(i+1)+"-"+runStamp+(flac?".flac":".wav");
                     // Checkpoint before any file creation. Interrupted output is never treated as verified.
-                    track.put("state","running");track.put("attemptName",outName);track.remove("output");track.remove("sha");track.remove("bytes");track.remove("row");for(String key:new String[]{"decodedPcmSha","decodedSamplePeak","deliveryLufs","deliveryPeak","deliveryShort","deliveryLoudnessCheck","failure","renderedPcm","beforeLufs","afterLufs","preflightPeak","decision","outputName"})track.remove(key);saveBatchJournal(j);
-                    Uri output=null;boolean created=false;
+                    track.put("state","running");track.put("attemptName",outName);track.remove("output");track.remove("sha");track.remove("bytes");track.remove("row");for(String key:new String[]{"decodedPcmSha","decodedSamplePeak","deliveryLufs","deliveryPeak","deliveryShort","deliveryLoudnessCheck","failure","renderedPcm","beforeLufs","afterLufs","preflightPeak","decision","outputName","batchMemory","memoryRetry","postTrackHeapMiB"})track.remove(key);saveBatchJournal(j);
+                    BatchMemory.Snapshot memory=BatchMemory.reclaim(baseline,false);
+                    if(memory.requested())gcRequests++;
+                    track.put("batchMemory",memory.describe());track.put("memoryRetry",0);
+                    j.put("lastRunGcRequests",gcRequests);saveBatchJournal(j);
                     try{
-                        AudioEngine.Audio audio=readUri(input).audio();String sourcePcm=PcmFingerprint.sha256(audio);
-                        if(!ReleaseSummary.sourceMatches(track.optString("sourcePcmSha",""),sourcePcm))throw new IOException("Source decoded PCM changed since previous attempt; start a new batch to use changed audio.");
-                        track.put("sourcePcmSha",sourcePcm);saveBatchJournal(j);AudioEngine.Edit edit=new AudioEngine.Edit(0,audio.frames(),0,0,0,0,0,amount,target,ceiling,batchMode);
-                        AudioEngine.Result result=AudioEngine.render(audio,edit,(percent,stage)->runOnUiThread(()->{if(!closed&&batchActive){status.setText("Batch "+(index+1)+"/"+total+" • "+stage);progress.setProgress((index*100+Math.max(0,Math.min(99,percent)))/total);}}));
-                        String pcmHash=PcmFingerprint.sha256(result.audio()),decision=ResultSummary.decision(result);double checkedPeak=ExportGuard.verify(result.audio(),ceiling);
-                        output=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,flac?"audio/flac":"audio/wav",outName);
-                        if(output==null||protectedUris.contains(output))throw new IOException("Destination did not create a distinct new document");
-                        created=true;protectedUris.add(output);track.put("output",output.toString());saveBatchJournal(j);
-                        VerifiedExport v=writeVerified(output,result.audio(),flac,compatible,checkedPeak,ceiling);
-                        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("decodedPcmSha",v.decoded().pcmSha256());track.put("decodedSamplePeak",v.decoded().samplePeakDb());track.put("deliveryLufs",v.decoded().meter().lufs());track.put("deliveryPeak",v.decoded().meter().truePeakDb());track.put("deliveryShort",v.decoded().meter().shortTrack());track.put("deliveryLoudnessCheck",deliveryLoudnessAgrees(v.renderLufs(),v.decoded().meter().lufs())?"PASS":"WARNING");track.put("renderedPcm",pcmHash);track.put("beforeLufs",result.before().lufs());track.put("afterLufs",result.after().lufs());track.put("preflightPeak",v.peak());track.put("decision",decision);track.put("outputName",name(output));track.put("state","verified");track.put("row",csv(n)+","+csv(name(output))+",OK,"+result.before().lufs()+","+result.after().lufs()+","+v.peak()+","+csv(batchMode)+","+csv(pcmHash)+","+csv(decision)+","+csv(v.sha())+","+v.bytes()+","+csv(output.toString())+"\n");
-                    }catch(java.io.InterruptedIOException e){throw e;}
-                    catch(Exception err){
-                        // Preserve any created file, including partial data, for inspection; never delete automatically.
-                        track.put("state","failed");track.put("failure",String.valueOf(err.getMessage()));track.put("row",csv(n)+","+csv(outName)+","+csv("FAILED: "+err.getMessage())+",,,,,,,,"+csv(created&&output!=null?output.toString():"")+"\n");
+                        processBatchTrack(input,folder,outName,track,j,protectedUris,amount,target,ceiling,batchMode,flac,compatible,
+                            (percent,stage)->runOnUiThread(()->{if(!closed&&batchActive){status.setText("Batch "+(index+1)+"/"+total+" • "+stage);progress.setProgress((index*100+Math.max(0,Math.min(99,percent)))/total);}}),baseline);
+                    }catch(java.io.InterruptedIOException|BatchJournalFailure e){throw e;}
+                    catch(OutOfMemoryError oom){
+                        // Real allocation failure is not an admission refusal: stop safely, never auto-retry.
+                        track.put("state","failed");track.put("failure","Actual allocation failure; batch stopped. Reopen without loading Studio audio and resume.");
+                        allocationFailure=true;
+                    }catch(Exception err){
+                        track.put("state","failed");track.put("failure",String.valueOf(err.getMessage()));
+                        // Wrapped allocation failures also stop the run, rather than repeatedly allocating.
+                        for(Throwable cause=err;cause!=null;cause=cause.getCause())if(cause instanceof OutOfMemoryError){allocationFailure=true;break;}
                     }
+                    int retry=track.optInt("memoryRetry");memoryRetries+=retry;gcRequests+=retry;
+                    track.put("postTrackHeapMiB",AudioEngine.availableHeap()/1048576.0);
+                    j.put("lastRunMemoryRetries",memoryRetries);j.put("lastRunGcRequests",gcRequests);
                     // Durable per-track record before advancing. Storage failure stops the whole queue.
                     saveBatchJournal(j);if(track.getString("state").equals("verified"))success++;
+                    if(allocationFailure)break;
                 }
+                j.put("lastRunStatus",allocationFailure?"Stopped after allocation failure":stopBatch?"Stopped on request":"Queue scan completed");
+                saveBatchJournal(j);
                 StringBuilder summary=new StringBuilder(BATCH_HEADER);for(int i=0;i<tracks.length();i++){
                     var track=tracks.getJSONObject(i);String state=track.getString("state");boolean verified=state.equals("verified");
                     if(verified&&!track.has("renderedPcm")&&track.has("row")){
@@ -825,7 +872,7 @@ public class MainActivity extends Activity {
                 }
                 String message;
                 try{Uri log=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,"text/csv","SonicWorks batch "+j.getString("stamp")+"-"+runStamp+".csv");if(log==null||protectedUris.contains(log))throw new IOException("CSV unavailable");try(OutputStream stream=getContentResolver().openOutputStream(log,"w")){if(stream==null)throw new IOException("CSV unavailable");stream.write(summary.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}message="CSV saved.";}catch(Exception e){message="CSV not saved: "+e.getMessage();}
-                final String done=success+"/"+tracks.length()+" verified this run • "+skipped+" reused • "+attempted+" attempted • "+(stopBatch?"Stopped. ":"")+message+" Recovery record retained.";
+                final String done=success+"/"+tracks.length()+" verified this run • "+skipped+" reused • "+attempted+" attempted • "+(allocationFailure?"Stopped after allocation failure. ":stopBatch?"Stopped. ":"")+message+" Recovery record retained.";
                 runOnUiThread(()->{if(!closed){batchActive=false;batchLabel.setText(done);setBusy(false,done);}});
             }catch(Throwable e){runOnUiThread(()->{if(!closed){batchActive=false;refreshBatchRecord();error(e);}});}
         });
@@ -843,7 +890,7 @@ public class MainActivity extends Activity {
     }
     private void showCapacity(){
         if(busy)return;long available=AudioEngine.availableHeap(),max=Runtime.getRuntime().maxMemory();int wav=AudioEngine.sampleBudget(max,available,false),decoder=AudioEngine.sampleBudget(max,available,true);
-        String message=String.format(Locale.US,"Java heap max %.1f MiB; currently available %.1f MiB.\n\nCurrent import budget (48 kHz stereo):\nWAV/native: %s\nPlatform decoder: %s\nAbsolute ceiling: %s\n\nBudgets are snapshots, not guarantees. Additional render buffers, previews and verification need memory. Batch processes one recording at a time; loaded Studio audio still occupies heap. Reopen with no Studio recording for large batches. Inactive alternates may be stored on verified private disk. Preview and alternate delta input are block-based; delta residual and alternate export still require heap buffers. Full-length mastering DSP is still heap-based.",max/1048576.0,available/1048576.0,AudioEngine.durationLimit(wav,48000,2),AudioEngine.durationLimit(decoder,48000,2),AudioEngine.durationLimit(AudioEngine.MAX_SAMPLES,48000,2));
+        String message=String.format(Locale.US,"Java heap max %.1f MiB; currently available %.1f MiB.\n\nCurrent import budget (48 kHz stereo):\nWAV/native: %s\nPlatform decoder: %s\nAbsolute ceiling: %s\n\nBudgets are snapshots, not guarantees. Additional render buffers, previews and verification need memory. Batch processes one recording at a time, requests reclamation under pressure and retries an admission refusal once before creating output. Loaded Studio audio still occupies heap. Reopen with no Studio recording for large batches. Inactive alternates may be stored on verified private disk. Preview and alternate delta input are block-based; delta residual and alternate export still require heap buffers. Full-length mastering DSP is still heap-based.",max/1048576.0,available/1048576.0,AudioEngine.durationLimit(wav,48000,2),AudioEngine.durationLimit(decoder,48000,2),AudioEngine.durationLimit(AudioEngine.MAX_SAMPLES,48000,2));
         new AlertDialog.Builder(this).setTitle("Recording capacity").setMessage(message).setPositiveButton("Close",null).show();
     }
     private static String csv(String s){return "\""+s.replace("\"","\"\"")+"\"";}
