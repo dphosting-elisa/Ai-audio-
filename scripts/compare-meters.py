@@ -1,6 +1,9 @@
 import pathlib, subprocess, re, json
 files=list(pathlib.Path(".").glob("**/meter-fixtures/*.wav"))
 assert len(files)==10, f"Expected 10 meter fixtures, got {len(files)}"
+delivery=list(pathlib.Path(".").glob("**/delivery-meter-fixtures/*.wav"))
+assert len(delivery)==4, f"Expected 4 delivery meter fixtures, got {len(delivery)}"
+files+=delivery
 rows=[]
 for p in sorted(files):
     lufs, peak=map(float,p.with_suffix(".txt").read_text().split())
@@ -16,3 +19,5 @@ for p in sorted(files):
     print(json.dumps(row))
 pathlib.Path("meter-validation.json").write_text(json.dumps(rows,indent=2))
 if not all(r["within_trial_tolerance"] for r in rows): print("::warning::Meter cross-check outside provisional tolerance; investigate before claiming conformance.")
+
+assert all(r["within_trial_tolerance"] for r in rows if r["fixture"].startswith("delivery-")), "Delivery meter reference tolerance exceeded"

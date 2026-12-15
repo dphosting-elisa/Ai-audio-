@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     private void build(){
         LinearLayout shell=column();shell.setBackgroundColor(BG);shell.setPadding(dp(12),dp(10),dp(12),dp(8));
         ScrollView scroll=new ScrollView(this);studioScroll=scroll;scroll.setFillViewport(true);LinearLayout root=column();root.setPadding(dp(3),dp(8),dp(3),dp(12));scroll.addView(root);
-        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text("0.42.0 TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text(ReportIdentity.VERSION+" TEST",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout studio=column(),editor=column(),analysis=column(),delivery=column();for(LinearLayout page:new LinearLayout[]{studio,editor,analysis,delivery}){pages.add(page);add(root,page,-2);}LinearLayout p=panel(studio,"SOURCE & TRANSPORT");
         title=text(fileName,18,TEXT,true);title.setMaxLines(2);add(p,title,-2);subtitle=text("Import WAV, FLAC or supported audio",12,MUTED,false);add(p,subtitle,-2);gap(p,12);
         open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);gap(p,6);resumeProjectRender=button("Re-render recovered project",false,this::resumeProjectRender);add(p,resumeProjectRender,46);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
@@ -313,8 +313,10 @@ public class MainActivity extends Activity {
     private void locateRecovery(org.json.JSONObject j){pendingRecovery=j;pickAudio(9,false);}
     @Override protected void onPause(){if(!busy&&pendingRecovery==null)saveCheckpoint(false);super.onPause();}
     private File preview(AudioEngine.Audio audio,double scale)throws IOException{File f=File.createTempFile("preview-",".wav",getCacheDir());try(OutputStream o=new FileOutputStream(f)){AudioEngine.writeWav(o,audio,16,scale,true);}catch(IOException|RuntimeException e){f.delete();throw e;}return f;}
-    private record VerifiedExport(double peak,long bytes,String sha,DeliveryReadback.Result decoded){}
-    private VerifiedExport writeVerified(Uri uri,AudioEngine.Audio a,boolean flac,boolean compatible,double peak)throws Exception{
+    private record VerifiedExport(double peak,long bytes,String sha,DeliveryReadback.Result decoded,double renderLufs){}
+    private static boolean deliveryLoudnessAgrees(double a,double b){return (a< -70&&b< -70)||Math.abs(a-b)<=.10;}
+    private static String deliveryLevel(double x){return x<=-299?"below gate":String.format(Locale.US,"%.3f",x);}
+    private VerifiedExport writeVerified(Uri uri,AudioEngine.Audio a,boolean flac,boolean compatible,double peak,double ceiling)throws Exception{
         java.security.MessageDigest written=java.security.MessageDigest.getInstance("SHA-256");File encoded=null;
         try{if(flac){encoded=File.createTempFile("export-",".flac",getCacheDir());FlacWriter.writeFile(encoded,a,compatible);}
         try(OutputStream dest=getContentResolver().openOutputStream(uri,"w")){
@@ -331,14 +333,20 @@ public class MainActivity extends Activity {
             decoded=DeliveryReadback.verify(new java.security.DigestInputStream(in,read),a,flac);
         }
         if(decoded.bytes()==0||!java.security.MessageDigest.isEqual(expected,read.digest()))throw new IOException("Export read-back checksum mismatch");
-        return new VerifiedExport(peak,decoded.bytes(),hex(expected),decoded);
+        double delivered=decoded.meter().truePeakDb();
+        double renderLufs=AudioEngine.analyse(a,false).lufs();
+        if(!Double.isFinite(delivered)||!Double.isFinite(decoded.meter().lufs())||delivered>ceiling+.01)
+            throw new IOException("Delivered peak exceeds ceiling or meter is nonfinite");
+        if(Math.abs(Math.pow(10,delivered/20)-Math.pow(10,peak/20))>2e-6 && Math.abs(delivered-peak)>.01)
+            throw new IOException("Delivered peak differs from render preflight");
+        return new VerifiedExport(peak,decoded.bytes(),hex(expected),decoded,renderLufs);
         }finally{delete(encoded);}
     }
     private void exportAudio(Uri uri,boolean flac,boolean alt){
         Object identity=alt?alternateStorage:rendered.audio();AudioEngine.Audio a=checkedExportAudio;
         if(identity==null||a==null||checkedExportIdentity!=identity){checkedExportAudio=null;checkedExportIdentity=null;error(new IOException("Export preflight no longer matches candidate; retry export."));return;}double peak=checkedExportPeak;boolean compatible=checkedCompatible;checkedExportAudio=null;checkedExportIdentity=null;setBusy(true,"Writing and verifying export…");
-        worker.execute(()->{try{VerifiedExport v=writeVerified(uri,a,flac,compatible,peak);
-            runOnUiThread(()->{if(!closed){String info=String.format(Locale.US,"Export verified • %s • exact decoded 24-bit PCM • render preflight peak %.2f dBTP (estimate) • %,d bytes",flac?(compatible?"FLAC compatible":"FLAC compressed (experimental)"):"WAV",v.peak(),v.bytes());report.append("\n\n"+info+"\nFile SHA-256: "+v.sha()+"\nDecoded PCM SHA-256: "+v.decoded().pcmSha256()+String.format(Locale.US,"\nRead-back: 24-bit, %d Hz, %d ch, %,d frames; sample peak %.3f dBFS. Quantized samples match intended render exactly. Independent post-export LUFS/true-peak measurement pending.",v.decoded().rate(),v.decoded().channels(),v.decoded().frames(),v.decoded().samplePeakDb()));setBusy(false,info);}});
+        worker.execute(()->{try{VerifiedExport v=writeVerified(uri,a,flac,compatible,peak,applied.ceiling());
+            runOnUiThread(()->{if(!closed){String info=String.format(Locale.US,"Export verified • %s • exact decoded 24-bit PCM • render preflight peak %.2f dBTP (estimate) • %,d bytes",flac?(compatible?"FLAC compatible":"FLAC compressed (experimental)"):"WAV",v.peak(),v.bytes());report.append("\n\n"+info+"\nFile SHA-256: "+v.sha()+"\nDecoded PCM SHA-256: "+v.decoded().pcmSha256()+String.format(Locale.US,"\nRead-back: 24-bit, %d Hz, %d ch, %,d frames; sample peak %.3f dBFS. Quantized samples match intended render exactly.",v.decoded().rate(),v.decoded().channels(),v.decoded().frames(),v.decoded().samplePeakDb())+String.format(Locale.US,"\nDelivery meter (decoded PCM): %s LUFS; %.3f dBTP (4x 32-tap estimate).\nRender loudness: %s LUFS; render preflight peak: %.3f dBTP.\nLoudness comparison: %s. Peak comparison and delivery ceiling: passed.%s",deliveryLevel(v.decoded().meter().lufs()),v.decoded().meter().truePeakDb(),deliveryLevel(v.renderLufs()),v.peak(),deliveryLoudnessAgrees(v.renderLufs(),v.decoded().meter().lufs())?"within 0.10 LU or both below gate":"WARNING — differs by more than 0.10 LU; investigate",v.decoded().meter().shortTrack()?" Short-clip loudness fallback; not standard gated integrated loudness.":""));setBusy(false,info);}});
         }catch(Throwable e){runOnUiThread(()->{if(!closed){error(new IOException("Export not verified. Check destination for an incomplete file. "+e.getMessage(),e));}});}});
     }
     private static String runtimeDelta(String before,String after){try{return Long.toString(Long.parseLong(after)-Long.parseLong(before));}catch(RuntimeException unavailable){return "unavailable";}}
@@ -655,7 +663,7 @@ public class MainActivity extends Activity {
         comparisonSummary.setText(b.toString());
     }
     private static final String BATCH_KEY="batchJournalV1";
-    private static final String BATCH_HEADER="Source,Output,Status,Before LUFS,After LUFS,Independent estimated peak dBTP,Mode,Rendered PCM SHA-256,Decision summary,Export SHA-256,Bytes,Output URI\n";
+    private static final String BATCH_HEADER="Source,Output,Status,Before LUFS,After LUFS,Independent estimated peak dBTP,Mode,Rendered PCM SHA-256,Decision summary,Export SHA-256,Bytes,Output URI,Delivered LUFS,Delivered estimated dBTP,Delivery loudness check,Short clip fallback,Decoded PCM SHA-256\n";
     private void saveBatchJournal(org.json.JSONObject j)throws IOException{
         if(!getPreferences(0).edit().putString(BATCH_KEY,j.toString()).commit())throw new IOException("Batch recovery record could not be saved; stopped to avoid losing track of exports.");
     }
@@ -733,8 +741,8 @@ public class MainActivity extends Activity {
                         output=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,flac?"audio/flac":"audio/wav",outName);
                         if(output==null||protectedUris.contains(output))throw new IOException("Destination did not create a distinct new document");
                         created=true;protectedUris.add(output);track.put("output",output.toString());saveBatchJournal(j);
-                        VerifiedExport v=writeVerified(output,result.audio(),flac,compatible,checkedPeak);
-                        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("decodedPcmSha",v.decoded().pcmSha256());track.put("decodedSamplePeak",v.decoded().samplePeakDb());track.put("state","verified");track.put("row",csv(n)+","+csv(name(output))+",OK,"+result.before().lufs()+","+result.after().lufs()+","+v.peak()+","+csv(batchMode)+","+csv(pcmHash)+","+csv(decision)+","+csv(v.sha())+","+v.bytes()+","+csv(output.toString())+"\n");
+                        VerifiedExport v=writeVerified(output,result.audio(),flac,compatible,checkedPeak,ceiling);
+                        track.put("sha",v.sha());track.put("bytes",v.bytes());track.put("decodedPcmSha",v.decoded().pcmSha256());track.put("decodedSamplePeak",v.decoded().samplePeakDb());track.put("deliveryLufs",v.decoded().meter().lufs());track.put("deliveryPeak",v.decoded().meter().truePeakDb());track.put("deliveryShort",v.decoded().meter().shortTrack());track.put("deliveryLoudnessCheck",deliveryLoudnessAgrees(v.renderLufs(),v.decoded().meter().lufs())?"PASS":"WARNING");track.put("state","verified");track.put("row",csv(n)+","+csv(name(output))+",OK,"+result.before().lufs()+","+result.after().lufs()+","+v.peak()+","+csv(batchMode)+","+csv(pcmHash)+","+csv(decision)+","+csv(v.sha())+","+v.bytes()+","+csv(output.toString())+"\n");
                     }catch(java.io.InterruptedIOException e){throw e;}
                     catch(Exception err){
                         // Preserve any created file, including partial data, for inspection; never delete automatically.
@@ -743,7 +751,7 @@ public class MainActivity extends Activity {
                     // Durable per-track record before advancing. Storage failure stops the whole queue.
                     saveBatchJournal(j);if(track.getString("state").equals("verified"))success++;
                 }
-                StringBuilder summary=new StringBuilder(BATCH_HEADER);for(int i=0;i<tracks.length();i++){var track=tracks.getJSONObject(i);summary.append(track.optString("row",csv(track.getString("name"))+",,"+csv(track.getString("state").toUpperCase(Locale.US))+",,,,,,,,,\n"));}
+                StringBuilder summary=new StringBuilder(BATCH_HEADER);for(int i=0;i<tracks.length();i++){var track=tracks.getJSONObject(i);String savedRow=track.optString("row",csv(track.getString("name"))+",,"+csv(track.getString("state").toUpperCase(Locale.US))+",,,,,,,,,\n");summary.append(savedRow.endsWith("\n")?savedRow.substring(0,savedRow.length()-1):savedRow).append(",").append(track.optString("deliveryLufs","")).append(",").append(track.optString("deliveryPeak","")).append(",").append(track.optString("deliveryLoudnessCheck","")).append(",").append(track.optString("deliveryShort","")).append(",").append(track.optString("decodedPcmSha","")).append("\n");}
                 String message;
                 try{Uri log=android.provider.DocumentsContract.createDocument(getContentResolver(),folder,"text/csv","SonicWorks batch "+j.getString("stamp")+"-"+runStamp+".csv");if(log==null||protectedUris.contains(log))throw new IOException("CSV unavailable");try(OutputStream stream=getContentResolver().openOutputStream(log,"w")){if(stream==null)throw new IOException("CSV unavailable");stream.write(summary.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}message="CSV saved.";}catch(Exception e){message="CSV not saved: "+e.getMessage();}
                 final String done=success+"/"+tracks.length()+" verified this run • "+skipped+" reused • "+attempted+" attempted • "+(stopBatch?"Stopped. ":"")+message+" Recovery record retained.";

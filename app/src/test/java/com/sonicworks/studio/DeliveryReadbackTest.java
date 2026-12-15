@@ -32,8 +32,44 @@ public class DeliveryReadbackTest {
             assertEquals(w.length,v.bytes());assertEquals(4101,v.frames());assertEquals(rate,v.rate());assertEquals(ch,v.channels());
             for(boolean compatible:new boolean[]{true,false}){
                 byte[] f=flac(a,compatible);DeliveryReadback.Result z=verify(f,a,true);
-                assertEquals(f.length,z.bytes());assertEquals(v.pcmSha256(),z.pcmSha256());assertEquals(v.samplePeakDb(),z.samplePeakDb(),0);
+                assertEquals(f.length,z.bytes());assertEquals(v.pcmSha256(),z.pcmSha256());assertEquals(v.samplePeakDb(),z.samplePeakDb(),0);assertEquals(v.meter(),z.meter());
             }
+        }
+    }
+    @Test public void deliveryMeterMatchesRenderAcrossBlockBoundaries()throws Exception{
+        for(int ch:new int[]{1,2})for(int rate:new int[]{44100,48000,96000}){
+            int frames=rate+33;AudioEngine.Audio a=fixture(ch,frames,rate,false);
+            DeliveryReadback.Result w=verify(wav(a),a,false);
+            assertEquals(AudioEngine.analyse(a,false).lufs(),w.meter().lufs(),.001);
+            assertEquals(ExportGuard.peak(a),w.meter().truePeakDb(),.001);
+            assertFalse(w.meter().shortTrack());
+            assertEquals(w.meter(),verify(flac(a,false),a,true).meter());
+        }
+        for(int n:new int[]{1,17,1023,1024,1039,1040,1041,2047,2050}){
+            float[] x=new float[n];
+            x[n-1]=.83f;if(n>1)x[n-2]=.81f;if(n>1024)x[1024]=.95f;
+            AudioEngine.Audio a=new AudioEngine.Audio(x,48000,1);
+            assertEquals(ExportGuard.peak(a),verify(wav(a),a,false).meter().truePeakDb(),.001);
+        }
+        AudioEngine.Audio shortClip=fixture(1,17,48000,false);
+        assertTrue(verify(wav(shortClip),shortClip,false).meter().shortTrack());
+        AudioEngine.Audio silence=fixture(2,48000,48000,true);
+        assertEquals(-300,verify(wav(silence),silence,false).meter().lufs(),0);
+    }
+    @Test public void independentDeliveryReferenceFixtures()throws Exception{
+        File dir=new File(System.getProperty("user.dir"),"build/delivery-meter-fixtures");
+        dir.mkdirs();
+        for(int rate:new int[]{44100,48000})for(int ch:new int[]{1,2}){
+            int frames=rate*3+19;float[] x=new float[frames*ch];
+            for(int i=0;i<frames;i++)for(int c=0;c<ch;c++){
+                double t=i/(double)rate;
+                x[i*ch+c]=(float)((t<.5?.01:.35)*Math.sin(2*Math.PI*997*t+c*.25)+.08*Math.sin(2*Math.PI*6000*t));
+            }
+            AudioEngine.Audio a=new AudioEngine.Audio(x,rate,ch);
+            byte[] w=wav(a);DeliveryReadback.Result v=verify(w,a,false);
+            String name="delivery-"+rate+"-"+ch;
+            java.nio.file.Files.write(new File(dir,name+".wav").toPath(),w);
+            java.nio.file.Files.writeString(new File(dir,name+".txt").toPath(),v.meter().lufs()+" "+v.meter().truePeakDb());
         }
     }
     @Test public void rejectsChangedHeaderSamplesTruncationAndTrailingData()throws Exception{

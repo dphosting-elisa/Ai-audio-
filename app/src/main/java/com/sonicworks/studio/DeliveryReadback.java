@@ -11,7 +11,7 @@ import java.util.Random;
  * the WAV and FLAC subset emitted by the existing writers, not arbitrary imports.
  */
 final class DeliveryReadback {
-    record Result(long bytes, String pcmSha256, double samplePeakDb, int rate, int channels, int frames) {}
+    record Result(long bytes, String pcmSha256, double samplePeakDb, int rate, int channels, int frames, DeliveryMeter.Result meter) {}
     private static IOException bad(String s) { return new IOException("Delivery read-back: " + s); }
     private static void require(boolean yes, String message) throws IOException { if (!yes) throw bad(message); }
     private static MessageDigest digest(String type) throws IOException {
@@ -29,8 +29,9 @@ final class DeliveryReadback {
         final Random rng=new Random(0x534f4e49);
         final MessageDigest sha=digest("SHA-256"), md5=digest("MD5");
         final byte[] buffer=new byte[65535];
+        final DeliveryMeter meter;
         int pos,index,peak;
-        Pcm(AudioEngine.Audio a,boolean f)throws IOException { expected=a;flac=f; }
+        Pcm(AudioEngine.Audio a,boolean f)throws IOException { expected=a;flac=f;meter=new DeliveryMeter(a.rate(),a.channels()); }
         void put(int value)throws IOException {
             if((index&65535)==0)AudioEngine.interrupt();
             require(index<expected.pcm().length,"extra decoded samples");
@@ -43,7 +44,7 @@ final class DeliveryReadback {
             int want=(int)Math.max(-8388608,Math.min(8388607,Math.rint(q)));
             if(value!=want)throw bad("quantized PCM mismatch at sample "+index);
             require(value>=-8388608&&value<=8388607,"decoded sample outside 24-bit range");
-            peak=Math.max(peak,Math.abs(value));index++;
+            meter.put(value);peak=Math.max(peak,Math.abs(value));index++;
             buffer[pos++]=(byte)value;buffer[pos++]=(byte)(value>>8);buffer[pos++]=(byte)(value>>16);
             if(pos==buffer.length)flush();
         }
@@ -52,7 +53,7 @@ final class DeliveryReadback {
             require(index==expected.pcm().length,"decoded sample count differs");
             flush();
             if(streamMd5!=null)require(MessageDigest.isEqual(streamMd5,md5.digest()),"FLAC STREAMINFO MD5 mismatch");
-            return new Result(bytes,hex(sha.digest()),peak==0?-300:20*Math.log10(peak/8388608.0),expected.rate(),expected.channels(),expected.frames());
+            return new Result(bytes,hex(sha.digest()),peak==0?-300:20*Math.log10(peak/8388608.0),expected.rate(),expected.channels(),expected.frames(),meter.finish());
         }
     }
     static Result verify(InputStream source,AudioEngine.Audio expected,boolean flac)throws IOException {
