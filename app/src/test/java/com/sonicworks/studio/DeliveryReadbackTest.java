@@ -69,7 +69,7 @@ public class DeliveryReadbackTest {
             byte[] w=wav(a);DeliveryReadback.Result v=verify(w,a,false);
             String name="delivery-"+rate+"-"+ch;
             java.nio.file.Files.write(new File(dir,name+".wav").toPath(),w);
-            java.nio.file.Files.writeString(new File(dir,name+".txt").toPath(),v.meter().lufs()+" "+v.meter().truePeakDb());
+            java.nio.file.Files.write(new File(dir,name+".txt").toPath(),(v.meter().lufs()+" "+v.meter().truePeakDb()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
     @Test public void rejectsChangedHeaderSamplesTruncationAndTrailingData()throws Exception{
