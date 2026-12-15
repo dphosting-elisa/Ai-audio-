@@ -39,8 +39,12 @@ final class DeliveryMeter {
         for(int c=0;c<channels;c++){shelf[c]=AudioEngine.kShelf(rate);high[c]=AudioEngine.kHighPass(rate);}
     }
     void put(int pcm)throws IOException{
+        putSample(pcm/8388608.0);
+    }
+    // Float codec decode may legitimately exceed full scale. Never clamp for measurement.
+    void putSample(double x)throws IOException{
         if(finished)throw new IOException("Delivery meter already finalized");
-        double x=pcm/8388608.0;
+        if(!Double.isFinite(x)||Math.abs(x)>16)throw new IOException("Invalid codec PCM");
         peak=Math.max(peak,Math.abs(x));buffer[channel][pos]=x;
         double y=high[channel].tick(shelf[channel].tick(x));weighted+=y*y;
         if(++channel==channels){

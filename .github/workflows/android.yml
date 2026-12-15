@@ -46,6 +46,13 @@ jobs:
         run: |
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           python3 scripts/compare-meters.py
+      - name: FFmpeg AAC and MP3 reference round trips
+        run: python3 scripts/codec-reference.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-codec-reference
+          path: codec-reference.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: studio-meter-validation
@@ -53,7 +60,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v0.44.0-test
+          name: SonicWorks-Studio-v0.45.0-test
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
