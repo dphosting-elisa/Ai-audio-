@@ -19,6 +19,7 @@ final class StreamingCodecCheck {
     private record Decoded(String name,int encoding,CodecMetrics.Result metrics,CodecAlignment.Result aligned) {}
     static final class Control {
         volatile boolean cancelled;
+        ReleaseSummary.Codec summary;
         final java.util.function.Consumer<String> progress;
         Control(java.util.function.Consumer<String> progress){this.progress=progress;}
         void check()throws IOException{AudioEngine.interrupt();if(cancelled)throw new InterruptedIOException("Codec check cancelled");}
@@ -29,7 +30,7 @@ final class StreamingCodecCheck {
         StringBuilder out=new StringBuilder("STREAMING CODEC INTELLIGENCE • advisory only\nFull selected render at native rate. Android encoder uses rounded 16-bit PCM; bundled LAME uses normalized float PCM. Full-decode safety includes delay/padding; aligned comparisons only when two prefix anchors agree. Spectral/attack statistics are not listening scores. No streaming-service simulation or certification.");
         control.update("Measuring lossless master…");CodecMetrics.Result base=CodecMetrics.measure(a,control);
         out.append(String.format(Locale.US,"\nLossless render: %.3f LUFS; %.3f dBTP (estimate); %,d frames; ceiling %.2f dBTP",base.meter().lufs(),base.meter().truePeakDb(),base.frames(),ceiling));
-        int completed=0,floatCount=0,independent=0;double maxPeak=-300;long rails=0,overs=0;
+        int completed=0,floatCount=0,independent=0,alignedCount=0;double maxPeak=-300;long rails=0,overs=0,interpolated=0;
         for(String mime:new String[]{"audio/mp4a-latm","audio/mpeg"}){
             boolean aac=mime.equals("audio/mp4a-latm");
             for(int bitrate:aac?new int[]{128000,256000}:new int[]{128000,320000}){
@@ -61,11 +62,12 @@ final class StreamingCodecCheck {
                     out.append(String.format(Locale.US,"\nEncoder: %s; measured container bitrate %.1f kb/s; output format bitrate %s\nDecoder: %s; PCM %s\n",e.name(),e.bytes()*8.0/a.seconds()/1000,e.actualBitrate()>0?String.valueOf(e.actualBitrate()/1000)+" kb/s":"not reported",z.name(),z.encoding()==AudioFormat.ENCODING_PCM_FLOAT?"float":"16-bit integer"));
                     out.append(CodecMetrics.describe(base,z.metrics(),ceiling,z.encoding()==AudioFormat.ENCODING_PCM_FLOAT,a.rate()));
                     if(z.aligned()!=null){
+                        alignedCount++;
                         out.append(String.format(Locale.US,"\nAligned comparison: +%d leading frames (%.3f ms), full source-length overlap; tail excluded. Two prefix anchors; not proof of whole-track synchronization.\n",z.aligned().delay(),1000.0*z.aligned().delay()/a.rate()));
                         CodecMetrics.Result m=z.aligned().metrics();
                         out.append(String.format(Locale.US,"Aligned loudness %.3f LUFS; correlation %.4f; high-pass energy share %.3f%%; attack crest %.2f dB.",m.meter().lufs(),m.correlation(),m.highShare()*100,m.attack()));
                     }else out.append("\nAligned comparison unavailable: insufficient unique prefix agreement or complete overlap; raw safety metrics retained.");
-                    maxPeak=Math.max(maxPeak,z.metrics().meter().truePeakDb());rails+=z.metrics().rails();overs+=z.metrics().overs();
+                    maxPeak=Math.max(maxPeak,z.metrics().meter().truePeakDb());rails+=z.metrics().rails();overs+=z.metrics().overs();interpolated+=z.metrics().interpolatedOvers();
                     if(z.encoding()==AudioFormat.ENCODING_PCM_FLOAT)floatCount++;
                     completed++;
                 }catch(InterruptedIOException stop){throw stop;}
@@ -82,6 +84,8 @@ final class StreamingCodecCheck {
             if(rails>0||overs>0)out.append("\nInvestigate observed rail/over events before accepting headroom advice.");
             if(floatCount<completed||completed<4)out.append("\nIncomplete/limited decoder coverage; headroom advice is provisional.");
         }
+        control.summary=new ReleaseSummary.Codec(completed,independent,alignedCount,maxPeak,rails,overs,interpolated);
+        out.append("\n").append(control.summary.describe(ceiling));
         return out.append("\nNo changes made to the lossless render.").toString();
     }
     private static void check(long last,Control control)throws IOException{
