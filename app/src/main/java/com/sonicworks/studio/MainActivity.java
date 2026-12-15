@@ -34,7 +34,9 @@ public class MainActivity extends Activity {
     private String fileName="No recording loaded", mode="Auto Studio";
     private String releaseEvidence="",wavEvidence="NOT RUN",flacEvidence="NOT RUN";
     private AudioEngine.Audio evidenceAudio;
-    private Button copyRelease,copyBatch,closeRecording;
+    private Button copyRelease,copyBatch,closeRecording,freshSession;
+    private android.os.Binder resetLifetime;
+    private boolean resetPickerPending;
     private void resetReleaseEvidence(AudioEngine.Audio a){evidenceAudio=a;releaseEvidence="NOT RUN";wavEvidence=flacEvidence="NOT RUN";}
     private String shortReleaseReport(){return ReportIdentity.header(fileName,sourceHash,source,applied)+"\n\nRELEASE VALIDATION SUMMARY (advisory; not certified)\n"+format(rendered.after())+"\n\n"+releaseEvidence+"\nWAV delivery: "+wavEvidence+"\nFLAC delivery: "+flacEvidence+"\nListening approval: not measured.";}
     private boolean busy=false,master=false,setting=false,closed=false;
@@ -46,7 +48,10 @@ public class MainActivity extends Activity {
     private int position=0;
     private final Runnable ticker=new Runnable(){public void run(){if(closed)return;refreshTransport();handler.postDelayed(this,150);}};
 
-    @Override public void onCreate(Bundle b){super.onCreate(b);build();worker.execute(()->DiskPcmStore.cleanupOld(getCacheDir(),System.currentTimeMillis()));handler.post(ticker);}
+    @Override public void onCreate(Bundle b){super.onCreate(b);build();worker.execute(()->DiskPcmStore.cleanupOld(getCacheDir(),System.currentTimeMillis()));handler.post(ticker);
+        if(b==null&&getIntent().getBooleanExtra(SessionResetActivity.OPEN_PICKER,false)){resetPickerPending=true;getIntent().removeExtra(SessionResetActivity.OPEN_PICKER);}
+    }
+    @Override protected void onPostResume(){super.onPostResume();if(resetPickerPending){resetPickerPending=false;handler.post(()->{if(!closed&&!busy&&source==null)pickAudio(1,false);});}}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private GradientDrawable shape(int c,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));if(border!=0)d.setStroke(dp(1),border);return d;}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -74,7 +79,7 @@ public class MainActivity extends Activity {
         LinearLayout head=row();LinearLayout names=column();add(names,text("SONICWORKS",25,TEXT,true),-2);add(names,text("STUDIO  /  OFFLINE AUDIO ENGINE",11,ACCENT,true),-2);head.addView(names,new LinearLayout.LayoutParams(0,-2,1));TextView version=text(ReportIdentity.VERSION+" RC",11,MUTED,true);head.addView(version);add(shell,head,-2);gap(shell,10);LinearLayout nav=row();String[] labels={"Studio","Editor","Analysis","Export"};for(int i=0;i<labels.length;i++){final int index=i;Button tab=button(labels[i],false,()->showPage(index));controls.remove(tab);tabs.add(tab);weight(nav,tab);}add(shell,nav,-2);gap(shell,5);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout studio=column(),editor=column(),analysis=column(),delivery=column();for(LinearLayout page:new LinearLayout[]{studio,editor,analysis,delivery}){pages.add(page);add(root,page,-2);}LinearLayout p=panel(studio,"SOURCE & TRANSPORT");
         title=text(fileName,18,TEXT,true);title.setMaxLines(2);add(p,title,-2);subtitle=text("Import WAV, FLAC or supported audio",12,MUTED,false);add(p,subtitle,-2);gap(p,12);
-        open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);closeRecording=button("Save & close recording",false,this::confirmCloseRecording);add(p,closeRecording,46);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);gap(p,6);resumeProjectRender=button("Re-render recovered project",false,this::resumeProjectRender);add(p,resumeProjectRender,46);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
+        open=button("Open audio",true,this::pick);add(p,open,48);gap(p,8);closeRecording=button("Save & close recording",false,this::confirmCloseRecording);add(p,closeRecording,46);gap(p,8);freshSession=button("Fresh Studio session",false,this::confirmFreshSession);add(p,freshSession,46);gap(p,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(p,project,48);gap(p,6);resumeProjectRender=button("Re-render recovered project",false,this::resumeProjectRender);add(p,resumeProjectRender,46);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(p,checkpointLabel,-2);gap(p,12);
         wave=new WaveView();add(p,wave,136);gap(p,5);
         seek=new SeekBar(this);seek.setMax(10000);seek.setThumbTintList(ColorStateList.valueOf(ACCENT));seek.setProgressTintList(ColorStateList.valueOf(ACCENT));seek.setContentDescription("Playback position");add(p,seek,32);controls.add(seek);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user)seekFraction(v/10000.0);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
@@ -226,7 +231,7 @@ public class MainActivity extends Activity {
         default:return "Balanced automatic tonal, resonance, dynamics and peak assessment.";
     }}
     private void showPage(int index){for(int i=0;i<pages.size();i++){pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);Button b=tabs.get(i);b.setBackground(shape(i==index?ACCENT:0xff263342,10,0));b.setTextColor(i==index?BG:TEXT);}if(studioScroll!=null)studioScroll.scrollTo(0,0);}
-    private void enable(){for(View v:controls){boolean enabled=!busy&&(source!=null||v==open);v.setEnabled(enabled);v.setAlpha(enabled?1f:.46f);}if(loopButton!=null){loopButton.setEnabled(!busy&&loopStart>=0);loopButton.setAlpha(loopButton.isEnabled()?1f:.46f);}if(timelineStudio!=null&&timelineAnalysis!=null){boolean mapped=!busy&&rendered!=null&&!rendered.timeline().isEmpty();for(Button b:new Button[]{timelineStudio,timelineAnalysis}){b.setEnabled(mapped);b.setAlpha(mapped?1f:.46f);b.setText(mapped?"Correction timeline / audition ("+rendered.timeline().size()+")":"Correction timeline / audition");}}ab.setEnabled(!busy&&rendered!=null);ab.setAlpha(ab.isEnabled()?1f:.46f);alternateButton.setEnabled(!busy&&alternateStorage!=null);exportAlternate.setEnabled(!busy&&alternateStorage!=null);exportAlternate.setAlpha(exportAlternate.isEnabled()?1f:.46f);alternateButton.setAlpha(alternateButton.isEnabled()?1f:.46f);export.setEnabled(!busy&&rendered!=null);export.setAlpha(export.isEnabled()?1f:.46f);if(codecCheck!=null){codecCheck.setEnabled(!busy&&rendered!=null);codecCheck.setAlpha(codecCheck.isEnabled()?1f:.46f);}if(copyRelease!=null){copyRelease.setEnabled(!busy&&rendered!=null&&evidenceAudio==rendered.audio());copyRelease.setAlpha(copyRelease.isEnabled()?1f:.46f);}if(releaseCheck!=null){releaseCheck.setEnabled(!busy&&rendered!=null);releaseCheck.setAlpha(releaseCheck.isEnabled()?1f:.46f);}if(codecCancel!=null){boolean running=codecControl!=null&&!codecControl.cancelled;codecCancel.setEnabled(running);codecCancel.setAlpha(running?1f:.46f);}undoButton.setEnabled(!busy&&!undo.isEmpty());undoButton.setAlpha(undoButton.isEnabled()?1f:.46f);redoButton.setEnabled(!busy&&!redo.isEmpty());redoButton.setAlpha(redoButton.isEnabled()?1f:.46f);
+    private void enable(){for(View v:controls){boolean enabled=!busy&&(source!=null||v==open||v==freshSession);v.setEnabled(enabled);v.setAlpha(enabled?1f:.46f);}if(loopButton!=null){loopButton.setEnabled(!busy&&loopStart>=0);loopButton.setAlpha(loopButton.isEnabled()?1f:.46f);}if(timelineStudio!=null&&timelineAnalysis!=null){boolean mapped=!busy&&rendered!=null&&!rendered.timeline().isEmpty();for(Button b:new Button[]{timelineStudio,timelineAnalysis}){b.setEnabled(mapped);b.setAlpha(mapped?1f:.46f);b.setText(mapped?"Correction timeline / audition ("+rendered.timeline().size()+")":"Correction timeline / audition");}}ab.setEnabled(!busy&&rendered!=null);ab.setAlpha(ab.isEnabled()?1f:.46f);alternateButton.setEnabled(!busy&&alternateStorage!=null);exportAlternate.setEnabled(!busy&&alternateStorage!=null);exportAlternate.setAlpha(exportAlternate.isEnabled()?1f:.46f);alternateButton.setAlpha(alternateButton.isEnabled()?1f:.46f);export.setEnabled(!busy&&rendered!=null);export.setAlpha(export.isEnabled()?1f:.46f);if(codecCheck!=null){codecCheck.setEnabled(!busy&&rendered!=null);codecCheck.setAlpha(codecCheck.isEnabled()?1f:.46f);}if(copyRelease!=null){copyRelease.setEnabled(!busy&&rendered!=null&&evidenceAudio==rendered.audio());copyRelease.setAlpha(copyRelease.isEnabled()?1f:.46f);}if(releaseCheck!=null){releaseCheck.setEnabled(!busy&&rendered!=null);releaseCheck.setAlpha(releaseCheck.isEnabled()?1f:.46f);}if(codecCancel!=null){boolean running=codecControl!=null&&!codecControl.cancelled;codecCancel.setEnabled(running);codecCancel.setAlpha(running?1f:.46f);}undoButton.setEnabled(!busy&&!undo.isEmpty());undoButton.setAlpha(undoButton.isEnabled()?1f:.46f);redoButton.setEnabled(!busy&&!redo.isEmpty());redoButton.setAlpha(redoButton.isEnabled()?1f:.46f);
         referenceApply.setEnabled(!busy&&sourceScan!=null&&referenceScan!=null);referenceApply.setAlpha(referenceApply.isEnabled()?1f:.46f);referenceAdvanced.setEnabled(referenceApply.isEnabled());referenceAdvanced.setAlpha(referenceAdvanced.isEnabled()?1f:.46f);if(preferRender!=null)preferRender.setEnabled(!busy&&rendered!=null&&!auditionAlternate);if(preferredMode!=null)preferredMode.setEnabled(!busy&&source!=null&&preferenceMap().length()>0);
         resumeProjectRender.setEnabled(!busy&&recoveredRequest!=null&&source!=null);resumeProjectRender.setAlpha(resumeProjectRender.isEnabled()?1f:.46f);pcmStorageTest.setEnabled(!busy);pcmStorageTest.setAlpha(pcmStorageTest.isEnabled()?1f:.46f);largePcmTest.setEnabled(!busy);largePcmTest.setAlpha(largePcmTest.isEnabled()?1f:.46f);
         checkpointOpen.setEnabled(!busy&&recentProjects().length()>0);checkpointOpen.setAlpha(checkpointOpen.isEnabled()?1f:.46f);checkpointSave.setEnabled(!busy&&source!=null&&sourceHash!=null);checkpointSave.setAlpha(checkpointSave.isEnabled()?1f:.46f);
@@ -235,12 +240,12 @@ public class MainActivity extends Activity {
         for(Button bb:new Button[]{restorationControls,capacityButton}){bb.setEnabled(!busy);bb.setAlpha(bb.isEnabled()?1f:.46f);}
         if(source==null&&!busy){for(View v:new View[]{modePicker,strength,target,ceiling,exportFormat,batchModePicker}){v.setEnabled(true);v.setAlpha(1f);}}}
     private void setBusy(boolean b,String message){busy=b;status.setText(message);progress.setVisibility(b?View.VISIBLE:View.GONE);progress.setIndeterminate(true);if(b){pause();title.setText(fileName+" • processing");Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}else title.setText(fileName);enable();}
-    private void error(Throwable t){if(reportSummary!=null)reportSummary.setText(rendered==null?"Operation failed; no new result.":"Operation failed; last successful render retained.");if(report!=null)report.setVisibility(View.VISIBLE);if(rendered!=null)report.setText("Last successful selected render retained.\n"+rendered.report()+"\nAlternate currently "+(alternateStorage!=null?"available.":"unavailable."));setBusy(false,"Operation failed: "+(t.getMessage()==null?t.getClass().getSimpleName():t.getMessage()));new AlertDialog.Builder(this).setTitle("Audio operation failed").setMessage(status.getText()).setPositiveButton("OK",null).show();}
+    private void error(Throwable t){if(reportSummary!=null)reportSummary.setText(rendered==null?"Operation failed; no new result.":"Operation failed; last successful render retained.");if(report!=null)report.setVisibility(View.VISIBLE);if(rendered!=null)report.setText("Last successful selected render retained.\n"+rendered.report()+"\nAlternate currently "+(alternateStorage!=null?"available.":"unavailable."));setBusy(false,"Operation failed: "+(t.getMessage()==null?t.getClass().getSimpleName():t.getMessage()));AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("Audio operation failed").setMessage(status.getText()).setPositiveButton("OK",null);if(t instanceof AudioEngine.MemoryAdmissionException&&source==null)dialog.setNeutralButton("Fresh session",(d,w)->requestFreshSession(true));dialog.show();}
     private void pick(){
         if(busy)return;
         if(source==null){pickAudio(1,false);return;}
         new AlertDialog.Builder(this).setTitle("Open another recording")
-            .setMessage("Save and close the current recording first to release its processing buffers, or keep it loaded until the new import succeeds. Export any master you want to keep before closing. Saved project settings are recoverable; in-memory masters and undo history are not.")
+            .setMessage("Save the current project and start a fresh Studio process before choosing the next recording, or keep the current recording loaded until the new import succeeds. Export any master you want to keep before closing. Saved project settings are recoverable; in-memory masters and undo history are not.")
             .setNegativeButton("Cancel",null)
             .setNeutralButton("Keep loaded",(d,w)->pickAudio(1,false))
             .setPositiveButton("Save & open next",(d,w)->closeStudioRecording(true)).show();
@@ -283,9 +288,47 @@ public class MainActivity extends Activity {
             try{
                 BatchMemory.Snapshot reclaimed=BatchMemory.reclaim(before,true);
                 String message=String.format(Locale.US,"Recording closed. Available Java heap %.1f → %.1f MiB. GC requested; not guaranteed.",before/1048576.0,reclaimed.after()/1048576.0);
-                runOnUiThread(()->{if(!closed){setBusy(false,message);checkpointLabel.setText(message+" Recent projects retained.");if(openNext)pickAudio(1,false);}});
-            }catch(Exception e){runOnUiThread(()->{if(!closed){setBusy(false,"Recording closed; memory check incomplete.");if(openNext)pickAudio(1,false);}});}
+                runOnUiThread(()->{if(!closed){setBusy(false,message);checkpointLabel.setText(message+" Recent projects retained.");if(openNext)requestFreshSession(true);}});
+            }catch(Exception e){runOnUiThread(()->{if(!closed){setBusy(false,"Recording closed; memory check incomplete.");if(openNext)requestFreshSession(true);}});}
         });
+    }
+    private void confirmFreshSession(){
+        if(busy)return;
+        new AlertDialog.Builder(this).setTitle("Start fresh Studio session?")
+            .setMessage(source==null?"Reopens Studio in a new process to reclaim the old process heap. Saved projects and exports remain.":"Saves project settings, closes this recording and reopens Studio in a new process. Export any master you want to keep first; in-memory audio and undo history are not saved.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Fresh session",(d,w)->{if(source!=null)closeStudioRecording(true);else requestFreshSession(true);}).show();
+    }
+    /** Only our own process exits, after a non-exported reset Activity is in the foreground. */
+    private void requestFreshSession(boolean openPicker){
+        if(busy||source!=null||closed||resetLifetime!=null)return;
+        setBusy(true,"Starting a fresh Studio process…");
+        android.os.Binder lifetime=new android.os.Binder();
+        resetLifetime=lifetime;
+        android.os.ResultReceiver receiver=new android.os.ResultReceiver(handler){
+            @Override protected void onReceiveResult(int code,Bundle ignored){
+                if(code!=SessionResetActivity.READY||resetLifetime!=lifetime||closed)return;
+                // Drain earlier work (including import finally blocks) before ending the process.
+                worker.execute(()->runOnUiThread(()->{
+                    if(resetLifetime!=lifetime||closed)return;
+                    releasePlayer();clearAlternateAndMonitor();delete(originalPreview);delete(masterPreview);
+                    closed=true;handler.removeCallbacks(ticker);
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                }));
+            }
+        };
+        Bundle handoff=new Bundle();handoff.putBinder(SessionResetActivity.LIFETIME,lifetime);
+        handoff.putParcelable(SessionResetActivity.RECEIVER,receiver);
+        handoff.putBoolean(SessionResetActivity.OPEN_PICKER,openPicker);
+        Intent intent=new Intent(this,SessionResetActivity.class);
+        intent.putExtra(SessionResetActivity.HANDOFF,handoff);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        try{startActivity(intent);}
+        catch(RuntimeException failed){resetLifetime=null;setBusy(false,"Fresh-session launch failed. Force stop SonicWorks in Android settings and reopen.");return;}
+        // If the reset Activity could not acknowledge, do not leave the Studio locked.
+        handler.postDelayed(()->{
+            if(resetLifetime==lifetime&&!closed){resetLifetime=null;setBusy(false,"Fresh-session handoff did not complete. Retry or force stop and reopen.");}
+        },20000);
     }
     private void pickAudio(int request,boolean multi){if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","application/octet-stream"});i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multi);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,request);}
     private void checkStreamingCodecs(boolean combined){
