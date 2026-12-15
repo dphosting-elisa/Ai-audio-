@@ -31,7 +31,11 @@ final class DeliveryMeter {
     private int pos=LEFT,channel,remaining,frames;
     private double weighted,peak;
     private boolean finished;
-    DeliveryMeter(int rate,int channels){
+    private final boolean trackEvents;
+    private long scanned,interpolatedOvers;private double peakFrame=-1,firstInterpolatedOver=-1;
+    DeliveryMeter(int rate,int channels){this(rate,channels,false);}
+    DeliveryMeter(int rate,int channels,boolean trackEvents){
+        this.trackEvents=trackEvents;
         if(rate<=0||channels<1||channels>2)throw new IllegalArgumentException("Unsupported delivery layout");
         this.channels=channels;hop=Math.max(1,Math.round(rate/10f));remaining=hop;
         shelf=new AudioEngine.Biquad[channels];high=new AudioEngine.Biquad[channels];
@@ -45,7 +49,8 @@ final class DeliveryMeter {
     void putSample(double x)throws IOException{
         if(finished)throw new IOException("Delivery meter already finalized");
         if(!Double.isFinite(x)||Math.abs(x)>16)throw new IOException("Invalid codec PCM");
-        peak=Math.max(peak,Math.abs(x));buffer[channel][pos]=x;
+        double abs=Math.abs(x);if(trackEvents&&abs>peak)peakFrame=frames;
+        peak=Math.max(peak,abs);buffer[channel][pos]=x;
         double y=high[channel].tick(shelf[channel].tick(x));weighted+=y*y;
         if(++channel==channels){
             channel=0;frames++;
@@ -64,17 +69,26 @@ final class DeliveryMeter {
             for(double[] b:buffer){
                 double local=0;
                 for(int i=base;i<end+LEFT+RIGHT;i++)local=Math.max(local,Math.abs(b[i]));
-                if(PeakSearch.boundedBy(local,BOUNDS,peak))continue;
+                if(PeakSearch.boundedBy(local,BOUNDS,trackEvents?Math.min(peak,1):peak))continue;
                 double tail=local*BOUNDS.tail+local*1e-12+1e-30;
                 for(int i=base;i<end;i++){
-                    if(Math.abs(b[i+LEFT])*BOUNDS.center+Math.abs(b[i+LEFT+1])*BOUNDS.next+tail<=peak)continue;
+                    if(Math.abs(b[i+LEFT])*BOUNDS.center+Math.abs(b[i+LEFT+1])*BOUNDS.next+tail<=(trackEvents?Math.min(peak,1):peak))continue;
                     double a=0,c=0,d=0;
                     for(int t=0;t<TAPS;t++){double v=b[i+t];a+=v*K[0][t];c+=v*K[1][t];d+=v*K[2][t];}
-                    peak=Math.max(peak,Math.max(Math.abs(a),Math.max(Math.abs(c),Math.abs(d))));
+                    if(trackEvents){recordPhase(a,scanned+i+.25);recordPhase(c,scanned+i+.5);recordPhase(d,scanned+i+.75);}
+                    else peak=Math.max(peak,Math.max(Math.abs(a),Math.max(Math.abs(c),Math.abs(d))));
                 }
             }
         }
+        scanned+=count;
     }
+    private void recordPhase(double value,double frame){
+        double abs=Math.abs(value);if(abs>peak){peak=abs;peakFrame=frame;}
+        if(abs>1){interpolatedOvers++;if(firstInterpolatedOver<0||frame<firstInterpolatedOver)firstInterpolatedOver=frame;}
+    }
+    double peakFrame(){return peakFrame;}
+    long interpolatedOvers(){return interpolatedOvers;}
+    double firstInterpolatedOver(){return firstInterpolatedOver;}
     private double window(int i){return (bins.get(i)+bins.get(i-1)+bins.get(i-2)+bins.get(i-3))/4;}
     Result finish()throws IOException{
         if(finished||channel!=0||frames==0)throw new IOException("Incomplete delivery meter");

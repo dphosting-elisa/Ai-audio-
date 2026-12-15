@@ -29,7 +29,7 @@ final class StreamingCodecCheck {
         StringBuilder out=new StringBuilder("STREAMING CODEC INTELLIGENCE • advisory only\nFull selected render at native rate. Android encoder uses rounded 16-bit PCM; bundled LAME uses normalized float PCM. Full-decode safety includes delay/padding; aligned comparisons only when two prefix anchors agree. Spectral/attack statistics are not listening scores. No streaming-service simulation or certification.");
         control.update("Measuring lossless master…");CodecMetrics.Result base=CodecMetrics.measure(a,control);
         out.append(String.format(Locale.US,"\nLossless render: %.3f LUFS; %.3f dBTP (estimate); %,d frames; ceiling %.2f dBTP",base.meter().lufs(),base.meter().truePeakDb(),base.frames(),ceiling));
-        int completed=0,floatCount=0;double maxPeak=-300;long rails=0,overs=0;
+        int completed=0,floatCount=0,independent=0;double maxPeak=-300;long rails=0,overs=0;
         for(String mime:new String[]{"audio/mp4a-latm","audio/mpeg"}){
             boolean aac=mime.equals("audio/mp4a-latm");
             for(int bitrate:aac?new int[]{128000,256000}:new int[]{128000,320000}){
@@ -49,7 +49,15 @@ final class StreamingCodecCheck {
                     if(nativeMp3){NativeMp3.write(file,a,bitrate,control);e=new Encoded(name,bitrate,file.length());}
                     else e=encode(a,fmt,name,file,aac,control);
                     control.update("Decoding "+label+"…");
-                    Decoded z=decode(file,a,control);
+                    Decoded z;
+                    try{
+                        NativeFloatDecoder.Result n=NativeFloatDecoder.decode(file,a,control);
+                        z=new Decoded("FFmpeg 7.1.3 independent float",AudioFormat.ENCODING_PCM_FLOAT,n.metrics(),n.aligned());independent++;
+                    }catch(InterruptedIOException stop){throw stop;}
+                    catch(IOException|RuntimeException|LinkageError unavailable){
+                        out.append("\nIndependent decoder unavailable/failed: ").append(unavailable.getMessage()).append("; using Android fallback.");
+                        z=decode(file,a,control);
+                    }
                     out.append(String.format(Locale.US,"\nEncoder: %s; measured container bitrate %.1f kb/s; output format bitrate %s\nDecoder: %s; PCM %s\n",e.name(),e.bytes()*8.0/a.seconds()/1000,e.actualBitrate()>0?String.valueOf(e.actualBitrate()/1000)+" kb/s":"not reported",z.name(),z.encoding()==AudioFormat.ENCODING_PCM_FLOAT?"float":"16-bit integer"));
                     out.append(CodecMetrics.describe(base,z.metrics(),ceiling,z.encoding()==AudioFormat.ENCODING_PCM_FLOAT,a.rate()));
                     if(z.aligned()!=null){
@@ -65,14 +73,14 @@ final class StreamingCodecCheck {
                 finally{if(file!=null&&!file.delete())out.append("\nTemporary codec file cleanup failed: ").append(file.getName());}
             }
         }
-        out.append("\n\nCODEC SUMMARY\nCompleted profiles: ").append(completed).append("/4; float decoded: ").append(floatCount).append(". Unavailable/failed profiles are not passes.");
+        out.append("\n\nCODEC SUMMARY\nCompleted profiles: ").append(completed).append("/4; float decoded: ").append(floatCount).append("; independent float: ").append(independent).append("/4. Unavailable/failed profiles are not passes.");
         if(completed>0){
             out.append(String.format(Locale.US,"\nWorst measured decoded peak %.3f dBTP; near-rail samples %,d; >1 samples %,d.",maxPeak,rails,overs));
             double extra=Math.max(0,maxPeak-ceiling);
             out.append(extra>0?String.format(Locale.US,"\nEstimated additional headroom %.2f dB (plus margin; re-test after adjustment).",extra):
                 "\nNo additional attenuation indicated by measured peak versus selected ceiling.");
             if(rails>0||overs>0)out.append("\nInvestigate observed rail/over events before accepting headroom advice.");
-            if(floatCount<completed)out.append("\nInteger decode limits clipping certainty; headroom advice is provisional.");
+            if(floatCount<completed||completed<4)out.append("\nIncomplete/limited decoder coverage; headroom advice is provisional.");
         }
         return out.append("\nNo changes made to the lossless render.").toString();
     }

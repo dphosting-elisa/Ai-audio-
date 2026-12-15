@@ -7,7 +7,7 @@ import java.util.Locale;
 /** Streaming advisory metrics; no modification, normalization or perceptual quality score. */
 final class CodecMetrics {
     record Result(DeliveryMeter.Result meter,long frames,double samplePeak,long rails,long overs,
-                  double correlation,double highShare,double attack,long peakFrame,long firstRailFrame,long firstOverFrame) {}
+                  double correlation,double highShare,double attack,long peakFrame,long firstRailFrame,long firstOverFrame,double truePeakFrame,long interpolatedOvers,double firstInterpolatedOver) {}
     private final int ch,block;
     private final DeliveryMeter meter;
     private final AudioEngine.Biquad[] hp;
@@ -15,7 +15,7 @@ final class CodecMetrics {
     private int channel,blockFrames;private long frames,rails,overs,peakFrame,firstRailFrame=-1,firstOverFrame=-1;
     private double peak,power,highPower,l,r,l2,r2,lr,blockPower,blockPeak,maxRms;
     CodecMetrics(int rate,int ch){
-        this.ch=ch;block=Math.max(1,rate/50);meter=new DeliveryMeter(rate,ch);
+        this.ch=ch;block=Math.max(1,rate/50);meter=new DeliveryMeter(rate,ch,true);
         hp=new AudioEngine.Biquad[ch];
         for(int c=0;c<ch;c++)hp[c]=QualityIntelligence.highpass(rate,Math.min(8000,rate*.4));
     }
@@ -43,7 +43,7 @@ final class CodecMetrics {
         for(int i=0;i<rms.size();i++)if(rms.get(i)>Math.max(1e-12,maxRms*.0316228))active[n++]=crest.get(i);
         return new Result(meter.finish(),frames,AudioEngine.db(peak),rails,overs,
             ch==1?1:l2*r2>0?lr/Math.sqrt(l2*r2):0,power>1e-20?highPower/power:0,
-            QualityIntelligence.percentile(active,n,.9),peakFrame,firstRailFrame,firstOverFrame);
+            QualityIntelligence.percentile(active,n,.9),peakFrame,firstRailFrame,firstOverFrame,meter.peakFrame(),meter.interpolatedOvers(),meter.firstInterpolatedOver());
     }
     static Result measure(AudioEngine.Audio a)throws IOException{
         CodecMetrics m=new CodecMetrics(a.rate(),a.channels());
@@ -66,7 +66,8 @@ final class CodecMetrics {
         return String.format(Locale.US,
             "Decoded: %,d frames (delta %+d; includes codec delay/padding), %.3f LUFS, sample peak %.3f dBFS, estimated TP %.3f dBTP (%+.3f dB)\nLoudness change: %s; near-rail samples %,d; observed >1 samples %,d\nStereo correlation %.4f → %.4f; high-pass %.0f Hz energy share %.3f%% → %.3f%%; active 20 ms attack crest p90 %.2f → %.2f dB\n%s",
             decoded.frames(),decoded.frames()-base.frames(),decoded.meter().lufs(),decoded.samplePeak(),tp,delta,loud,decoded.rails(),decoded.overs(),
-            base.correlation(),decoded.correlation(),Math.min(8000,rate*.4),base.highShare()*100,decoded.highShare()*100,base.attack(),decoded.attack(),risk)+String.format(Locale.US,"\nDecoded sample maximum at %.3f s; first near rail %s; first >1 %s.",decoded.peakFrame()/(double)rate,time(decoded.firstRailFrame(),rate),time(decoded.firstOverFrame(),rate));
+            base.correlation(),decoded.correlation(),Math.min(8000,rate*.4),base.highShare()*100,decoded.highShare()*100,base.attack(),decoded.attack(),risk)+String.format(Locale.US,"\nDecoded sample maximum at %.3f s; first near rail %s; first >1 %s.",decoded.peakFrame()/(double)rate,time(decoded.firstRailFrame(),rate),time(decoded.firstOverFrame(),rate))+String.format(Locale.US,"\nEstimated maximum true peak at %s; interpolated >1 positions %,d (channel/phase counts); first at %s.",fractionalTime(decoded.truePeakFrame(),rate),decoded.interpolatedOvers(),fractionalTime(decoded.firstInterpolatedOver(),rate));
     }
+    private static String fractionalTime(double frame,int rate){return frame<0?"none":String.format(Locale.US,"%.6f s",frame/rate);}
     private static String time(long frame,int rate){return frame<0?"none":String.format(Locale.US,"%.3f s",frame/(double)rate);}
 }

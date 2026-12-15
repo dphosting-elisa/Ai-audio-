@@ -1,0 +1,5 @@
+Private test build: FFmpeg 7.1.3 LGPL-only native decoding subset (AAC, MP3; local files only).
+Source https://ffmpeg.org/releases/ffmpeg-7.1.3.tar.xz
+SHA256 f0bf043299db9e3caacb435a712fc541fbb07df613c4b893e8b77e67baf3adbe
+Unmodified upstream source, JNI wrapper, configuration and build instructions published in private CI artifacts.
+Review security updates and LGPL redistribution/relinking obligations before public distribution.
