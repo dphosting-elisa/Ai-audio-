@@ -1,3 +1,31 @@
+# SonicWorks Studio — 1.0.0 Private Release
+
+Offline Android audio mastering, restoration, editing and delivery verification. This private, sideloaded release freezes the tested v0.51.0 RC audio engine and fresh-session workflow. No new DSP, memory thresholds, checkpoint formats, native libraries, verification algorithms or Android permissions are introduced by the release promotion.
+
+## Recommended workflow
+1. Open one recording; use Integrated Auto Studio for conservative restoration and verified mastering, or choose another existing mode.
+2. Listen to the selected master and A/B preview. Run combined release validation when needed, and export native-rate 24-bit WAV or compatible FLAC.
+3. Check the short release report for measured delivery integrity and any advisories.
+4. Choose Open audio > Save & open next to save settings and start a fresh Studio process before loading another track. Export any master to retain before closing. Recent projects restores settings and local exclusions from hash-verified original audio; in-memory audio and undo history are not saved.
+5. If a memory admission refusal occurs, use Fresh Studio session or force stop the app and reopen. Do not clear app data.
+
+Default goals remain -14 LUFS integrated and -1 dBTP estimated ceiling, not an instruction to force loudness. True-peak and loudness measurements are estimates, not certified meters. Independent codec testing is advisory and does not model every streaming service. Listening approval is separate from technical verification.
+
+## Known limitations
+- Consecutive batch processing can retain memory despite GC requests. Batch remains optional; verified files and recovery journal are preserved and Resume rechecks outputs. Reopen the app without a loaded recording and resume when needed.
+- The fresh-session process handoff is a tested device workaround for memory retention, not a diagnosed underlying leak repair. Single recordings must still meet the existing absolute and available-heap safety limits.
+- Source, rendered audio and reference comparisons cannot prove subjective sound quality or recovery of an original waveform.
+- This is a private debug-signed APK for Android 10+ using the existing application ID and upgrade path. It is not a Play Store or certified commercial release. Keep third-party LAME/FFmpeg source and build artifacts with the private build; review licensing and signing before any wider distribution.
+
+## Baseline and acceptance
+- Protected functional baseline: v0.51.0 RC, commit `67641ada94ca4b5e4965055b7b6fad473d674bef`; CI run [#68](https://github.com/dphosting-elisa/Ai-audio-/actions/runs/49560767608) completed successfully.
+- Owner reported the fresh-session individual-track workflow working successfully on their device.
+- Earlier real-device v0.48 acceptance for Whiskey's My Friend: -14.438 LUFS, -1.907 dBTP estimate, all four independently float-decoded codec profiles passed observed overload/ceiling checks, no increased mono loss, reference distance measured, exact decoded WAV/FLAC PCM match and no validation mutation. Batch resume recovered 3/3 verified files, but later continuous batch memory tests failed.
+- Release promotion changes metadata, user-facing release labels and documentation only. Full CI is rerun; v1.0.0 device smoke test remains required.
+
+## Historical development log (retained)
+The following sections are historical snapshots, not current specifications.
+
 # SonicWorks Studio — 0.9.0 development test
 
 Offline Android stereo audio editor and signal-analysis-driven mastering prototype. No stems, no account, no network permission. Source files are never overwritten.
