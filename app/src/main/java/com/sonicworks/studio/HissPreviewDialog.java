@@ -199,13 +199,17 @@ final class HissPreviewDialog {
         synchronized(cancelLock){if(!working||!cancellable||cancelRequested)return;cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}
         status.setText("Cancelling…");enable();
     }
-    private void submitCancellable(Runnable task){
+    private Runnable cancellableTask(Runnable task){
         synchronized(cancelLock){cancelRequested=false;cancellable=true;}
         enable();
-        worker.execute(()->{
+        return ()->{
             synchronized(cancelLock){runningThread=Thread.currentThread();if(cancelRequested||disposed)runningThread.interrupt();}
             try{task.run();}finally{synchronized(cancelLock){runningThread=null;Thread.interrupted();}}
-        });
+        };
+    }
+    private void submitCancellable(Runnable task){worker.execute(cancellableTask(task));}
+    private void submitForeground(String stage,Runnable task,java.util.function.Consumer<Throwable> rejected){
+        RestorationProcessingService.submit(activity,stage,cancellableTask(task),this::cancelProcessing,rejected);
     }
     private void finished(){synchronized(cancelLock){cancellable=false;cancelRequested=false;}working=false;masterProgress=null;}
     private void controlsChanged(){if(working||picking||disposed)return;
@@ -272,7 +276,7 @@ final class HissPreviewDialog {
         collapseDetails();summary.setText("Preparing audition from the original…");
         HissSession previous=session;session=null;
         working=true;progress.setIndeterminate(true);status.setText("Estimating profile and rendering from the original…");detail.setText("Processing. No automatic approval.");enable();
-        submitCancellable(()->{
+        submitForeground("Preparing restoration audition",()->{
             HissSession active=previous;HissAuditionFiles generated=null;
             try{
                 var renderClock=RestorationPerformance.begin(activity);
@@ -309,7 +313,7 @@ final class HissPreviewDialog {
                     status.setText(p.handoffEligible()?"Audition ready. Compare before approving.":"No eligible handoff. Review details; choose another method or Off.");enable();
                 });
             }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();activity.runOnUiThread(()->failed("Restoration",e));}
-        });
+        },e->{if(previous!=null)previous.close();failed("Restoration service",e);});
     }
     private void confirmMaster(){
         if(disposed||working||picking||changedControls||selected==null||!selected.handoffEligible())return;
@@ -323,7 +327,7 @@ final class HissPreviewDialog {
         release();working=true;progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);status.setText("Mastering approved PCM…");enable();
         HissSession active=session;long token=selected.revision();String prep=preparationPerformance;
         StudioProgressMailbox updates=new StudioProgressMailbox();masterProgress=updates;
-        submitCancellable(()->{
+        submitForeground("Mastering approved recording",()->{
             File f=null;
             try{
                 var masterClock=RestorationPerformance.begin(activity);
@@ -342,7 +346,7 @@ final class HissPreviewDialog {
                     status.setText(String.format(Locale.US,"Master ready • %.2f LUFS • %.2f dBTP. Listen and export.",r.independentLufs(),r.independentPeakDb()));enable();
                 });
             }catch(Throwable e){if(f!=null)f.delete();activity.runOnUiThread(()->failed("Mastering",e));}
-        });
+        },e->failed("Mastering service",e));
     }
     private void pick(boolean useFlac){if(disposed||working||picking||receipt==null)return;pause();picking=true;enable();try{host.chooseExport(useFlac);}catch(RuntimeException e){picking=false;failed("Export picker",e);}}
     void exportResult(Uri uri,boolean useFlac){
