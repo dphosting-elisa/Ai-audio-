@@ -269,10 +269,11 @@ final class HissPreviewDialog {
             try{
                 var renderClock=RestorationPerformance.begin(activity);
                 HissSession.Preview p;String substageReport;
-                try(var trace=RestorationTrace.begin(android.os.Debug::threadCpuTimeNanos)){
+                try(var trace=RestorationTrace.begin(android.os.Debug::threadCpuTimeNanos);
+                    var gaussian=GaussianWorkers.open(GaussianWorkers.recommendedLanes(),android.os.Debug::threadCpuTimeNanos)){
                     if(active==null)active=new HissSession(original);
                     p=active.render(m,custom,chosenMethod,marked);
-                    substageReport=trace.report();
+                    substageReport=trace.report()+"\n"+gaussian.report();
                 }
                 String renderPerf=renderClock.finish("Profile, restoration and checks")+"\n"+substageReport;
                 var frozen=active.checkedEvidence(p.revision());

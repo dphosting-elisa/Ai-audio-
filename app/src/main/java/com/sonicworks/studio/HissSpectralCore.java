@@ -46,8 +46,9 @@ final class HissSpectralCore {
         double[] kt=kernel(time),kf=kernel(freq);int rt=kt.length/2,rf=kf.length/2;
         // Preserve the per-bin accumulation order while moving row reflection out
         // of the inner loop. Contiguous time-pass accesses also improve cache locality.
+        GaussianWorkers.rows(rows,cols,(from,to)->{
         double[] accum=new double[cols];
-        for(int t=0;t<rows;t++){
+        for(int t=from;t<to;t++){
             check();Arrays.fill(accum,0);
             for(int k=-rt;k<=rt;k++){
                 double weight=kt[k+rt];float[] row=src[reflect(t+k,rows)];
@@ -55,11 +56,14 @@ final class HissSpectralCore {
             }
             for(int b=0;b<cols;b++)tmp[t][b]=(float)accum[b];
         }
+        });
         // Frequency pass uses contiguous row traversal, with each bin receiving
         // the same double additions in the same k order as the protected implementation.
         // Padded scratch uses identical half-sample reflection, including tiny matrices.
+        GaussianWorkers.rows(rows,cols,(from,to)->{
+        double[] accum=new double[cols];
         float[] padded=new float[cols+2*rf];
-        for(int t=0;t<rows;t++){
+        for(int t=from;t<to;t++){
             check();float[] row=tmp[t],dest=out[t];
             System.arraycopy(row,0,padded,rf,cols);
             for(int b=0;b<rf;b++){
@@ -73,6 +77,7 @@ final class HissSpectralCore {
             }
             for(int b=0;b<cols;b++)dest[b]=(float)accum[b];
         }
+        });
         return out;
         }
     }
