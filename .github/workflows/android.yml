@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-ABHR-phase1-validation-not-for-install
+          name: SonicWorks-Studio-v1.2.0-hiss-preview1
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

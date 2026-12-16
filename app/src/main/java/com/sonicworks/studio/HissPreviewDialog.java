@@ -1,0 +1,211 @@
+package com.sonicworks.studio;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.widget.*;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+
+/** Experimental, modal pre-master workflow. Existing Studio source/result/history stay unchanged. */
+final class HissPreviewDialog {
+    interface Host {
+        void chooseExport(boolean flac);
+        String verifyExport(Uri uri,AudioEngine.Audio audio,boolean flac,double peak,double ceiling)throws Exception;
+        void closed();
+    }
+    private final Activity activity;
+    private final ExecutorService worker;
+    private final Host host;
+    private final AudioEngine.Audio original;
+    private final AudioEngine.Edit edit;
+    private final String name;
+    private final Dialog dialog;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final ArrayList<View> controls=new ArrayList<>();
+    private final TextView status,detail,depthLabel,transportLabel;
+    private final Spinner mode;
+    private final SeekBar depth,seek;
+    private final Button generate,play,originalButton,restoredButton,residualButton,masterButton,masterListen,wav,flac,copy,close;
+    private final ProgressBar progress;
+    private HissSession session;
+    private HissSession.Preview selected;
+    private HissAuditionFiles files;
+    private HissMasterHandoff.Receipt receipt;
+    private File masterFile;
+    private MediaPlayer player;
+    private File playingFile;
+    private int position;
+    private boolean working,picking,exported,changedControls,initializing=true;
+    private volatile boolean disposed;
+    private String report="";
+    private final Runnable tick=new Runnable(){public void run(){
+        if(disposed)return;
+        if(player!=null)try{int duration=player.getDuration();position=player.getCurrentPosition();
+            seek.setProgress(duration==0?0:(int)(position*10000L/duration));
+            transportLabel.setText(clock(position)+" / "+clock(duration));
+        }catch(RuntimeException ignored){}
+        handler.postDelayed(this,200);
+    }};
+    HissPreviewDialog(Activity a,ExecutorService worker,Host host,AudioEngine.Audio source,AudioEngine.Edit edit,String name){
+        activity=a;this.worker=worker;this.host=host;original=source;this.edit=edit;this.name=name;
+        dialog=new Dialog(a);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);dialog.setCancelable(false);
+        ScrollView scroll=new ScrollView(a);LinearLayout root=column();root.setPadding(dp(16),dp(18),dp(16),dp(18));root.setBackground(StudioSkin.backdrop());scroll.addView(root);
+        add(root,label("Pre-master restoration",23,StudioSkin.CYAN));add(root,label(name,14,0xffedf4ff));
+        add(root,label("Experimental broadband hiss removal • full recording • original preserved",12,0xffaebed0));
+        LinearLayout choices=panel(root);
+        add(choices,label("1   Select restoration",17,StudioSkin.CYAN));
+        mode=new Spinner(a);ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,new String[]{"Off — original","Light — 4 dB","Moderate — 8 dB","Strong — 13 dB","Adaptive — experimental","Custom"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(2);add(choices,mode);controls.add(mode);
+        depthLabel=label("Custom depth: 8.0 dB",13,0xffaebed0);add(choices,depthLabel);depth=new SeekBar(a);depth.setMax(130);depth.setProgress(80);add(choices,depth);controls.add(depth);
+        generate=button(choices,"Prepare restoration audition",true,this::prepare);
+        add(choices,label("Each trial starts from the original. Adaptive may decline. Quiet musical information may also be affected.",12,0xffaebed0));
+        LinearLayout audition=panel(root);add(audition,label("2   Listen and compare",17,StudioSkin.CYAN));
+        originalButton=button(audition,"A — original",false,()->listen(files==null?null:files.original));
+        restoredButton=button(audition,"B — restored",false,()->listen(files==null?null:files.restored));
+        residualButton=button(audition,"Removed signal — boosted",false,()->listen(files==null?null:files.residual));
+        transportLabel=label("00:00 / 00:00",13,0xffaebed0);add(audition,transportLabel);
+        seek=new SeekBar(a);seek.setMax(10000);add(audition,seek);controls.add(seek);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean user){if(user&&player!=null)try{player.seekTo((int)(player.getDuration()*p/10000L));}catch(RuntimeException ignored){}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        play=button(audition,"Play / pause",false,this::toggle);
+        detail=label("No trial prepared.",13,0xffedf4ff);add(audition,detail);
+        LinearLayout delivery=panel(root);add(delivery,label("3   Approve, master and export",17,StudioSkin.CYAN));
+        add(delivery,label(String.format(Locale.US,"Integrated Auto Studio • %.0f%% strength • %.1f LUFS • %.1f dBTP ceiling\nFull track, neutral manual EQ/gain/fades. Existing Studio settings and history unchanged.",edit.strength()*100,edit.target(),edit.ceiling()),12,0xffaebed0));
+        masterButton=button(delivery,"Approve restoration & master",true,this::confirmMaster);
+        masterListen=button(delivery,"Listen to final master",false,()->listen(masterFile));
+        wav=button(delivery,"Export verified 24-bit WAV",true,()->pick(false));
+        flac=button(delivery,"Export verified 24-bit FLAC",false,()->pick(true));
+        copy=button(delivery,"Copy verification report",false,this::copy);
+        progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(root,progress);
+        status=label("Choose a restoration level and prepare the audition.",13,StudioSkin.CYAN);add(root,status);
+        close=button(root,"Return to Studio",false,this::requestClose);
+        dialog.setContentView(scroll);dialog.setOnDismissListener(d->{dispose();host.closed();});
+        mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){if(!initializing)controlsChanged();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
+        depth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean user){depthLabel.setText(String.format(Locale.US,"Custom depth: %.1f dB",p/10.0));if(user)controlsChanged();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        initializing=false;enable();
+    }
+    void show(){dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);handler.post(tick);}
+    private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private LinearLayout panel(LinearLayout root){LinearLayout p=column();p.setPadding(dp(12),dp(12),dp(12),dp(12));p.setBackground(StudioSkin.glass(activity,false));add(root,p);return p;}
+    private void add(LinearLayout p,View v){LinearLayout.LayoutParams l=new LinearLayout.LayoutParams(-1,-2);l.bottomMargin=dp(9);p.addView(v,l);}
+    private TextView label(String s,int size,int color){TextView t=new TextView(activity);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
+    private Button button(LinearLayout p,String label,boolean primary,Runnable action){
+        Button b=new Button(activity);b.setText(label);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?0xff070b13:0xffedf4ff);b.setBackground(StudioSkin.button(activity,primary));b.setMinHeight(dp(48));b.setOnClickListener(v->action.run());add(p,b);controls.add(b);return b;
+    }
+    private void set(View v,boolean enabled){v.setEnabled(enabled);v.setAlpha(enabled?1f:.45f);}
+    private void enable(){
+        boolean idle=!working&&!picking&&!disposed;
+        for(View v:controls)set(v,idle);
+        boolean custom=mode.getSelectedItemPosition()==5;
+        depth.setVisibility(custom?View.VISIBLE:View.GONE);depthLabel.setVisibility(custom?View.VISIBLE:View.GONE);
+        set(depth,idle&&custom);
+        boolean ready=idle&&files!=null&&!changedControls;
+        set(originalButton,ready);set(restoredButton,ready);set(residualButton,ready);
+        set(play,idle&&player!=null);set(seek,idle&&player!=null);
+        set(masterButton,ready&&selected!=null&&selected.handoffEligible()&&receipt==null);
+        set(masterListen,idle&&masterFile!=null);set(wav,idle&&receipt!=null);set(flac,idle&&receipt!=null);
+        set(copy,idle&&!report.isEmpty());set(close,idle);
+        progress.setVisibility(working?View.VISIBLE:View.GONE);
+    }
+    private void controlsChanged(){if(working||picking||disposed)return;
+        if(selected!=null){changedControls=true;release();status.setText("Settings changed. Prepare a new audition before mastering. Existing final master, if any, remains exportable until replaced.");}
+        enable();
+    }
+    private void release(){if(player!=null){try{position=player.getCurrentPosition();}catch(RuntimeException ignored){}try{player.release();}catch(RuntimeException ignored){}player=null;}playingFile=null;}
+    void pause(){if(player!=null)try{player.pause();}catch(RuntimeException ignored){}}
+    private static String clock(int ms){return String.format(Locale.US,"%02d:%02d",ms/60000,(ms/1000)%60);}
+    private void listen(File f){
+        if(f==null||working||picking||disposed)return;release();
+        try{player=new MediaPlayer();player.setDataSource(f.getAbsolutePath());player.prepare();player.seekTo(Math.min(position,player.getDuration()));playingFile=f;player.start();status.setText(f==masterFile?"Listening to final master":files!=null&&f==files.residual?"Listening to boosted removed signal":files!=null&&f==files.original?"Listening to original":"Listening to restored audio");}
+        catch(Exception e){release();status.setText("Playback unavailable: "+e.getMessage());}enable();
+    }
+    private void toggle(){if(player==null||working||picking)return;try{if(player.isPlaying())player.pause();else {if(player.getCurrentPosition()>=player.getDuration()-30)player.seekTo(0);player.start();}}catch(RuntimeException e){status.setText("Playback unavailable: "+e.getMessage());}}
+    private void prepare(){
+        if(working||picking||disposed)return;
+        if(receipt!=null&&!exported){new AlertDialog.Builder(activity).setTitle("Replace unexported master?").setMessage("A new audition will discard this restoration workflow's current master. The main Studio recording stays unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Replace",(d,w)->prepareNow()).show();}else prepareNow();
+    }
+    private void prepareNow(){
+        if(disposed||working||picking)return;
+        release();clearFiles();selected=null;receipt=null;report="";exported=false;changedControls=false;position=0;
+        HissSession.Mode m=HissSession.Mode.values()[mode.getSelectedItemPosition()];double custom=depth.getProgress()/10.0;
+        HissSession previous=session;session=null;
+        working=true;progress.setIndeterminate(true);status.setText("Estimating profile and rendering from the original…");detail.setText("Processing. No automatic approval.");enable();
+        worker.execute(()->{
+            HissSession active=previous;HissAuditionFiles generated=null;
+            try{
+                if(active==null)active=new HissSession(original);
+                var p=active.render(m,custom);
+                generated=HissAuditionFiles.prepare(activity.getCacheDir(),active,p.revision(),24);
+                HissSession ready=active;HissAuditionFiles prepared=generated;
+                activity.runOnUiThread(()->{
+                    if(disposed){prepared.close();ready.close();return;}
+                    session=ready;selected=p;files=prepared;working=false;changedControls=false;
+                    String proof=p.proof()==null?"":String.format(Locale.US,"\nTechnical check: %s • musical checks: %s\nLoudness change: %+.2f LU • peak: %.2f dBTP\nFrozen target median reduction: %.2f dB • protected residual worst: %.1f dB",p.proof().technicalSafe()?"pass":"refused",p.proof().safe()?"pass":"review required",p.proof().loudnessDelta(),p.proof().candidatePeakDb(),p.proof().medianTargetDb(),p.proof().worstProtectedResidualDb());
+                    detail.setText(p.detail()+String.format(Locale.US,"\nSelected depth: %.1f dB\nAudition gain: A %+.1f dB, B %+.1f dB, removed %+.1f dB",p.depth(),20*Math.log10(prepared.originalGain),20*Math.log10(prepared.restoredGain),20*Math.log10(prepared.residualGain))+proof);
+                    status.setText("Audition ready. Compare before approving.");enable();
+                });
+            }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();activity.runOnUiThread(()->failed("Restoration",e));}
+        });
+    }
+    private void confirmMaster(){
+        if(disposed||working||picking||changedControls||selected==null||!selected.handoffEligible())return;
+        boolean warning=selected.proof()!=null&&!selected.proof().safe();
+        new AlertDialog.Builder(activity).setTitle(warning?"Review musical preservation warning":"Approve selected restoration?")
+            .setMessage(warning?"The provisional musical checks detected changes. Listen to original, restored and removed signal first. Approve only if you prefer the restored sound. Technical checks cannot be overridden.":"Master the selected recording using its approved floating-point PCM. No intermediate WAV conversion.")
+            .setNegativeButton("Cancel",null).setPositiveButton(warning?"Reviewed — approve & master":"Approve & master",(d,w)->master(warning)).show();
+    }
+    private void master(boolean reviewed){
+        if(disposed||working||picking||changedControls||selected==null||session==null||!selected.handoffEligible())return;
+        release();working=true;progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);status.setText("Mastering approved PCM…");enable();
+        HissSession active=session;long token=selected.revision();
+        worker.execute(()->{
+            File f=null;
+            try{
+                active.approve(token,reviewed);
+                var r=HissMasterHandoff.run(active,token,edit,(n,msg)->activity.runOnUiThread(()->{if(!disposed&&working){progress.setProgress(n);status.setText(n+"% • "+msg);}}));
+                f=File.createTempFile("hiss-master-",".wav",activity.getCacheDir());
+                try(OutputStream out=new FileOutputStream(f)){AudioEngine.writeWav(out,r.result().audio(),16,Math.min(1,AudioEngine.amp(-.2-r.independentPeakDb())),false);}
+                File ready=f;
+                activity.runOnUiThread(()->{
+                    if(disposed){ready.delete();return;}
+                    receipt=r;masterFile=ready;report=r.result().report();exported=false;working=false;
+                    status.setText(String.format(Locale.US,"Master ready • %.2f LUFS • %.2f dBTP. Listen and export.",r.independentLufs(),r.independentPeakDb()));enable();
+                });
+            }catch(Throwable e){if(f!=null)f.delete();activity.runOnUiThread(()->failed("Mastering",e));}
+        });
+    }
+    private void pick(boolean useFlac){if(disposed||working||picking||receipt==null)return;pause();picking=true;enable();try{host.chooseExport(useFlac);}catch(RuntimeException e){picking=false;failed("Export picker",e);}}
+    void exportResult(Uri uri,boolean useFlac){
+        if(disposed||!picking)return;picking=false;
+        if(uri==null||receipt==null){status.setText("Export cancelled.");enable();return;}
+        var r=receipt;working=true;progress.setIndeterminate(true);status.setText("Exporting and verifying decoded PCM…");enable();
+        worker.execute(()->{try{
+            if(!r.finalHash().equals(PcmFingerprint.sha256(r.result().audio())))throw new IOException("Master PCM changed");
+            String verification=host.verifyExport(uri,r.result().audio(),useFlac,r.independentPeakDb(),edit.ceiling());
+            activity.runOnUiThread(()->{if(!disposed){report+="\n\n"+verification;exported=true;working=false;status.setText(verification);enable();}});
+        }catch(Throwable e){activity.runOnUiThread(()->failed("Export not verified; check destination for incomplete file",e));}});
+    }
+    private void copy(){if(report.isEmpty())return;ClipboardManager cb=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText("Restoration verification",report));status.setText("Verification report copied.");}
+    private void failed(String stage,Throwable e){if(disposed)return;working=false;picking=false;status.setText(stage+" failed: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));enable();}
+    private void clearFiles(){if(files!=null){files.close();files=null;}if(masterFile!=null){masterFile.delete();masterFile=null;}}
+    private void requestClose(){if(disposed||working||picking)return;if(receipt!=null&&!exported)new AlertDialog.Builder(activity).setTitle("Discard unexported restoration master?").setNegativeButton("Keep working",null).setPositiveButton("Return",(d,w)->dialog.dismiss()).show();else dialog.dismiss();}
+    void destroy(){dispose();if(dialog.isShowing())dialog.dismiss();}
+    private void dispose(){
+        if(disposed)return;disposed=true;handler.removeCallbacks(tick);release();clearFiles();selected=null;receipt=null;
+        // Don't block the UI on a synchronized session while worker processing is active.
+        HissSession active=session;session=null;
+        if(active!=null&&!working)active.close();
+    }
+}
