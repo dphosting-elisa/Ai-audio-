@@ -30,6 +30,16 @@ final class HissProfileCandidate {
                 for(float v:this.anchors[i])if(!Float.isFinite(v))throw new IllegalArgumentException("Nonfinite anchor");
             }
         }
+        @Override public void fill(double t,float[] row){
+            if(!Double.isFinite(t)||row.length!=B)throw new IllegalArgumentException("Invalid profile row");
+            int last=time.length-1;
+            if(t<=time[0]){System.arraycopy(anchors[0],0,row,0,B);return;}
+            if(t>=time[last]){System.arraycopy(anchors[last],0,row,0,B);return;}
+            int i=Arrays.binarySearch(time,t);
+            if(i>=0){System.arraycopy(anchors[i],0,row,0,B);return;}
+            int hi=-i-1,lo=hi-1;double f=(t-time[lo])/(time[hi]-time[lo]);
+            for(int b=0;b<B;b++)row[b]=(float)(anchors[lo][b]+f*((double)anchors[hi][b]-anchors[lo][b]));
+        }
         @Override public double db(double t,int b){
             if(!Double.isFinite(t)||b<0||b>=B)throw new IllegalArgumentException("Invalid profile query");
             if(t<=time[0])return anchors[0][b];int last=time.length-1;

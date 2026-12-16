@@ -11,12 +11,15 @@ import java.util.Arrays;
  */
 final class HissSpectralCore {
     static final int N=2048,H=256,B=N/2+1,HALO=60;
-    private static final int BLOCK=128;
+    private static final int BLOCK=256;
     private static final double[] WINDOW=new double[N];
     private static final double[] HZ={0,500,850,1300,2000,3000,4600,8000,14000,18000,21000,24000};
     private static final double[] DEPTH={0,0,1.5,4.5,8,11,13,13,13,12,10,10};
     static {for(int i=0;i<N;i++)WINDOW[i]=.5-.5*Math.cos(2*Math.PI*i/N);}
-    interface Profile {double db(double seconds,int bin);}
+    interface Profile {
+        double db(double seconds,int bin);
+        default void fill(double seconds,float[] row){for(int b=0;b<row.length;b++)row[b]=(float)db(seconds,b);}
+    }
     record Result(float[] pcm,double maximumMaskDb){}
     private HissSpectralCore(){}
     private static void check()throws IOException{
@@ -40,12 +43,26 @@ final class HissSpectralCore {
         int rows=src.length,cols=src[0].length;
         float[][] tmp=new float[rows][cols],out=new float[rows][cols];
         double[] kt=kernel(time),kf=kernel(freq);int rt=kt.length/2,rf=kf.length/2;
-        for(int t=0;t<rows;t++){check();for(int b=0;b<cols;b++){
-            double v=0;for(int k=-rt;k<=rt;k++)v+=kt[k+rt]*src[reflect(t+k,rows)][b];tmp[t][b]=(float)v;
-        }}
-        for(int t=0;t<rows;t++){check();for(int b=0;b<cols;b++){
-            double v=0;for(int k=-rf;k<=rf;k++)v+=kf[k+rf]*tmp[t][reflect(b+k,cols)];out[t][b]=(float)v;
-        }}
+        // Preserve the per-bin accumulation order while moving row reflection out
+        // of the inner loop. Contiguous time-pass accesses also improve cache locality.
+        double[] accum=new double[cols];
+        for(int t=0;t<rows;t++){
+            check();Arrays.fill(accum,0);
+            for(int k=-rt;k<=rt;k++){
+                double weight=kt[k+rt];float[] row=src[reflect(t+k,rows)];
+                for(int b=0;b<cols;b++)accum[b]+=weight*row[b];
+            }
+            for(int b=0;b<cols;b++)tmp[t][b]=(float)accum[b];
+        }
+        for(int t=0;t<rows;t++){
+            check();float[] row=tmp[t],dest=out[t];
+            for(int b=0;b<cols;b++){
+                double v=0;
+                if(b>=rf&&b<cols-rf){for(int k=-rf;k<=rf;k++)v+=kf[k+rf]*row[b+k];}
+                else {for(int k=-rf;k<=rf;k++)v+=kf[k+rf]*row[reflect(b+k,cols)];}
+                dest[b]=(float)v;
+            }
+        }
         return out;
     }
     private static void fftFrame(float[] x,int ch,int c,int start,double[] re,double[] im){
@@ -83,11 +100,8 @@ final class HissSpectralCore {
                     fftFrame(source,ch,c,start,re,im);
                     for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
                 }
-                for(int b=0;b<B;b++){
-                    double p=profile.db((start+N/2)/48000.0,b);
-                    if(!Double.isFinite(p)||p< -200||p>100)throw new IOException("Invalid external profile");
-                    floor[t][b]=(float)p;
-                }
+                profile.fill((start+N/2)/48000.0,floor[t]);
+                for(float p:floor[t])if(!Float.isFinite(p)||p< -200||p>100)throw new IOException("Invalid external profile");
             }
             float[][] local=gaussian(power,1.8,1.8),wide=gaussian(power,3.3,6),
                     tonal=gaussian(power,2.3,.6),attack=gaussian(power,.55,1.25);
