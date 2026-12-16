@@ -28,6 +28,17 @@ final class AstraProfile {
                     r.end>a.frames()/(double)RATE||r.end-r.start>30)
                 throw new IllegalArgumentException("Invalid reference region");
             times[i]=(r.start+r.end)/2;if(i>0&&times[i]<=times[i-1])throw new IllegalArgumentException("Region centres must increase");
+            anchors[i]=measure(a,r,re,im);
+        }
+        return fit(times,anchors,referenceIndices,ceiling);
+    }
+    static float[] measure(AudioEngine.Audio a,Region r)throws IOException{
+        if(a==null||a.rate()!=RATE||a.channels()!=2||r==null||!Double.isFinite(r.start)||!Double.isFinite(r.end)||
+                r.start<0||r.end<=r.start||r.end>a.frames()/(double)RATE||r.end-r.start>30)
+            throw new IllegalArgumentException("Invalid reference region");
+        return measure(a,r,new double[N],new double[N]);
+    }
+    private static float[] measure(AudioEngine.Audio a,Region r,double[] re,double[] im)throws IOException{
             int start=(int)(r.start*RATE),end=(int)(r.end*RATE);
             if(end-start<N)throw new IllegalArgumentException("Region shorter than FFT");
             int rows=(end-start-N)/H+1;
@@ -45,9 +56,8 @@ final class AstraProfile {
                     for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])*.5);
                 }
             }
-            anchors[i]=anchor(power,r.end-r.start>1.2);
-        }
-        return fit(times,anchors,referenceIndices,ceiling);
+            return anchor(power,r.end-r.start>1.2);
+
     }
     static float[] anchor(float[][] power,boolean longRegion)throws IOException{
         if(power==null||power.length==0)throw new IllegalArgumentException("Empty spectrum");
