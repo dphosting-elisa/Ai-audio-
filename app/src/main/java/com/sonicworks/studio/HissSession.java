@@ -46,7 +46,7 @@ final class HissSession {
         }
     }
     private void invalidate(){current=null;approved=-1;revision++;}
-    synchronized void reset()throws IOException{checkOpen();invalidate();}
+    synchronized void reset()throws IOException{invalidate();checkOpen();}
     synchronized void close(){invalidate();estimate=null;evidence=null;closed=true;}
     synchronized Preview current(){return current;}
     private static double depth(Mode mode,double custom){
@@ -72,9 +72,9 @@ final class HissSession {
         checkOriginal();estimate=next;evidence=nextEvidence;
     }
     synchronized Preview render(Mode mode,double custom)throws IOException{
-        checkOpen();
         // Invalidate even when the next request is refused, cancelled or fails.
         invalidate();
+        checkOpen();
         double requested=depth(mode,custom);
         checkOriginal();
         if(mode==Mode.OFF||(mode==Mode.CUSTOM&&requested==0))
@@ -95,12 +95,13 @@ final class HissSession {
         var result=HissSpectralCore.render(original.pcm(),original.rate(),original.channels(),requested,estimate.profile());
         var proof=HissCandidateProof.verify(original.pcm(),result.pcm(),original.rate(),original.channels(),evidence);
         checkOriginal();
-        // Manual trial does not require automatic hiss classification. Hard technical
-        // and provisional musical preservation guards are still required for handoff.
-        boolean eligible=proof.safe()&&proof.changedSamples()>0;
+        // Manual approval is distinct from automatic acceptance. Technical gates are
+        // mandatory. Provisional musical limits require explicit review, not silent bypass.
+        boolean eligible=proof.technicalSafe()&&proof.changedSamples()>0;
         var audio=new AudioEngine.Audio(result.pcm(),original.rate(),original.channels());
-        String detail=!proof.safe()?"Preservation guard refused handoff; audition only":
+        String detail=!proof.technicalSafe()?"Technical safety gate refused handoff; audition only":
             proof.changedSamples()==0?"No sample change; select Off":
+            !proof.safe()?"Musical preservation warning: listen to original, candidate and residual; explicit acknowledgement required":
             "Manual restoration candidate; audition and explicit approval required. No claim of isolated hiss removal.";
         return publish(mode,requested,audio,proof,List.of(),eligible,detail);
     }
@@ -118,10 +119,16 @@ final class HissSession {
             invalidate();throw new IOException("Restoration candidate changed; rerender from original");
         }
     }
-    synchronized void approve(long token)throws IOException{
+    synchronized void approve(long token)throws IOException{approve(token,false);}
+    synchronized void approve(long token,boolean reviewedWarnings)throws IOException{
         approved=-1;validatePreview(token);
-        if(!current.handoffEligible())throw new IOException("Candidate not eligible for mastering handoff");
+        requireApproval(current.handoffEligible(),current.proof(),reviewedWarnings);
         approved=token;
+    }
+    static void requireApproval(boolean eligible,HissCandidateProof.Result proof,boolean reviewedWarnings)throws IOException{
+        if(!eligible||(proof!=null&&!proof.technicalSafe()))throw new IOException("Candidate not eligible for mastering handoff");
+        if(proof!=null&&!proof.safe()&&!reviewedWarnings)
+            throw new IOException("Explicit acknowledgement of musical preservation warning required");
     }
     /** Read-only PCM reference, no intermediate quantization, no mastering side effects.
      * The future worker must consume it serially, before changing the session or source.

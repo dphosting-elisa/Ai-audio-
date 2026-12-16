@@ -45,8 +45,6 @@ public class HissSessionTest {
         var s=new HissSession(original());var p=s.render(HissSession.Mode.OFF,0);s.approve(p.revision());
         Thread.currentThread().interrupt();
         try{s.render(HissSession.Mode.LIGHT,0);fail();}catch(IOException expected){}finally{Thread.interrupted();}
-        // A cancelled call may be rejected before entering a new operation.
-        // A UI cancellation must reset the session explicitly on its owner worker.
-        s.reset();try{s.approvedForMaster(p.revision());fail();}catch(IOException expected){}
+        try{s.approvedForMaster(p.revision());fail();}catch(IOException expected){}
     }
 }

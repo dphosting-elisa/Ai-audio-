@@ -9,7 +9,7 @@ final class HissCandidateProof {
     private static final int LO=(int)Math.ceil(4000.0*N/48000),HI=(int)Math.floor(12000.0*N/48000);
     private static final double[] W=new double[N];
     static {for(int i=0;i<N;i++)W[i]=.5-.5*Math.cos(2*Math.PI*i/N);}
-    record Result(boolean safe,boolean objective,boolean adaptiveEligible,double medianTargetDb,
+    record Result(boolean technicalSafe,boolean safe,boolean objective,boolean adaptiveEligible,double medianTargetDb,
                   double targetCoverage,double worstProtectedLowDb,double worstProtectedTonalDb,
                   double worstProtectedResidualDb,double loudnessDelta,double sourcePeakDb,
                   double candidatePeakDb,double correlationDrop,int changedSamples,String detail){}
@@ -71,14 +71,15 @@ final class HissCandidateProof {
         }
         double med=median(reductions,targets),coverage=targets==0?0:(double)passing/targets;
         // Initial conservative hypotheses. These are not calibrated perceptual limits.
-        boolean safe=railsAfter<=railsBefore&&m1.truePeakDb()<=Math.min(0,m0.truePeakDb()+.10)&&
-                Math.abs(delta)<=.35&&corrDrop<=.015&&worstLow<=.35&&worstTonal<=.5&&worstResidual<=-28;
+        boolean technicalSafe=railsAfter<=railsBefore&&m1.truePeakDb()<=Math.min(0,m0.truePeakDb()+.10)&&
+                Math.abs(delta)<=.35&&corrDrop<=.015;
+        boolean safe=technicalSafe&&worstLow<=.35&&worstTonal<=.5&&worstResidual<=-28;
         boolean objective=targets>=4&&med>=3&&coverage>=.75;
         boolean eligible=safe&&objective&&evidence.supported()&&protectedCount>=4&&changed>0;
-        return new Result(safe,objective,eligible,med,coverage,worstLow,worstTonal,worstResidual,delta,
+        return new Result(technicalSafe,safe,objective,eligible,med,coverage,worstLow,worstTonal,worstResidual,delta,
                 m0.truePeakDb(),m1.truePeakDb(),corrDrop,changed,
                 eligible?"Provisional evidence and preservation gates passed; audition still required.":
-                !safe?"Candidate refused by preservation or peak guard.":!objective?"Insufficient frozen-target improvement.":"Adaptive evidence insufficient.");
+                !technicalSafe?"Technical safety gate refused candidate.":!safe?"Musical preservation warning; not eligible for Adaptive.":!objective?"Insufficient frozen-target improvement.":"Adaptive evidence insufficient.");
     }
     private static double sum(double[] p,int a,int b){double s=0;for(int i=a;i<b;i++)s+=p[i];return s;}
     private static void power(float[] x,int ch,int start,double[] p,double[] re,double[] im)throws IOException{

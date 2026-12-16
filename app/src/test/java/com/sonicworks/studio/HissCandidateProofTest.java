@@ -33,7 +33,16 @@ public class HissCandidateProofTest {
         float[] x=input(),y=x.clone();var e=HissEvidence.inspect(x,48000,1,PROFILE);
         for(int i=0;i<y.length;i++)y[i]*=.5f;
         var p=HissCandidateProof.verify(x,y,48000,1,e);
-        assertTrue(p.objective());assertFalse(p.safe());assertFalse(p.adaptiveEligible());
+        assertTrue(p.objective());assertFalse(p.technicalSafe());assertFalse(p.safe());assertFalse(p.adaptiveEligible());
+    }
+    @Test public void manualMusicalWarningNeedsAcknowledgement()throws Exception{
+        // Direct fixture isolates the approval contract from subjective thresholds.
+        var warning=new HissCandidateProof.Result(true,false,false,false,0,0,1,2,-20,0,-10,-10,0,10,"warning");
+        try{HissSession.requireApproval(true,warning,false);fail();}catch(java.io.IOException expected){}
+        HissSession.requireApproval(true,warning,true);
+        var unsafe=new HissCandidateProof.Result(false,false,false,false,0,0,1,2,-20,0,-10,1,0,10,"unsafe");
+        try{HissSession.requireApproval(true,unsafe,true);fail();}catch(java.io.IOException expected){}
+        try{HissSession.requireApproval(false,warning,true);fail();}catch(java.io.IOException expected){}
     }
     @Test public void unsupportedAdaptiveBorrowsOriginalWithoutRendering()throws Exception{
         float[] x=new float[F*4];var e=HissEvidence.inspect(x,48000,1,PROFILE);
