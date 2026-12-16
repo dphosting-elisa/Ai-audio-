@@ -77,11 +77,19 @@ final class HissSpectralCore {
     }
     // Alternate block sizes are available only for chunk-invariance tests.
     static Result render(float[] source,int rate,int ch,double strength,Profile profile,int block)throws IOException{
-        if(source==null||rate!=48000||(ch!=1&&ch!=2)||source.length==0||source.length%ch!=0||
+        return renderInternal(source,source,rate,ch,strength,profile,block,false);
+    }
+    /** Original Python smoothing policy; research only. Caller verifies alignment and profile identity. */
+    static Result renderAstra(float[] maskSource,float[] source,int rate,int ch,double strength,Profile profile)throws IOException{
+        return renderInternal(maskSource,source,rate,ch,strength,profile,BLOCK,true);
+    }
+    private static Result renderInternal(float[] maskSource,float[] source,int rate,int ch,double strength,Profile profile,int block,boolean astra)throws IOException{
+        if(maskSource==null||source==null||maskSource.length!=source.length||rate!=48000||(ch!=1&&ch!=2)||source.length==0||source.length%ch!=0||
                 !Double.isFinite(strength)||strength<0||strength>13||block<1||block>512)
             throw new IllegalArgumentException("Unsupported research input or strength");
         check();
         for(int i=0;i<source.length;i++){if((i&65535)==0)check();if(!Float.isFinite(source[i]))throw new IOException("Nonfinite input");}
+        if(maskSource!=source)for(int i=0;i<maskSource.length;i++){if((i&65535)==0)check();if(!Float.isFinite(maskSource[i]))throw new IOException("Nonfinite mask source");}
         float[] out=source.clone();
         if(strength==0)return new Result(out,0);
         if(profile==null)throw new IllegalArgumentException("Validated profile required");
@@ -97,7 +105,7 @@ final class HissSpectralCore {
             for(int t=0;t<rows;t++){
                 check();int start=(a+t)*H-N;
                 for(int c=0;c<ch;c++){
-                    fftFrame(source,ch,c,start,re,im);
+                    fftFrame(maskSource,ch,c,start,re,im);
                     for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
                 }
                 profile.fill((start+N/2)/48000.0,floor[t]);
@@ -120,7 +128,8 @@ final class HissSpectralCore {
                 check();int k=t-a,start=t*H-N;
                 for(int b=0;b<B;b++){
                     // Cap AFTER smoothing: no attenuation below the defined low-frequency boundary.
-                    double cut=Math.min(dep[b],Math.max(0,smoothed[k][b]*(1-ss((tonalDb[k][b]-10)/11))*(1-ss((attackDb[k][b]-14)/11))))*strength/13;
+                    double raw=smoothed[k][b]*(1-ss((tonalDb[k][b]-10)/11))*(1-ss((attackDb[k][b]-14)/11));
+                    double cut=(astra?Math.max(0,raw):Math.min(dep[b],Math.max(0,raw)))*strength/13;
                     max=Math.max(max,cut);residual[b]=1-Math.pow(10,-cut/20);
                 }
                 for(int c=0;c<ch;c++){

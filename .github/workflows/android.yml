@@ -1,7 +1,7 @@
 name: Studio Android test
 on:
   push:
-    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration']
+    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration, research/astra-reference-restoration']
   workflow_dispatch:
 permissions:
   contents: read
@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v1.2.0-hiss-preview1
+          name: SonicWorks-ABHR-Astra-research-not-for-install
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
