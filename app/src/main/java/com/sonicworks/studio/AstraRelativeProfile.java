@@ -91,6 +91,9 @@ final class AstraRelativeProfile {
             AudioEngine.interrupt();var r=regions.get(i);
             if(i>0&&r.start()<regions.get(i-1).end())throw new IllegalArgumentException("Reference regions must not overlap");
             thirds[Math.min(2,(int)(3*(r.start()+r.end())/(2*duration)))]=true;
+        }
+        for(var r:regions){
+            AudioEngine.interrupt();
             int a=(int)(r.start()*RATE),z=(int)(r.end()*RATE);
             double energy=0;
             for(int k=2*a;k<2*z;k++){float v=source.pcm()[k];if(!Float.isFinite(v))throw new IOException("Nonfinite PCM");energy+=(double)v*v;}
