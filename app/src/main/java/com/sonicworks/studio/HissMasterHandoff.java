@@ -34,12 +34,14 @@ final class HissMasterHandoff {
         var m=meter.finish();
         if(m.truePeakDb()>edit.ceiling()+.01)throw new IOException("Final independent ceiling check failed");
         String finalHash=PcmFingerprint.sha256(out);
+        String finalEvidence=HissFinalEvidence.compare(session.checkedOriginal(token),a,out,session.checkedEvidence(token),measured.lufs(),m.lufs());
         String note="PRE-MASTER HISS RESTORATION (explicit approval)\nOriginal PCM SHA-256: "+p.sourceHash()+
                 "\nApproved restored PCM SHA-256: "+p.candidateHash()+"\nMode: "+p.mode()+"; maximum depth "+p.depth()+" dB"+
                 "\n"+p.detail()+"\nMastering input: approved float PCM, no intermediate export.\nFinal PCM SHA-256: "+finalHash+
                 "\nIndependent final peak: "+m.truePeakDb()+" dBTP (estimate); loudness: "+m.lufs()+" LUFS."+
-                "\nResidual hiss after mastering has not been independently classified.\n\n";
-        var result=new AudioEngine.Result(out,r.before(),r.after(),note+r.report(),r.alternate(),r.alternateMetrics(),r.alternateName(),r.timeline());
+                "\n"+finalEvidence+"\n\n";
+        // The modal workflow does not expose an alternate; do not retain its PCM.
+        var result=new AudioEngine.Result(out,r.before(),r.after(),note+r.report(),null,null,null,r.timeline());
         return new Receipt(result,p.sourceHash(),p.candidateHash(),finalHash,p.mode(),p.depth(),m.truePeakDb(),m.lufs());
     }
 }

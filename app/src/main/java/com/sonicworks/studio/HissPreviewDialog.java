@@ -38,7 +38,7 @@ final class HissPreviewDialog {
     private final TextView status,detail,depthLabel,transportLabel;
     private final Spinner mode;
     private final SeekBar depth,seek;
-    private final Button generate,play,originalButton,restoredButton,residualButton,masterButton,masterListen,wav,flac,copy,close;
+    private final Button generate,play,originalButton,restoredButton,residualButton,masterButton,masterListen,wav,flac,copy,close,cancel;
     private final ProgressBar progress;
     private HissSession session;
     private HissSession.Preview selected;
@@ -50,6 +50,9 @@ final class HissPreviewDialog {
     private int position;
     private boolean working,picking,exported,changedControls,initializing=true;
     private volatile boolean disposed;
+    private final Object cancelLock=new Object();
+    private Thread runningThread;
+    private boolean cancelRequested,cancellable;
     private String report="";
     private final Runnable tick=new Runnable(){public void run(){
         if(disposed)return;
@@ -89,6 +92,7 @@ final class HissPreviewDialog {
         copy=button(delivery,"Copy verification report",false,this::copy);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(root,progress);
         status=label("Choose a restoration level and prepare the audition.",13,StudioSkin.CYAN);add(root,status);
+        cancel=button(root,"Cancel processing",false,this::cancelProcessing);
         close=button(root,"Return to Studio",false,this::requestClose);
         dialog.setContentView(scroll);dialog.setOnDismissListener(d->{dispose();host.closed();});
         mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){if(!initializing)controlsChanged();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
@@ -118,7 +122,21 @@ final class HissPreviewDialog {
         set(masterListen,idle&&masterFile!=null);set(wav,idle&&receipt!=null);set(flac,idle&&receipt!=null);
         set(copy,idle&&!report.isEmpty());set(close,idle);
         progress.setVisibility(working?View.VISIBLE:View.GONE);
+        set(cancel,working&&cancellable&&!cancelRequested&&!disposed);cancel.setVisibility(working&&cancellable?View.VISIBLE:View.GONE);
     }
+    private void cancelProcessing(){
+        synchronized(cancelLock){if(!working||!cancellable||cancelRequested)return;cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}
+        status.setText("Cancelling…");enable();
+    }
+    private void submitCancellable(Runnable task){
+        synchronized(cancelLock){cancelRequested=false;cancellable=true;}
+        enable();
+        worker.execute(()->{
+            synchronized(cancelLock){runningThread=Thread.currentThread();if(cancelRequested||disposed)runningThread.interrupt();}
+            try{task.run();}finally{synchronized(cancelLock){runningThread=null;Thread.interrupted();}}
+        });
+    }
+    private void finished(){synchronized(cancelLock){cancellable=false;cancelRequested=false;}working=false;}
     private void controlsChanged(){if(working||picking||disposed)return;
         if(selected!=null){changedControls=true;release();status.setText("Settings changed. Prepare a new audition before mastering. Existing final master, if any, remains exportable until replaced.");}
         enable();
@@ -142,7 +160,7 @@ final class HissPreviewDialog {
         HissSession.Mode m=HissSession.Mode.values()[mode.getSelectedItemPosition()];double custom=depth.getProgress()/10.0;
         HissSession previous=session;session=null;
         working=true;progress.setIndeterminate(true);status.setText("Estimating profile and rendering from the original…");detail.setText("Processing. No automatic approval.");enable();
-        worker.execute(()->{
+        submitCancellable(()->{
             HissSession active=previous;HissAuditionFiles generated=null;
             try{
                 if(active==null)active=new HissSession(original);
@@ -151,7 +169,8 @@ final class HissPreviewDialog {
                 HissSession ready=active;HissAuditionFiles prepared=generated;
                 activity.runOnUiThread(()->{
                     if(disposed){prepared.close();ready.close();return;}
-                    session=ready;selected=p;files=prepared;working=false;changedControls=false;
+                    if(cancelRequested){prepared.close();ready.close();finished();status.setText("Restoration cancelled. Prepare a new audition.");enable();return;}
+                    session=ready;selected=p;files=prepared;finished();changedControls=false;
                     String proof=p.proof()==null?"":String.format(Locale.US,"\nTechnical check: %s • musical checks: %s\nLoudness change: %+.2f LU • peak: %.2f dBTP\nFrozen target median reduction: %.2f dB • protected residual worst: %.1f dB",p.proof().technicalSafe()?"pass":"refused",p.proof().safe()?"pass":"review required",p.proof().loudnessDelta(),p.proof().candidatePeakDb(),p.proof().medianTargetDb(),p.proof().worstProtectedResidualDb());
                     detail.setText(p.detail()+String.format(Locale.US,"\nSelected depth: %.1f dB\nAudition gain: A %+.1f dB, B %+.1f dB, removed %+.1f dB",p.depth(),20*Math.log10(prepared.originalGain),20*Math.log10(prepared.restoredGain),20*Math.log10(prepared.residualGain))+proof);
                     status.setText("Audition ready. Compare before approving.");enable();
@@ -170,7 +189,7 @@ final class HissPreviewDialog {
         if(disposed||working||picking||changedControls||selected==null||session==null||!selected.handoffEligible())return;
         release();working=true;progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);status.setText("Mastering approved PCM…");enable();
         HissSession active=session;long token=selected.revision();
-        worker.execute(()->{
+        submitCancellable(()->{
             File f=null;
             try{
                 active.approve(token,reviewed);
@@ -180,7 +199,8 @@ final class HissPreviewDialog {
                 File ready=f;
                 activity.runOnUiThread(()->{
                     if(disposed){ready.delete();return;}
-                    receipt=r;masterFile=ready;report=r.result().report();exported=false;working=false;
+                    if(cancelRequested){ready.delete();finished();status.setText("Mastering cancelled. The restoration audition is retained.");enable();return;}
+                    receipt=r;masterFile=ready;report=r.result().report();exported=false;finished();
                     status.setText(String.format(Locale.US,"Master ready • %.2f LUFS • %.2f dBTP. Listen and export.",r.independentLufs(),r.independentPeakDb()));enable();
                 });
             }catch(Throwable e){if(f!=null)f.delete();activity.runOnUiThread(()->failed("Mastering",e));}
@@ -198,12 +218,12 @@ final class HissPreviewDialog {
         }catch(Throwable e){activity.runOnUiThread(()->failed("Export not verified; check destination for incomplete file",e));}});
     }
     private void copy(){if(report.isEmpty())return;ClipboardManager cb=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText("Restoration verification",report));status.setText("Verification report copied.");}
-    private void failed(String stage,Throwable e){if(disposed)return;working=false;picking=false;status.setText(stage+" failed: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));enable();}
+    private void failed(String stage,Throwable e){if(disposed)return;boolean cancelled=cancelRequested||e instanceof InterruptedIOException;finished();picking=false;status.setText(cancelled?stage+" cancelled.":stage+" failed: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));enable();}
     private void clearFiles(){if(files!=null){files.close();files=null;}if(masterFile!=null){masterFile.delete();masterFile=null;}}
     private void requestClose(){if(disposed||working||picking)return;if(receipt!=null&&!exported)new AlertDialog.Builder(activity).setTitle("Discard unexported restoration master?").setNegativeButton("Keep working",null).setPositiveButton("Return",(d,w)->dialog.dismiss()).show();else dialog.dismiss();}
     void destroy(){dispose();if(dialog.isShowing())dialog.dismiss();}
     private void dispose(){
-        if(disposed)return;disposed=true;handler.removeCallbacks(tick);release();clearFiles();selected=null;receipt=null;
+        if(disposed)return;disposed=true;synchronized(cancelLock){cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}handler.removeCallbacks(tick);release();clearFiles();selected=null;receipt=null;
         // Don't block the UI on a synchronized session while worker processing is active.
         HissSession active=session;session=null;
         if(active!=null&&!working)active.close();

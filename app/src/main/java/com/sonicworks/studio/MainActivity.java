@@ -552,7 +552,7 @@ public class MainActivity extends Activity {
         hissDialog=new HissPreviewDialog(this,worker,new HissPreviewDialog.Host(){
             public void chooseExport(boolean flac){
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(flac?"audio/flac":"audio/wav");
-                String baseName=fileName.replaceFirst("\\\\.[^.]+$","");
+                String baseName=fileName.replaceFirst("\\.[^.]+$","");
                 i.putExtra(Intent.EXTRA_TITLE,baseName+"_Restored_Master_24bit."+(flac?"flac":"wav"));startActivityForResult(i,flac?11:10);
             }
             public String verifyExport(Uri uri,AudioEngine.Audio audio,boolean flac,double peak,double ceiling)throws Exception{

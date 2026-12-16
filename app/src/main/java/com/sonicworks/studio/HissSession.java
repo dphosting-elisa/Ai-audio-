@@ -120,6 +120,7 @@ final class HissSession {
         }
     }
     synchronized Preview checkedPreview(long token)throws IOException{validatePreview(token);return current;}
+    synchronized HissEvidence.Evidence checkedEvidence(long token)throws IOException{validatePreview(token);return evidence;}
     synchronized AudioEngine.Audio checkedOriginal(long token)throws IOException{validatePreview(token);return original;}
     synchronized void approve(long token)throws IOException{approve(token,false);}
     synchronized void approve(long token,boolean reviewedWarnings)throws IOException{
