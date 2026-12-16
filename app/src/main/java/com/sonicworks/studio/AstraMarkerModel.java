@@ -19,10 +19,10 @@ final class AstraMarkerModel {
     record Mark(int startMs,int endMs){}
     private final int duration;
     private final ArrayList<Mark> marks=new ArrayList<>();
-    private int cursor,length=500;
+    private int cursor,length=500,viewportStart;
     AstraMarkerModel(int duration){
         if(duration<1200)throw new IllegalArgumentException("Recording too short for visual marking");
-        this.duration=duration;cursor=duration/2;
+        this.duration=duration;navigate(duration/2);
     }
     static Envelope envelope(AudioEngine.Audio a)throws IOException{
         if(a==null||a.rate()!=48000||a.channels()!=2||a.frames()<57600||
@@ -42,12 +42,14 @@ final class AstraMarkerModel {
     int cursor(){return cursor;}
     int length(){return length;}
     void cursor(int ms){cursor=Math.max(0,Math.min(duration,ms));}
+    void navigate(int ms){cursor(ms);viewportStart=Math.max(0,Math.min(Math.max(0,duration-5000),cursor-2500));}
+    void fineCursor(int ms){cursor(Math.max(zoomStart(),Math.min(zoomEnd(),ms)));}
     void length(int ms){length=Math.max(250,Math.min(1200,ms));}
     Mark current(){
         int start=Math.max(0,Math.min(duration-length,cursor-length/2));
         return new Mark(start,start+length);
     }
-    int zoomStart(){return Math.max(0,Math.min(Math.max(0,duration-5000),cursor-2500));}
+    int zoomStart(){return viewportStart;}
     int zoomEnd(){return Math.min(duration,zoomStart()+5000);}
     List<Mark> marks(){return List.copyOf(marks);}
     void add(){add(current());}

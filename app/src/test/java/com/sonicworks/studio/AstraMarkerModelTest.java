@@ -6,10 +6,20 @@ import static org.junit.Assert.*;
 public class AstraMarkerModelTest {
     @Test public void cursorAndLengthClampAtRecordingEdges(){
         var m=new AstraMarkerModel(10000);
-        m.length(5000);m.cursor(-100);
+        m.length(5000);m.navigate(-100);
         assertEquals(0,m.current().startMs());assertEquals(1200,m.current().endMs());
-        m.cursor(10001);assertEquals(8800,m.current().startMs());assertEquals(10000,m.current().endMs());
+        m.navigate(10001);assertEquals(8800,m.current().startMs());assertEquals(10000,m.current().endMs());
         m.length(1);assertEquals(9750,m.current().startMs());assertEquals(10000,m.zoomEnd());
+    }
+    @Test public void fineCursorDoesNotMoveViewportAndNavigationRecentres(){
+        var m=new AstraMarkerModel(20000);
+        m.navigate(10000);assertEquals(7500,m.zoomStart());assertEquals(12500,m.zoomEnd());
+        m.fineCursor(11300);assertEquals(11300,m.cursor());assertEquals(7500,m.zoomStart());
+        m.fineCursor(20000);assertEquals(12500,m.cursor());assertEquals(7500,m.zoomStart());
+        m.navigate(19000);assertEquals(15000,m.zoomStart());assertEquals(20000,m.zoomEnd());
+        m.fineCursor(0);assertEquals(15000,m.cursor());
+        var shortTrack=new AstraMarkerModel(2000);shortTrack.navigate(1000);
+        assertEquals(0,shortTrack.zoomStart());assertEquals(2000,shortTrack.zoomEnd());
     }
     @Test public void sortedSelectionsRoundTripThroughExistingParser(){
         var m=new AstraMarkerModel(20000);

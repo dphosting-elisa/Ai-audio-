@@ -30,9 +30,10 @@ final class AstraMarkerDialog implements AutoCloseable {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final TextView current,listed,message;
     private final Wave overview,zoom;
-    private final SeekBar fine,length;
+    private final SeekBar full,fine,length;
     private MediaPlayer player;
     private int stopAt;
+    private final Runnable playbackTimeout=this::playbackTimedOut;
     private boolean closed,refreshing;
     private final Runnable watch=new Runnable(){public void run(){
         if(closed||player==null)return;
@@ -56,15 +57,23 @@ final class AstraMarkerDialog implements AutoCloseable {
         message=label(initialMessage,13,0xffaebed0);add(root,message);
         add(root,label("Whole recording • tap to navigate",13,0xffedf4ff));
         overview=new Wave(false);root.addView(overview,new LinearLayout.LayoutParams(-1,dp(76)));
+        full=new SeekBar(a);full.setMax(model.duration());full.setContentDescription("Full recording position");add(root,full);
+        full.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onStartTrackingTouch(SeekBar s){stop();}
+            public void onProgressChanged(SeekBar s,int p,boolean user){if(user&&!refreshing){stop();model.navigate(p);refresh(true);}}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
         add(root,label("Zoomed waveform • tap or drag to fine-tune",13,0xffedf4ff));
         zoom=new Wave(true);root.addView(zoom,new LinearLayout.LayoutParams(-1,dp(100)));
-        fine=new SeekBar(a);fine.setMax(5000);add(root,fine);
+        fine=new SeekBar(a);fine.setMax(5000);fine.setContentDescription("Fine position within the fixed five second view");add(root,fine);
         fine.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            private int anchor;
-            public void onStartTrackingTouch(SeekBar s){anchor=model.zoomStart();stop();}
-            public void onProgressChanged(SeekBar s,int p,boolean user){if(user&&!refreshing){model.cursor(anchor+p);refresh(false);}}
-            public void onStopTrackingTouch(SeekBar s){refresh(true);}
+            public void onStartTrackingTouch(SeekBar s){stop();}
+            public void onProgressChanged(SeekBar s,int p,boolean user){if(user&&!refreshing){stop();model.fineCursor(model.zoomStart()+p);refresh(true);}}
+            public void onStopTrackingTouch(SeekBar s){}
         });
+        LinearLayout nudge=row(root);
+        button(nudge,"− 0.1 s",()->{stop();model.fineCursor(model.cursor()-100);refresh(true);});
+        button(nudge,"+ 0.1 s",()->{stop();model.fineCursor(model.cursor()+100);refresh(true);});
         current=label("",14,StudioSkin.CYAN);add(root,current);
         add(root,label("Reference length • 0.25–1.20 s",12,0xffaebed0));
         length=new SeekBar(a);length.setMax(95);length.setProgress(25);add(root,length);
@@ -98,20 +107,37 @@ final class AstraMarkerDialog implements AutoCloseable {
         var m=model.current();
         current.setText(String.format(Locale.US,"Selected %.3f–%.3f s • %.2f s",m.startMs()/1000.0,m.endMs()/1000.0,model.length()/1000.0));
         listed.setText(model.marks().size()+"/7 marked\n"+model.text());
-        if(updateFine){refreshing=true;fine.setMax(model.zoomEnd()-model.zoomStart());fine.setProgress(model.cursor()-model.zoomStart());refreshing=false;}
+        if(updateFine){refreshing=true;full.setProgress(model.cursor());fine.setMax(model.zoomEnd()-model.zoomStart());fine.setProgress(model.cursor()-model.zoomStart());refreshing=false;}
         overview.invalidate();zoom.invalidate();
     }
+    private void playbackTimedOut(){stop();message.setText("Original audition did not start. Try again.");}
     private void listen(int start,int end){
+        if(closed)return;
         stop();try{
-            player=new MediaPlayer();player.setDataSource(audio.getAbsolutePath());player.prepare();
-            stopAt=Math.min(end,player.getDuration());
-            if(stopAt<=start){stop();return;}
-            MediaPlayer active=player;
-            player.setOnSeekCompleteListener(p->{if(!closed&&player==active){try{p.start();handler.post(watch);}catch(RuntimeException e){stop();}}});
-            player.seekTo((long)start,MediaPlayer.SEEK_CLOSEST);
+            MediaPlayer active=new MediaPlayer();player=active;
+            active.setDataSource(audio.getAbsolutePath());
+            active.setOnErrorListener((p,what,extra)->{
+                if(player==active){stop();message.setText("Original audition failed ("+what+"/"+extra+").");}
+                return true;
+            });
+            active.setOnCompletionListener(p->{if(player==active)stop();});
+            active.setOnSeekCompleteListener(p->{
+                if(closed||player!=active)return;
+                handler.removeCallbacks(playbackTimeout);
+                try{p.start();handler.post(watch);}catch(RuntimeException e){stop();message.setText("Original audition unavailable.");}
+            });
+            active.setOnPreparedListener(p->{
+                if(closed||player!=active)return;
+                try{
+                    stopAt=Math.min(end,p.getDuration());
+                    if(stopAt<=start){stop();return;}
+                    p.seekTo((long)start,MediaPlayer.SEEK_CLOSEST);
+                }catch(RuntimeException e){stop();message.setText("Original audition seek failed.");}
+            });
+            active.prepareAsync();handler.postDelayed(playbackTimeout,10000);
         }catch(Exception ex){stop();message.setText("Original audition unavailable: "+ex.getMessage());}
     }
-    void stop(){handler.removeCallbacks(watch);if(player!=null){try{player.release();}catch(RuntimeException ignored){}player=null;}}
+    void stop(){handler.removeCallbacks(watch);handler.removeCallbacks(playbackTimeout);MediaPlayer old=player;player=null;if(old!=null){try{old.release();}catch(RuntimeException ignored){}}}
     void pause(){stop();}
     @Override public void close(){if(dialog.isShowing())dialog.dismiss();dispose();}
     private void dispose(){if(closed)return;closed=true;stop();audio.delete();onClosed.run();}
@@ -148,7 +174,9 @@ final class AstraMarkerDialog implements AutoCloseable {
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN){stop();dragStart=start();dragEnd=end();getParent().requestDisallowInterceptTouchEvent(true);}
             if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE||e.getActionMasked()==MotionEvent.ACTION_UP){
                 double f=Math.max(0,Math.min(1,e.getX()/Math.max(1,getWidth())));
-                model.cursor(dragStart+(int)Math.round(f*(dragEnd-dragStart)));refresh(true);
+                int target=dragStart+(int)Math.round(f*(dragEnd-dragStart));
+                if(closeup)model.fineCursor(target);else model.navigate(target);
+                refresh(true);
                 if(e.getActionMasked()==MotionEvent.ACTION_UP){getParent().requestDisallowInterceptTouchEvent(false);performClick();}
                 return true;
             }
