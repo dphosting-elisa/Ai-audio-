@@ -46,7 +46,7 @@ final class HissMasterHandoff {
                     "\nBefore mastering: "+initial+"\nFinal master: "+retained+
                     "\nFrozen reference regions: "+info.references();
         }
-        String note="PRE-MASTER HISS RESTORATION (explicit approval)\nOriginal PCM SHA-256: "+p.sourceHash()+
+        String note="SONICWORKS STUDIO "+ReportIdentity.VERSION+"\nPRE-MASTER HISS RESTORATION (explicit approval)\nOriginal PCM SHA-256: "+p.sourceHash()+
                 "\nApproved restored PCM SHA-256: "+p.candidateHash()+"\nMode: "+p.mode()+"; maximum depth "+p.depth()+" dB"+
                 "\n"+p.detail()+"\nMastering input: approved float PCM, no intermediate export.\nFinal PCM SHA-256: "+finalHash+
                 "\nIndependent final peak: "+m.truePeakDb()+" dBTP (estimate); loudness: "+m.lufs()+" LUFS."+

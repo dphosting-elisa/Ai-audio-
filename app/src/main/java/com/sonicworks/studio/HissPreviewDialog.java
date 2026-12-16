@@ -36,7 +36,9 @@ final class HissPreviewDialog {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<View> controls=new ArrayList<>();
     private final TextView status,detail,depthLabel,transportLabel;
-    private final Spinner mode;
+    private final Spinner mode,method;
+    private final EditText referenceInput;
+    private final TextView referenceHint,methodHint;
     private final SeekBar depth,seek;
     private final Button generate,play,originalButton,restoredButton,residualButton,masterButton,masterListen,wav,flac,copy,close,cancel;
     private final ProgressBar progress;
@@ -68,8 +70,21 @@ final class HissPreviewDialog {
         ScrollView scroll=new ScrollView(a);LinearLayout root=column();root.setPadding(dp(16),dp(18),dp(16),dp(18));root.setBackground(StudioSkin.backdrop());scroll.addView(root);
         add(root,label("Pre-master restoration",23,StudioSkin.CYAN));add(root,label(name,14,0xffedf4ff));
         add(root,label("Experimental broadband hiss removal • full recording • original preserved",12,0xffaebed0));
+        LinearLayout progressPanel=panel(root);
         LinearLayout choices=panel(root);
         add(choices,label("1   Select restoration",17,StudioSkin.CYAN));
+        method=new Spinner(a);
+        String[] methods=original.channels()==2?new String[]{"SonicWorks — original method","Astra Exact — original test recording only","Astra Intelligent — discovered reference gaps","Astra Manual — selected reference gaps"}:new String[]{"SonicWorks — original method"};
+        ArrayAdapter<String> methodAdapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,methods);
+        methodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        method.setAdapter(methodAdapter);method.setSelection(0);add(choices,method);controls.add(method);
+        methodHint=label("SonicWorks retains the existing restoration and experimental Adaptive mode.",12,0xffaebed0);add(choices,methodHint);
+        referenceHint=label("Enter 4–7 nonoverlapping gaps, 0.25–1.20 s each, across at least two thirds of the track. One range per line in seconds or m:ss.s. To find times, audition Off first and note the original playback position.",12,0xffaebed0);
+        add(choices,referenceHint);
+        referenceInput=new EditText(a);referenceInput.setTextColor(0xffedf4ff);referenceInput.setHintTextColor(0xffaebed0);
+        referenceInput.setHint("0:12.0 - 0:13.1\n0:26.5 - 0:27.0\n...");
+        referenceInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        referenceInput.setMinLines(4);referenceInput.setMaxLines(7);referenceInput.setTextSize(14);add(choices,referenceInput);controls.add(referenceInput);
         mode=new Spinner(a);ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,new String[]{"Off — original","Light — 4 dB","Moderate — 8 dB","Strong — 13 dB","Adaptive — experimental","Custom"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(2);add(choices,mode);controls.add(mode);
         depthLabel=label("Custom depth: 8.0 dB",13,0xffaebed0);add(choices,depthLabel);depth=new SeekBar(a);depth.setMax(130);depth.setProgress(80);add(choices,depth);controls.add(depth);
         generate=button(choices,"Prepare restoration audition",true,this::prepare);
@@ -90,13 +105,19 @@ final class HissPreviewDialog {
         wav=button(delivery,"Export verified 24-bit WAV",true,()->pick(false));
         flac=button(delivery,"Export verified 24-bit FLAC",false,()->pick(true));
         copy=button(delivery,"Copy verification report",false,this::copy);
-        progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(root,progress);
-        status=label("Choose a restoration level and prepare the audition.",13,StudioSkin.CYAN);add(root,status);
-        cancel=button(root,"Cancel processing",false,this::cancelProcessing);
+        progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(progressPanel,progress);
+        status=label("Choose a restoration method and level, then prepare the audition.",13,StudioSkin.CYAN);add(progressPanel,status);
+        cancel=button(progressPanel,"Cancel processing",false,this::cancelProcessing);
         close=button(root,"Return to Studio",false,this::requestClose);
         dialog.setContentView(scroll);dialog.setOnDismissListener(d->{dispose();host.closed();});
         mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){if(!initializing)controlsChanged();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
         depth.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean user){depthLabel.setText(String.format(Locale.US,"Custom depth: %.1f dB",p/10.0));if(user)controlsChanged();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        method.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int i,long id){if(!initializing)controlsChanged();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
+        referenceInput.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(!initializing)controlsChanged();}
+            public void afterTextChanged(android.text.Editable e){}
+        });
         initializing=false;enable();
     }
     void show(){dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);handler.post(tick);}
@@ -112,6 +133,19 @@ final class HissPreviewDialog {
     private void enable(){
         boolean idle=!working&&!picking&&!disposed;
         for(View v:controls)set(v,idle);
+        HissSession.Method selectedMethod=methodChoice();
+        boolean manual=selectedMethod==HissSession.Method.ASTRA_MANUAL;
+        referenceInput.setVisibility(manual?View.VISIBLE:View.GONE);referenceHint.setVisibility(manual?View.VISIBLE:View.GONE);
+        set(referenceInput,idle&&manual);
+        methodHint.setText(switch(selectedMethod){
+            case SONICWORKS -> "SonicWorks retains the existing restoration and experimental Adaptive mode.";
+            case ASTRA_EXACT -> "Original Astra recipe; only the exact verified original recording is accepted. Strong reproduces the 13 dB trial.";
+            case ASTRA_DISCOVERED -> "Experimental recording-specific upper-band gap discovery. May decline if evidence is insufficient.";
+            case ASTRA_MANUAL -> "Experimental recording-specific profile from your selected gaps. Manual listening approval required.";
+        });
+        boolean unsupportedAdaptive=selectedMethod!=HissSession.Method.SONICWORKS&&mode.getSelectedItemPosition()==4;
+        set(generate,idle&&!unsupportedAdaptive);
+        if(unsupportedAdaptive)methodHint.append("\nAstra Adaptive is unavailable; choose a manual strength or SonicWorks.");
         boolean custom=mode.getSelectedItemPosition()==5;
         depth.setVisibility(custom?View.VISIBLE:View.GONE);depthLabel.setVisibility(custom?View.VISIBLE:View.GONE);
         set(depth,idle&&custom);
@@ -150,39 +184,55 @@ final class HissPreviewDialog {
         catch(Exception e){release();status.setText("Playback unavailable: "+e.getMessage());}enable();
     }
     private void toggle(){if(player==null||working||picking)return;try{if(player.isPlaying())player.pause();else {if(player.getCurrentPosition()>=player.getDuration()-30)player.seekTo(0);player.start();}}catch(RuntimeException e){status.setText("Playback unavailable: "+e.getMessage());}}
+    private HissSession.Method methodChoice(){
+        return HissSession.Method.values()[Math.max(0,method.getSelectedItemPosition())];
+    }
     private void prepare(){
         if(working||picking||disposed)return;
         if(receipt!=null&&!exported){new AlertDialog.Builder(activity).setTitle("Replace unexported master?").setMessage("A new audition will discard this restoration workflow's current master. The main Studio recording stays unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Replace",(d,w)->prepareNow()).show();}else prepareNow();
     }
     private void prepareNow(){
         if(disposed||working||picking)return;
-        release();clearFiles();selected=null;receipt=null;report="";exported=false;changedControls=false;position=0;
         HissSession.Mode m=HissSession.Mode.values()[mode.getSelectedItemPosition()];double custom=depth.getProgress()/10.0;
+        HissSession.Method chosenMethod=methodChoice();
+        final java.util.List<AstraProfile.Region> marked;
+        try{
+            marked=chosenMethod==HissSession.Method.ASTRA_MANUAL&&m!=HissSession.Mode.OFF&&!(m==HissSession.Mode.CUSTOM&&custom==0)?
+                AstraRegionText.parse(referenceInput.getText().toString(),original.seconds()):java.util.List.of();
+        }catch(IllegalArgumentException e){status.setText(e.getMessage());referenceInput.setError(e.getMessage());return;}
+        release();clearFiles();selected=null;receipt=null;report="";exported=false;changedControls=false;position=0;
         HissSession previous=session;session=null;
         working=true;progress.setIndeterminate(true);status.setText("Estimating profile and rendering from the original…");detail.setText("Processing. No automatic approval.");enable();
         submitCancellable(()->{
             HissSession active=previous;HissAuditionFiles generated=null;
             try{
                 if(active==null)active=new HissSession(original);
-                var p=active.render(m,custom);
+                var p=active.render(m,custom,chosenMethod,marked);
+                var frozen=active.checkedEvidence(p.revision());
+                int targetCount=frozen==null?0:frozen.targets();
                 generated=HissAuditionFiles.prepare(activity.getCacheDir(),active,p.revision(),24);
                 HissSession ready=active;HissAuditionFiles prepared=generated;
                 activity.runOnUiThread(()->{
                     if(disposed){prepared.close();ready.close();return;}
                     if(cancelRequested){prepared.close();ready.close();finished();status.setText("Restoration cancelled. Prepare a new audition.");enable();return;}
                     session=ready;selected=p;files=prepared;finished();changedControls=false;
-                    String proof=p.proof()==null?"":String.format(Locale.US,"\nTechnical check: %s • musical checks: %s\nLoudness change: %+.2f LU • peak: %.2f dBTP\nFrozen target median reduction: %.2f dB • protected residual worst: %.1f dB",p.proof().technicalSafe()?"pass":"refused",p.proof().safe()?"pass":"review required",p.proof().loudnessDelta(),p.proof().candidatePeakDb(),p.proof().medianTargetDb(),p.proof().worstProtectedResidualDb());
+                    String proof=p.proof()==null?"":String.format(Locale.US,"\nTechnical check: %s • musical checks: %s\nLoudness change: %+.2f LU • peak: %.2f dBTP\nStrict Adaptive target median reduction: %s • protected residual worst: %.1f dB",p.proof().technicalSafe()?"pass":"refused",p.proof().safe()?"pass":"review required",p.proof().loudnessDelta(),p.proof().candidatePeakDb(),targetCount<4?"not measured (insufficient targets)":String.format(Locale.US,"%.2f dB (%d regions)",p.proof().medianTargetDb(),targetCount),p.proof().worstProtectedResidualDb());
+                    if(p.astra()!=null){
+                        var info=p.astra();
+                        proof+="\n"+(info.band()==null?"Selected-reference band energy: not measured.":info.band().describe());
+                        for(var r:info.references())proof+=String.format(Locale.US,"\nReference %.2f–%.2f s",r.start(),r.end());
+                    }
                     detail.setText(p.detail()+String.format(Locale.US,"\nSelected depth: %.1f dB\nAudition gain: A %+.1f dB, B %+.1f dB, removed %+.1f dB",p.depth(),20*Math.log10(prepared.originalGain),20*Math.log10(prepared.restoredGain),20*Math.log10(prepared.residualGain))+proof);
-                    status.setText("Audition ready. Compare before approving.");enable();
+                    status.setText(p.handoffEligible()?"Audition ready. Compare before approving.":"No eligible handoff. Review details; choose another method or Off.");enable();
                 });
             }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();activity.runOnUiThread(()->failed("Restoration",e));}
         });
     }
     private void confirmMaster(){
         if(disposed||working||picking||changedControls||selected==null||!selected.handoffEligible())return;
-        boolean warning=selected.proof()!=null&&!selected.proof().safe();
-        new AlertDialog.Builder(activity).setTitle(warning?"Review musical preservation warning":"Approve selected restoration?")
-            .setMessage(warning?"The provisional musical checks detected changes. Listen to original, restored and removed signal first. Approve only if you prefer the restored sound. Technical checks cannot be overridden.":"Master the selected recording using its approved floating-point PCM. No intermediate WAV conversion.")
+        boolean warning=selected.needsReview();
+        new AlertDialog.Builder(activity).setTitle(warning?"Review restoration audition":"Approve selected restoration?")
+            .setMessage(warning?"Listen to original, restored and removed signal first. Reference-band energy may include wanted music. Approve only if you prefer the restored sound. Technical checks cannot be overridden.":"Master the selected recording using its approved floating-point PCM. No intermediate WAV conversion.")
             .setNegativeButton("Cancel",null).setPositiveButton(warning?"Reviewed — approve & master":"Approve & master",(d,w)->master(warning)).show();
     }
     private void master(boolean reviewed){
