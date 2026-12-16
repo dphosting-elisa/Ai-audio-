@@ -36,7 +36,8 @@ final class HissPreviewDialog {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<View> controls=new ArrayList<>();
     private final TextView status,detail,summary,depthLabel,transportLabel;
-    private final Button detailToggle;
+    private final Button detailToggle,markReferences;
+    private AstraMarkerDialog markerDialog;
     private final Spinner mode,method;
     private final EditText referenceInput;
     private final TextView referenceHint,methodHint;
@@ -84,12 +85,13 @@ final class HissPreviewDialog {
         methodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         method.setAdapter(methodAdapter);method.setSelection(0);add(choices,method);controls.add(method);
         methodHint=label("SonicWorks retains the existing restoration and experimental Adaptive mode.",12,0xffaebed0);add(choices,methodHint);
-        referenceHint=label("Enter 4–7 nonoverlapping gaps, 0.25–1.20 s each, across at least two thirds of the track. One range per line in seconds or m:ss.s. To find times, audition Off first and note the original playback position.",12,0xffaebed0);
+        referenceHint=label("Enter 4–7 nonoverlapping gaps, 0.25–1.20 s each, across at least two thirds of the track. One range per line in seconds or m:ss.s. Use the waveform picker to listen and mark gaps, or type timestamps.",12,0xffaebed0);
         add(choices,referenceHint);
         referenceInput=new EditText(a);referenceInput.setTextColor(0xffedf4ff);referenceInput.setHintTextColor(0xffaebed0);
         referenceInput.setHint("0:12.0 - 0:13.1\n0:26.5 - 0:27.0\n...");
         referenceInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         referenceInput.setMinLines(4);referenceInput.setMaxLines(7);referenceInput.setTextSize(14);add(choices,referenceInput);controls.add(referenceInput);
+        markReferences=button(choices,"Mark reference gaps on waveform",false,this::openMarker);
         mode=new Spinner(a);ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,new String[]{"Off — original","Light — 4 dB","Moderate — 8 dB","Strong — 13 dB","Adaptive — experimental","Custom"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(2);add(choices,mode);controls.add(mode);
         depthLabel=label("Custom depth: 8.0 dB",13,0xffaebed0);add(choices,depthLabel);depth=new SeekBar(a);depth.setMax(130);depth.setProgress(80);add(choices,depth);controls.add(depth);
         generate=button(choices,"Prepare restoration audition",true,this::prepare);
@@ -162,6 +164,7 @@ final class HissPreviewDialog {
         boolean manual=selectedMethod==HissSession.Method.ASTRA_MANUAL;
         referenceInput.setVisibility(manual?View.VISIBLE:View.GONE);referenceHint.setVisibility(manual?View.VISIBLE:View.GONE);
         set(referenceInput,idle&&manual);
+        markReferences.setVisibility(manual?View.VISIBLE:View.GONE);set(markReferences,idle&&manual);
         methodHint.setText(switch(selectedMethod){
             case SONICWORKS -> "SonicWorks retains the existing restoration and experimental Adaptive mode.";
             case ASTRA_EXACT -> "Original Astra recipe; only the exact verified original recording is accepted. Strong reproduces the 13 dB trial.";
@@ -202,7 +205,7 @@ final class HissPreviewDialog {
         enable();
     }
     private void release(){if(player!=null){try{position=player.getCurrentPosition();}catch(RuntimeException ignored){}try{player.release();}catch(RuntimeException ignored){}player=null;}playingFile=null;}
-    void pause(){if(player!=null)try{player.pause();}catch(RuntimeException ignored){}}
+    void pause(){if(player!=null)try{player.pause();}catch(RuntimeException ignored){}if(markerDialog!=null)markerDialog.pause();}
     private static String clock(int ms){return String.format(Locale.US,"%02d:%02d",ms/60000,(ms/1000)%60);}
     private void listen(File f){
         if(f==null||working||picking||disposed)return;release();
@@ -210,6 +213,37 @@ final class HissPreviewDialog {
         catch(Exception e){release();status.setText("Playback unavailable: "+e.getMessage());}enable();
     }
     private void toggle(){if(player==null||working||picking)return;try{if(player.isPlaying())player.pause();else {if(player.getCurrentPosition()>=player.getDuration()-30)player.seekTo(0);player.start();}}catch(RuntimeException e){status.setText("Playback unavailable: "+e.getMessage());}}
+    private void openMarker(){
+        if(disposed||working||picking||markerDialog!=null||methodChoice()!=HissSession.Method.ASTRA_MANUAL)return;
+        release();String initial=referenceInput.getText().toString();
+        working=true;progress.setIndeterminate(true);status.setText("Preparing original waveform and reference audition…");enable();
+        submitCancellable(()->{
+            File temp=null;
+            try{
+                var envelope=AstraMarkerModel.envelope(original);
+                long required=44+2L*original.pcm().length+16*1024L*1024;
+                if(activity.getCacheDir().getUsableSpace()<required)throw new IOException("Insufficient cache space for reference audition");
+                temp=File.createTempFile("astra-mark-original-",".wav",activity.getCacheDir());
+                var metrics=AudioEngine.analyse(original);
+                try(OutputStream out=new FileOutputStream(temp)){
+                    AudioEngine.writeWav(out,original,16,Math.min(1,AudioEngine.amp(-.2-metrics.estimatedPeak())),false);
+                }
+                File ready=temp;
+                activity.runOnUiThread(()->{
+                    if(disposed){ready.delete();return;}
+                    if(cancelRequested){ready.delete();finished();status.setText("Reference marking cancelled.");enable();return;}
+                    finished();enable();
+                    try{
+                        markerDialog=new AstraMarkerDialog(activity,envelope,ready,initial,
+                            value->{if(!disposed){referenceInput.setText(value);status.setText("Reference regions selected. Prepare restoration audition.");}},
+                            ()->{markerDialog=null;});
+                        markerDialog.show();
+                        status.setText("Reference marker open. No restoration applied.");
+                    }catch(RuntimeException e){if(markerDialog!=null){markerDialog.close();markerDialog=null;}ready.delete();failed("Reference marker",e);}
+                });
+            }catch(Throwable e){if(temp!=null)temp.delete();activity.runOnUiThread(()->failed("Reference marking",e));}
+        });
+    }
     private HissSession.Method methodChoice(){
         return HissSession.Method.values()[Math.max(0,method.getSelectedItemPosition())];
     }
@@ -315,7 +349,7 @@ final class HissPreviewDialog {
     private void requestClose(){if(disposed||working||picking)return;if(receipt!=null&&!exported)new AlertDialog.Builder(activity).setTitle("Discard unexported restoration master?").setNegativeButton("Keep working",null).setPositiveButton("Return",(d,w)->dialog.dismiss()).show();else dialog.dismiss();}
     void destroy(){dispose();if(dialog.isShowing())dialog.dismiss();}
     private void dispose(){
-        if(disposed)return;disposed=true;synchronized(cancelLock){cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}handler.removeCallbacks(tick);release();clearFiles();selected=null;receipt=null;
+        if(disposed)return;disposed=true;synchronized(cancelLock){cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}handler.removeCallbacks(tick);if(markerDialog!=null){markerDialog.close();markerDialog=null;}release();clearFiles();selected=null;receipt=null;
         // Don't block the UI on a synchronized session while worker processing is active.
         HissSession active=session;session=null;
         if(active!=null&&!working)active.close();
