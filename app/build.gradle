@@ -6,8 +6,8 @@ android {
         applicationId 'com.sonicworks.studio'
         minSdk 29
         targetSdk 34
-        versionCode 68
-        versionName '1.3.0-astra-preview1'
+        versionCode 69
+        versionName '1.3.0-astra-preview2'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
