@@ -40,6 +40,7 @@ final class HissSpectralCore {
         for(int i=0;i<k.length;i++)k[i]/=sum;return k;
     }
     static float[][] gaussian(float[][] src,double time,double freq)throws IOException{
+        try(var timing=RestorationTrace.span("All Gaussian smoothing (profile and render)")){
         int rows=src.length,cols=src[0].length;
         float[][] tmp=new float[rows][cols],out=new float[rows][cols];
         double[] kt=kernel(time),kf=kernel(freq);int rt=kt.length/2,rf=kf.length/2;
@@ -64,6 +65,7 @@ final class HissSpectralCore {
             }
         }
         return out;
+        }
     }
     private static void fftFrame(float[] x,int ch,int c,int start,double[] re,double[] im){
         Arrays.fill(im,0);
@@ -102,6 +104,7 @@ final class HissSpectralCore {
             check();
             int end=Math.min(total,first+block),a=Math.max(0,first-HALO),z=Math.min(total,end+HALO),rows=z-a;
             float[][] power=new float[rows][B],floor=new float[rows][B];
+            try(var timing=RestorationTrace.span("Render power FFT and profile rows")){
             for(int t=0;t<rows;t++){
                 check();int start=(a+t)*H-N;
                 for(int c=0;c<ch;c++){
@@ -111,9 +114,11 @@ final class HissSpectralCore {
                 profile.fill((start+N/2)/48000.0,floor[t]);
                 for(float p:floor[t])if(!Float.isFinite(p)||p< -200||p>100)throw new IOException("Invalid external profile");
             }
+            }
             float[][] local=gaussian(power,1.8,1.8),wide=gaussian(power,3.3,6),
                     tonal=gaussian(power,2.3,.6),attack=gaussian(power,.55,1.25);
             float[][] reduction=new float[rows][B],attackDb=new float[rows][B],tonalDb=new float[rows][B];
+            try(var timing=RestorationTrace.span("Render nonlinear mask construction")){
             for(int t=0;t<rows;t++){check();for(int b=0;b<B;b++){
                 double peak=0;
                 for(int k=-2;k<=2;k++)peak=Math.max(peak,attack[reflect(t+k,rows)][b]);
@@ -122,8 +127,10 @@ final class HissSpectralCore {
                 reduction[t][b]=(float)(dep[b]*(1-ss((activity-1.5)/13)));
                 tonalDb[t][b]=(float)td;attackDb[t][b]=(float)ad;
             }}
+            }
             float[][] smoothed=gaussian(reduction,2.6,1.5);
             double[] residual=new double[B];
+            try(var timing=RestorationTrace.span("Render residual FFT and overlap-add")){
             for(int t=first;t<end;t++){
                 check();int k=t-a,start=t*H-N;
                 for(int b=0;b<B;b++){
@@ -150,6 +157,7 @@ final class HissSpectralCore {
                         out[pos*ch+c]=(float)v;
                     }
                 }
+            }
             }
         }
         return new Result(out,max);

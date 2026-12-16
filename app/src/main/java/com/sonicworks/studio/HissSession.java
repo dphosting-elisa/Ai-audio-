@@ -141,21 +141,24 @@ final class HissSession {
         List<AstraProfile.Region> refs;
         String detail;
         if(method==Method.ASTRA_EXACT){
-            profile=AstraOriginalTrial.profile(original);
+            try(var timing=RestorationTrace.span("Exact reference profile")){profile=AstraOriginalTrial.profile(original);}
             refs=AstraOriginalTrial.referenceRegions();
             detail="Exact original Astra reference recipe; fingerprint-verified source.";
         }else if(method==Method.ASTRA_DISCOVERED){
-            var result=AstraRelativeProfile.estimate(original);
+            AstraRelativeProfile.Estimate result;
+            try(var timing=RestorationTrace.span("Discovered relative profile (inclusive)")){result=AstraRelativeProfile.estimate(original);}
             profile=result.profile();detail=result.detail();
             java.util.ArrayList<AstraProfile.Region> list=new java.util.ArrayList<>();
             for(var w:result.references())list.add(new AstraProfile.Region(w.start()/48000.0,
                     (w.start()+AstraGapDiscovery.WINDOW_FRAMES)/48000.0));
             refs=List.copyOf(list);
         }else if(method==Method.ASTRA_MANUAL){
-            var result=AstraRelativeProfile.estimateManual(original,selection);
+            AstraRelativeProfile.ManualEstimate result;
+            try(var timing=RestorationTrace.span("Manual relative profile (inclusive)")){result=AstraRelativeProfile.estimateManual(original,selection);}
             profile=result.profile();refs=result.references();detail=result.detail();
         }else throw new IllegalArgumentException("Unexpected Astra method");
-        var strict=profile==null?null:HissEvidence.inspect(original.pcm(),original.rate(),original.channels(),profile);
+        HissEvidence.Evidence strict;
+        try(var timing=RestorationTrace.span("Strict source evidence")){strict=profile==null?null:HissEvidence.inspect(original.pcm(),original.rate(),original.channels(),profile);}
         checkOriginal();
         astraPlan=new AstraPlan(method,selection,profile,refs,strict,detail);
         return astraPlan;
@@ -168,10 +171,13 @@ final class HissSession {
         }
         evidence=plan.strictEvidence();
         AudioEngine.checkRender(original.pcm().length);
-        var result=HissSpectralCore.renderAstra(original.pcm(),original.pcm(),original.rate(),original.channels(),requested,plan.profile());
+        HissSpectralCore.Result result;
+        try(var timing=RestorationTrace.span("Astra spectral render (inclusive)")){result=HissSpectralCore.renderAstra(original.pcm(),original.pcm(),original.rate(),original.channels(),requested,plan.profile());}
         var audio=new AudioEngine.Audio(result.pcm(),original.rate(),original.channels());
-        var proof=HissCandidateProof.verify(original.pcm(),result.pcm(),original.rate(),original.channels(),evidence);
-        var band=AstraBandEvidence.compare(original,audio,plan.references(),0);
+        HissCandidateProof.Result proof;
+        try(var timing=RestorationTrace.span("Candidate preservation and technical proof")){proof=HissCandidateProof.verify(original.pcm(),result.pcm(),original.rate(),original.channels(),evidence);}
+        AstraBandEvidence.Report band;
+        try(var timing=RestorationTrace.span("Reference band comparison")){band=AstraBandEvidence.compare(original,audio,plan.references(),0);}
         checkOriginal();
         astra=new AstraInfo(method,plan.references(),band,plan.detail());
         boolean eligible=proof.technicalSafe()&&proof.changedSamples()>0;

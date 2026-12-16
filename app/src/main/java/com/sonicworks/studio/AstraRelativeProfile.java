@@ -62,7 +62,8 @@ final class AstraRelativeProfile {
     static Estimate estimate(AudioEngine.Audio source)throws IOException{
         if(source==null||source.rate()!=RATE||source.channels()!=2||source.frames()<1)
             throw new IllegalArgumentException("48 kHz stereo source required");
-        var proposal=AstraGapDiscovery.scan(source);
+        AstraGapDiscovery.Proposal proposal;
+        try(var timing=RestorationTrace.span("Automatic gap discovery")){proposal=AstraGapDiscovery.scan(source);}
         if(!proposal.distributed())return new Estimate(null,proposal.selected(),0,-250,0,proposal.detail());
         List<AstraGapDiscovery.Window> refs=proposal.selected();
         ArrayList<AstraProfile.Region> regions=new ArrayList<>();
@@ -111,7 +112,7 @@ final class AstraRelativeProfile {
         float[][] shortCurves=new float[regions.size()][B];
         for(int i=0;i<regions.size();i++){
             AudioEngine.interrupt();var r=regions.get(i);
-            shortCurves[i]=AstraProfile.measure(source,r);
+            try(var timing=RestorationTrace.span("Short reference spectra")){shortCurves[i]=AstraProfile.measure(source,r);}
             anchors.add(new Anchor((r.start()+r.end())/2,shortCurves[i],true));
         }
         var ceiling=ceiling(shortCurves);
@@ -127,7 +128,7 @@ final class AstraRelativeProfile {
             for(var anchor:anchors)if(Math.abs(anchor.time-center)<.25){coincident=true;break;}
             if(coincident)continue;
             var r=new AstraProfile.Region(a/(double)RATE,z/(double)RATE);
-            anchors.add(new Anchor(center,AstraProfile.measure(source,r),false));
+            try(var timing=RestorationTrace.span("Long context spectra (inclusive)")){anchors.add(new Anchor(center,AstraProfile.measure(source,r),false));}
         }
         anchors.sort(Comparator.comparingDouble(Anchor::time));
         double[] times=new double[anchors.size()];float[][] curves=new float[anchors.size()][];

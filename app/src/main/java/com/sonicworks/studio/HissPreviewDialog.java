@@ -268,9 +268,13 @@ final class HissPreviewDialog {
             HissSession active=previous;HissAuditionFiles generated=null;
             try{
                 var renderClock=RestorationPerformance.begin(activity);
-                if(active==null)active=new HissSession(original);
-                var p=active.render(m,custom,chosenMethod,marked);
-                String renderPerf=renderClock.finish("Profile, restoration and checks");
+                HissSession.Preview p;String substageReport;
+                try(var trace=RestorationTrace.begin(android.os.Debug::threadCpuTimeNanos)){
+                    if(active==null)active=new HissSession(original);
+                    p=active.render(m,custom,chosenMethod,marked);
+                    substageReport=trace.report();
+                }
+                String renderPerf=renderClock.finish("Profile, restoration and checks")+"\n"+substageReport;
                 var frozen=active.checkedEvidence(p.revision());
                 int targetCount=frozen==null?0:frozen.targets();
                 var auditionClock=RestorationPerformance.begin(activity);
