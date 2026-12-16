@@ -58,8 +58,14 @@ final class HissPreviewDialog {
     private Thread runningThread;
     private boolean cancelRequested,cancellable;
     private String report="",preparationPerformance="";
+    private boolean uiVisible;
+    private StudioProgressMailbox masterProgress;
     private final Runnable tick=new Runnable(){public void run(){
-        if(disposed)return;
+        if(disposed||!uiVisible)return;
+        if(working&&!cancelRequested&&masterProgress!=null){
+            var update=masterProgress.take();
+            if(update!=null){progress.setProgress(update.percent());status.setText(update.percent()+"% • "+update.message());}
+        }
         if(player!=null)try{int duration=player.getDuration();position=player.getCurrentPosition();
             seek.setProgress(duration==0?0:(int)(position*10000L/duration));
             transportLabel.setText(clock(position)+" / "+clock(duration));
@@ -134,7 +140,9 @@ final class HissPreviewDialog {
         });
         initializing=false;enable();
     }
-    void show(){dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);handler.post(tick);}
+    void show(){dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT);resumeUi();}
+    void resumeUi(){if(disposed)return;uiVisible=true;handler.removeCallbacks(tick);handler.post(tick);}
+    void suspendUi(){uiVisible=false;handler.removeCallbacks(tick);pause();}
     private int dp(int v){return Math.round(v*activity.getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout panel(LinearLayout root){LinearLayout p=column();p.setPadding(dp(9),dp(8),dp(9),dp(8));p.setBackground(StudioSkin.glass(activity,false));add(root,p);return p;}
@@ -199,7 +207,7 @@ final class HissPreviewDialog {
             try{task.run();}finally{synchronized(cancelLock){runningThread=null;Thread.interrupted();}}
         });
     }
-    private void finished(){synchronized(cancelLock){cancellable=false;cancelRequested=false;}working=false;}
+    private void finished(){synchronized(cancelLock){cancellable=false;cancelRequested=false;}working=false;masterProgress=null;}
     private void controlsChanged(){if(working||picking||disposed)return;
         if(selected!=null){changedControls=true;release();collapseDetails();summary.setText("Settings changed. Prepare a fresh audition. Any completed master remains exportable.");status.setText("Settings changed. Prepare a new audition before mastering.");}
         enable();
@@ -314,12 +322,13 @@ final class HissPreviewDialog {
         if(disposed||working||picking||changedControls||selected==null||session==null||!selected.handoffEligible())return;
         release();working=true;progress.setIndeterminate(false);progress.setMax(100);progress.setProgress(0);status.setText("Mastering approved PCM…");enable();
         HissSession active=session;long token=selected.revision();String prep=preparationPerformance;
+        StudioProgressMailbox updates=new StudioProgressMailbox();masterProgress=updates;
         submitCancellable(()->{
             File f=null;
             try{
                 var masterClock=RestorationPerformance.begin(activity);
                 active.approve(token,reviewed);
-                var r=HissMasterHandoff.run(active,token,edit,(n,msg)->activity.runOnUiThread(()->{if(!disposed&&working){progress.setProgress(n);status.setText(n+"% • "+msg);}}));
+                var r=HissMasterHandoff.run(active,token,edit,updates::publish);
                 String masterPerf=masterClock.finish("Approved handoff and final checks");
                 var previewClock=RestorationPerformance.begin(activity);
                 f=File.createTempFile("hiss-master-",".wav",activity.getCacheDir());
@@ -354,7 +363,7 @@ final class HissPreviewDialog {
     private void requestClose(){if(disposed||working||picking)return;if(receipt!=null&&!exported)new AlertDialog.Builder(activity).setTitle("Discard unexported restoration master?").setNegativeButton("Keep working",null).setPositiveButton("Return",(d,w)->dialog.dismiss()).show();else dialog.dismiss();}
     void destroy(){dispose();if(dialog.isShowing())dialog.dismiss();}
     private void dispose(){
-        if(disposed)return;disposed=true;synchronized(cancelLock){cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}handler.removeCallbacks(tick);if(markerDialog!=null){markerDialog.close();markerDialog=null;}release();clearFiles();selected=null;receipt=null;
+        if(disposed)return;disposed=true;synchronized(cancelLock){cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}uiVisible=false;masterProgress=null;handler.removeCallbacks(tick);if(markerDialog!=null){markerDialog.close();markerDialog=null;}release();clearFiles();selected=null;receipt=null;
         // Don't block the UI on a synchronized session while worker processing is active.
         HissSession active=session;session=null;
         if(active!=null&&!working)active.close();
