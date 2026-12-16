@@ -10,16 +10,33 @@ import java.util.List;
  */
 final class HissSession {
     enum Mode { OFF, LIGHT, MODERATE, STRONG, ADAPTIVE, CUSTOM }
+    enum Method { SONICWORKS, ASTRA_EXACT, ASTRA_DISCOVERED, ASTRA_MANUAL }
+    record AstraInfo(Method method,List<AstraProfile.Region> references,AstraBandEvidence.Report band,String detail){
+        AstraInfo{references=List.copyOf(references);}
+    }
     record Preview(long revision,Mode mode,double depth,AudioEngine.Audio audio,String sourceHash,
                    String candidateHash,HissCandidateProof.Result proof,
-                   List<HissResearchTrial.Attempt> attempts,boolean handoffEligible,String detail) {
+                   List<HissResearchTrial.Attempt> attempts,boolean handoffEligible,String detail,AstraInfo astra) {
         Preview {attempts=List.copyOf(attempts);}
+        Preview(long revision,Mode mode,double depth,AudioEngine.Audio audio,String sourceHash,
+                String candidateHash,HissCandidateProof.Result proof,List<HissResearchTrial.Attempt> attempts,
+                boolean handoffEligible,String detail){
+            this(revision,mode,depth,audio,sourceHash,candidateHash,proof,attempts,handoffEligible,detail,null);
+        }
+        boolean needsReview(){return proof!=null&&(!proof.safe()||astra!=null);}
     }
     private static final long MIB=1024L*1024;
     private final AudioEngine.Audio original;
     private final String sourceHash;
     private HissProfileCandidate.Estimate estimate;
-    private HissEvidence.Evidence evidence;
+    private HissEvidence.Evidence evidence,legacyEvidence;
+    private AstraInfo astra;
+    private record AstraPlan(Method method,List<AstraProfile.Region> selection,
+                             HissProfileCandidate.Frozen profile,List<AstraProfile.Region> references,
+                             HissEvidence.Evidence strictEvidence,String detail){
+        AstraPlan{selection=List.copyOf(selection);references=List.copyOf(references);}
+    }
+    private AstraPlan astraPlan;
     private Preview current;
     private long revision;
     private long approved=-1;
@@ -45,9 +62,9 @@ final class HissSession {
             invalidate();closed=true;throw new IOException("Original PCM changed; reopen the source");
         }
     }
-    private void invalidate(){current=null;approved=-1;revision++;}
+    private void invalidate(){current=null;approved=-1;evidence=null;astra=null;revision++;}
     synchronized void reset()throws IOException{invalidate();checkOpen();}
-    synchronized void close(){invalidate();estimate=null;evidence=null;closed=true;}
+    synchronized void close(){invalidate();estimate=null;legacyEvidence=null;astraPlan=null;closed=true;}
     synchronized Preview current(){return current;}
     private static double depth(Mode mode,double custom){
         if(mode==null)throw new IllegalArgumentException("Missing restoration mode");
@@ -63,22 +80,33 @@ final class HissSession {
         };
     }
     private void prepare()throws IOException{
-        if(estimate!=null&&(!estimate.available()||evidence!=null))return;
+        if(estimate!=null&&(!estimate.available()||legacyEvidence!=null)){evidence=legacyEvidence;return;}
         // Profile uses bounded ten-second matrices, plus existing PCM and app state.
         if(AudioEngine.availableHeap()<64*MIB)
             throw new AudioEngine.MemoryAdmissionException("Not enough heap for hiss profile analysis");
         HissProfileCandidate.Estimate next=HissProfileCandidate.estimate(original.pcm(),original.rate(),original.channels());
         HissEvidence.Evidence nextEvidence=next.available()?HissEvidence.inspect(original.pcm(),original.rate(),original.channels(),next.profile()):null;
-        checkOriginal();estimate=next;evidence=nextEvidence;
+        checkOriginal();estimate=next;legacyEvidence=nextEvidence;evidence=nextEvidence;
     }
     synchronized Preview render(Mode mode,double custom)throws IOException{
+        return render(mode,custom,Method.SONICWORKS,List.of());
+    }
+    synchronized Preview render(Mode mode,double custom,Method method,List<AstraProfile.Region> selection)throws IOException{
         // Invalidate even when the next request is refused, cancelled or fails.
         invalidate();
         checkOpen();
         double requested=depth(mode,custom);
+        if(method==null||selection==null)throw new IllegalArgumentException("Missing restoration method");
+        selection=List.copyOf(selection);
+        if(method!=Method.ASTRA_MANUAL&&!selection.isEmpty())throw new IllegalArgumentException("Reference regions require manual Astra method");
         checkOriginal();
         if(mode==Mode.OFF||(mode==Mode.CUSTOM&&requested==0))
             return publish(mode,0,original,null,List.of(),true,"Bypass: original PCM, no restoration");
+        if(method!=Method.SONICWORKS){
+            if(mode==Mode.ADAPTIVE)return publish(mode,0,original,null,List.of(),false,
+                    "Astra is manual audition only; choose Light, Moderate, Strong or Custom. Existing SonicWorks Adaptive remains separate.");
+            return renderAstra(mode,requested,method,selection);
+        }
         prepare();
         if(!estimate.available())
             return publish(mode,0,original,null,List.of(),false,"No usable profile; select Off to master the original");
@@ -105,11 +133,57 @@ final class HissSession {
             "Manual restoration candidate; audition and explicit approval required. No claim of isolated hiss removal.";
         return publish(mode,requested,audio,proof,List.of(),eligible,detail);
     }
+    private AstraPlan prepareAstra(Method method,List<AstraProfile.Region> selection)throws IOException{
+        if(original.channels()!=2)throw new IOException("Astra reference methods currently require 48 kHz stereo");
+        if(astraPlan!=null&&astraPlan.method()==method&&astraPlan.selection().equals(selection))return astraPlan;
+        if(AudioEngine.availableHeap()<64*MIB)throw new AudioEngine.MemoryAdmissionException("Not enough heap for Astra profile");
+        HissProfileCandidate.Frozen profile;
+        List<AstraProfile.Region> refs;
+        String detail;
+        if(method==Method.ASTRA_EXACT){
+            profile=AstraOriginalTrial.profile(original);
+            refs=AstraOriginalTrial.referenceRegions();
+            detail="Exact original Astra reference recipe; fingerprint-verified source.";
+        }else if(method==Method.ASTRA_DISCOVERED){
+            var result=AstraRelativeProfile.estimate(original);
+            profile=result.profile();detail=result.detail();
+            java.util.ArrayList<AstraProfile.Region> list=new java.util.ArrayList<>();
+            for(var w:result.references())list.add(new AstraProfile.Region(w.start()/48000.0,
+                    (w.start()+AstraGapDiscovery.WINDOW_FRAMES)/48000.0));
+            refs=List.copyOf(list);
+        }else if(method==Method.ASTRA_MANUAL){
+            var result=AstraRelativeProfile.estimateManual(original,selection);
+            profile=result.profile();refs=result.references();detail=result.detail();
+        }else throw new IllegalArgumentException("Unexpected Astra method");
+        var strict=profile==null?null:HissEvidence.inspect(original.pcm(),original.rate(),original.channels(),profile);
+        checkOriginal();
+        astraPlan=new AstraPlan(method,selection,profile,refs,strict,detail);
+        return astraPlan;
+    }
+    private Preview renderAstra(Mode mode,double requested,Method method,List<AstraProfile.Region> selection)throws IOException{
+        var plan=prepareAstra(method,selection);
+        if(plan.profile()==null){
+            astra=new AstraInfo(method,plan.references(),null,plan.detail());
+            return publish(mode,0,original,null,List.of(),false,plan.detail()+" No recommendation; choose another method or Off.");
+        }
+        evidence=plan.strictEvidence();
+        AudioEngine.checkRender(original.pcm().length);
+        var result=HissSpectralCore.renderAstra(original.pcm(),original.pcm(),original.rate(),original.channels(),requested,plan.profile());
+        var audio=new AudioEngine.Audio(result.pcm(),original.rate(),original.channels());
+        var proof=HissCandidateProof.verify(original.pcm(),result.pcm(),original.rate(),original.channels(),evidence);
+        var band=AstraBandEvidence.compare(original,audio,plan.references(),0);
+        checkOriginal();
+        astra=new AstraInfo(method,plan.references(),band,plan.detail());
+        boolean eligible=proof.technicalSafe()&&proof.changedSamples()>0;
+        return publish(mode,requested,audio,proof,List.of(),eligible,plan.detail()+" "+
+                (!eligible?"Technical check or sample-change requirement refused handoff.":
+                "Manual trial only: audition original, restored and removed signal; explicit acknowledgement required."));
+    }
     private Preview publish(Mode mode,double depth,AudioEngine.Audio audio,HissCandidateProof.Result proof,
                             List<HissResearchTrial.Attempt> attempts,boolean eligible,String detail)throws IOException{
         checkOriginal();
         String hash=audio==original?sourceHash:PcmFingerprint.sha256(audio);
-        current=new Preview(revision,mode,depth,audio,sourceHash,hash,proof,attempts,eligible,detail);
+        current=new Preview(revision,mode,depth,audio,sourceHash,hash,proof,attempts,eligible,detail,astra);
         return current;
     }
     private void validatePreview(long token)throws IOException{
@@ -126,6 +200,7 @@ final class HissSession {
     synchronized void approve(long token,boolean reviewedWarnings)throws IOException{
         approved=-1;validatePreview(token);
         requireApproval(current.handoffEligible(),current.proof(),reviewedWarnings);
+        if(current.needsReview()&&!reviewedWarnings)throw new IOException("Explicit Astra audition acknowledgement required");
         approved=token;
     }
     static void requireApproval(boolean eligible,HissCandidateProof.Result proof,boolean reviewedWarnings)throws IOException{

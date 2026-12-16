@@ -10,6 +10,12 @@ final class AstraOriginalTrial {
     static final String ORIGINAL="b7ca848d41916fa271358214b04f4ea395c400f7bbf13d9705762ea01bdd0691";
     static final String MASTER="42e997e825c3b9f8b9b54a67e8a293dad2c294d870566bca9ef76e2fd0658b0f";
     private AstraOriginalTrial(){}
+    static java.util.List<AstraProfile.Region> referenceRegions(){
+        return java.util.List.of(new AstraProfile.Region(12,13.1),new AstraProfile.Region(26.5,27),
+                new AstraProfile.Region(27.6,28.2),new AstraProfile.Region(34.6,35.15),
+                new AstraProfile.Region(86.75,87.5),new AstraProfile.Region(152,152.75),
+                new AstraProfile.Region(213,213.4));
+    }
     static HissProfileCandidate.Frozen profile(AudioEngine.Audio source)throws IOException{
         require(source,ORIGINAL);
         double[][] points={{1,11.9},{12,13.1},{26.5,27},{27.6,28.2},{34.6,35.15},{40,45},{55,60},{81.85,82.25},{86.75,87.5},{91,120},{120,145},{152,152.75},{155,165},{170,193},{195,197},{211.5,212},{213,213.4}};

@@ -35,6 +35,17 @@ final class HissMasterHandoff {
         if(m.truePeakDb()>edit.ceiling()+.01)throw new IOException("Final independent ceiling check failed");
         String finalHash=PcmFingerprint.sha256(out);
         String finalEvidence=HissFinalEvidence.compare(session.checkedOriginal(token),a,out,session.checkedEvidence(token),measured.lufs(),m.lufs());
+        if(p.astra()!=null){
+            var info=p.astra();
+            String initial=info.band()==null?"Selected-reference energy: not measured.":info.band().describe();
+            double gain=m.lufs()-measured.lufs();
+            String retained=Double.isFinite(gain)&&Math.abs(gain)<=40&&measured.lufs()>=-70&&m.lufs()>=-70?
+                    AstraBandEvidence.compare(session.checkedOriginal(token),out,info.references(),gain).describe():
+                    "Selected-reference final energy: not measured (gain compensation unavailable).";
+            finalEvidence+="\nRestoration method: "+info.method()+"\n"+info.detail()+
+                    "\nBefore mastering: "+initial+"\nFinal master: "+retained+
+                    "\nFrozen reference regions: "+info.references();
+        }
         String note="PRE-MASTER HISS RESTORATION (explicit approval)\nOriginal PCM SHA-256: "+p.sourceHash()+
                 "\nApproved restored PCM SHA-256: "+p.candidateHash()+"\nMode: "+p.mode()+"; maximum depth "+p.depth()+" dB"+
                 "\n"+p.detail()+"\nMastering input: approved float PCM, no intermediate export.\nFinal PCM SHA-256: "+finalHash+
