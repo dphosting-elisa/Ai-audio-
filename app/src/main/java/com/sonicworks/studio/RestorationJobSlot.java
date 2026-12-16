@@ -3,7 +3,8 @@ package com.sonicworks.studio;
 /** One in-process job, with unique token and atomic claim/release. No PCM persistence. */
 final class RestorationJobSlot<T> {
     record Ticket<T>(long id,T value){}
-    private long sequence;
+    // Random process seed prevents old notification intents matching a new process's first job.
+    private long sequence=new java.security.SecureRandom().nextLong() & 0x3fffffffffffffffL;
     private Ticket<T> current;
     private boolean claimed;
     synchronized Ticket<T> reserve(T value){

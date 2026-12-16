@@ -196,7 +196,7 @@ final class HissPreviewDialog {
         set(cancel,working&&cancellable&&!cancelRequested&&!disposed);cancel.setVisibility(working&&cancellable?View.VISIBLE:View.GONE);
     }
     private void cancelProcessing(){
-        synchronized(cancelLock){if(!working||!cancellable||cancelRequested)return;cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}
+        synchronized(cancelLock){if(disposed||!working||!cancellable||cancelRequested)return;cancelRequested=true;if(runningThread!=null)runningThread.interrupt();}
         status.setText("Cancelling…");enable();
     }
     private Runnable cancellableTask(Runnable task){
@@ -294,7 +294,7 @@ final class HissPreviewDialog {
                 generated=HissAuditionFiles.prepare(activity.getCacheDir(),active,p.revision(),24);
                 String preparation=renderPerf+"\n"+auditionClock.finish("Audition preparation");
                 HissSession ready=active;HissAuditionFiles prepared=generated;
-                activity.runOnUiThread(()->{
+                RestorationProcessingService.completeOnMain(()->{
                     if(disposed){prepared.close();ready.close();return;}
                     if(cancelRequested){prepared.close();ready.close();finished();status.setText("Restoration cancelled. Prepare a new audition.");enable();return;}
                     session=ready;selected=p;files=prepared;preparationPerformance=preparation;finished();changedControls=false;
@@ -312,7 +312,7 @@ final class HissPreviewDialog {
                     detail.setText(p.detail()+String.format(Locale.US,"\nSelected depth: %.1f dB\nAudition gain: A %+.1f dB, B %+.1f dB, removed %+.1f dB",p.depth(),20*Math.log10(prepared.originalGain),20*Math.log10(prepared.restoredGain),20*Math.log10(prepared.residualGain))+proof+"\n\nLOCAL PERFORMANCE DIAGNOSTICS\n"+preparation);
                     status.setText(p.handoffEligible()?"Audition ready. Compare before approving.":"No eligible handoff. Review details; choose another method or Off.");enable();
                 });
-            }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();activity.runOnUiThread(()->failed("Restoration",e));}
+            }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();RestorationProcessingService.completeOnMain(()->failed("Restoration",e));}
         },e->{if(previous!=null)previous.close();failed("Restoration service",e);});
     }
     private void confirmMaster(){
@@ -339,14 +339,14 @@ final class HissPreviewDialog {
                 try(OutputStream out=new FileOutputStream(f)){AudioEngine.writeWav(out,r.result().audio(),16,Math.min(1,AudioEngine.amp(-.2-r.independentPeakDb())),false);}
                 String performance=prep+"\n"+masterPerf+"\n"+previewClock.finish("Final audition preparation");
                 File ready=f;
-                activity.runOnUiThread(()->{
-                    if(disposed){ready.delete();return;}
+                RestorationProcessingService.completeOnMain(()->{
+                    if(disposed){ready.delete();active.close();return;}
                     if(cancelRequested){ready.delete();finished();status.setText("Mastering cancelled. The restoration audition is retained.");enable();return;}
                     receipt=r;masterFile=ready;report=r.result().report()+"\n\nLOCAL PERFORMANCE DIAGNOSTICS\n"+performance;exported=false;finished();
                     status.setText(String.format(Locale.US,"Master ready • %.2f LUFS • %.2f dBTP. Listen and export.",r.independentLufs(),r.independentPeakDb()));enable();
                 });
-            }catch(Throwable e){if(f!=null)f.delete();activity.runOnUiThread(()->failed("Mastering",e));}
-        },e->failed("Mastering service",e));
+            }catch(Throwable e){if(f!=null)f.delete();RestorationProcessingService.completeOnMain(()->{if(disposed)active.close();else failed("Mastering",e);});}
+        },e->{if(disposed)active.close();else failed("Mastering service",e);});
     }
     private void pick(boolean useFlac){if(disposed||working||picking||receipt==null)return;pause();picking=true;enable();try{host.chooseExport(useFlac);}catch(RuntimeException e){picking=false;failed("Export picker",e);}}
     void exportResult(Uri uri,boolean useFlac){

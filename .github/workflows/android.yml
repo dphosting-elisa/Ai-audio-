@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v1.3.0-astra-preview2
+          name: SonicWorks-Studio-v1.3.0-astra-performance1
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

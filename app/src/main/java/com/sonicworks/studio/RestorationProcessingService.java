@@ -23,6 +23,14 @@ public final class RestorationProcessingService extends Service {
     private static final long JOB_LIMIT_MS=30*60*1000L;
     private record Job(String title,Runnable work,Runnable cancel,Consumer<Throwable> rejected){}
     private static final RestorationJobSlot<Job> SLOT=new RestorationJobSlot<>();
+    private static final ThreadLocal<RestorationJobCompletion> COMPLETION=new ThreadLocal<>();
+
+    /** Worker supplies one terminal UI action, delivered only after slot/power cleanup. */
+    static void completeOnMain(Runnable action){
+        var completion=COMPLETION.get();
+        if(completion==null)throw new IllegalStateException("No active foreground restoration worker");
+        completion.set(action);
+    }
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private RestorationJobSlot.Ticket<Job> active;
@@ -47,6 +55,9 @@ public final class RestorationProcessingService extends Service {
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null){if(active==null)stopSelf(startId);return START_NOT_STICKY;}
+        // Every delivered start ID counts, including stale notification actions.
+        // Otherwise stopSelf(oldId) may leave an idle service running.
+        if(active!=null)activeStart=startId;
         long id=intent.getLongExtra(TOKEN,-1);
         if(CANCEL.equals(intent.getAction())){
             if(active!=null&&active.id()==id){
@@ -74,15 +85,22 @@ public final class RestorationProcessingService extends Service {
             main.postDelayed(limit,JOB_LIMIT_MS);
             executor.execute(()->{
                 Throwable problem=null;
+                var completion=new RestorationJobCompletion();
+                COMPLETION.set(completion);
                 try{t.value().work().run();}catch(Throwable e){problem=e;}
+                finally{COMPLETION.remove();}
                 final Throwable failed=problem;
                 main.post(()->{
-                    try{if(failed!=null)t.value().rejected().accept(failed);}
-                    finally{finish(t);}
+                    // Finish before the dialog enables another operation. Both
+                    // actions run in the same main-thread dispatch.
+                    finish(t);
+                    if(failed!=null)t.value().rejected().accept(failed);
+                    else if(!completion.deliver())t.value().rejected().accept(
+                        new IllegalStateException("Processing returned without a terminal result"));
                 });
             });
         }catch(RuntimeException e){
-            try{t.value().rejected().accept(e);}finally{finish(t);}
+            finish(t);t.value().rejected().accept(e);
         }
         return START_NOT_STICKY;
     }
@@ -103,7 +121,11 @@ public final class RestorationProcessingService extends Service {
     }
     private void releasePower(){
         main.removeCallbacks(limit);
-        if(wake!=null){if(wake.isHeld())wake.release();wake=null;}
+        if(wake!=null){
+            try{if(wake.isHeld())wake.release();}
+            catch(RuntimeException ignored){/* The bounded OS timeout may have released it. */}
+            finally{wake=null;}
+        }
     }
     private void finish(RestorationJobSlot.Ticket<Job> t){
         SLOT.release(t.id());
