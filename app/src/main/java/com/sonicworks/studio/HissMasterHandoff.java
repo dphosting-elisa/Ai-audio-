@@ -13,8 +13,14 @@ final class HissMasterHandoff {
     static Receipt run(HissSession session,long token,AudioEngine.Edit edit,
                        BiConsumer<Integer,String> progress)throws IOException{
         if(session==null||edit==null||progress==null)throw new IllegalArgumentException("Missing handoff arguments");
-        AudioEngine.Audio a=session.approvedForMaster(token);
-        HissSession.Preview p=session.checkedPreview(token);
+        // Serialize this operation with session reset, close and other consumers.
+        synchronized(session){return runChecked(session,token,edit,progress);}
+    }
+    private static Receipt runChecked(HissSession session,long token,AudioEngine.Edit edit,
+                       BiConsumer<Integer,String> progress)throws IOException{
+        var inputs=session.checkedInputs(token,true);
+        HissSession.Preview p=inputs.preview();
+        AudioEngine.Audio a=p.audio();
         if(!IntegratedStudio.MODE.equals(edit.mode())||edit.start()!=0||edit.end()!=a.frames()||
                 !Double.isFinite(edit.target())||!Double.isFinite(edit.ceiling())||edit.ceiling()>0)
             throw new IOException("Research handoff supports full-track Integrated Auto Studio only");
@@ -34,13 +40,13 @@ final class HissMasterHandoff {
         var m=meter.finish();
         if(m.truePeakDb()>edit.ceiling()+.01)throw new IOException("Final independent ceiling check failed");
         String finalHash=PcmFingerprint.sha256(out);
-        String finalEvidence=HissFinalEvidence.compare(session.checkedOriginal(token),a,out,session.checkedEvidence(token),measured.lufs(),m.lufs());
+        String finalEvidence=HissFinalEvidence.compare(inputs.original(),a,out,inputs.evidence(),measured.lufs(),m.lufs());
         if(p.astra()!=null){
             var info=p.astra();
             String initial=info.band()==null?"Selected-reference energy: not measured.":info.band().describe();
             double gain=m.lufs()-measured.lufs();
             String retained=Double.isFinite(gain)&&Math.abs(gain)<=40&&measured.lufs()>=-70&&m.lufs()>=-70?
-                    AstraBandEvidence.compare(session.checkedOriginal(token),out,info.references(),gain).describe():
+                    AstraBandEvidence.compare(inputs.original(),out,info.references(),gain).describe():
                     "Selected-reference final energy: not measured (gain compensation unavailable).";
             finalEvidence+="\nRestoration method: "+info.method()+"\n"+info.detail()+
                     "\nBefore mastering: "+initial+"\nFinal master: "+retained+
@@ -53,6 +59,9 @@ final class HissMasterHandoff {
                 "\n"+finalEvidence+"\n\n";
         // The modal workflow does not expose an alternate; do not retain its PCM.
         var result=new AudioEngine.Result(out,r.before(),r.after(),note+r.report(),null,null,null,r.timeline());
+        // Keep the post-render check above; also revalidate after the last evidence read.
+        // A stale/revoked/mutated source or candidate never produces a receipt.
+        session.approvedForMaster(token);
         return new Receipt(result,p.sourceHash(),p.candidateHash(),finalHash,p.mode(),p.depth(),m.truePeakDb(),m.lufs());
     }
 }

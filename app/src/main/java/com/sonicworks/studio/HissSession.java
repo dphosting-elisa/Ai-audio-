@@ -199,6 +199,17 @@ final class HissSession {
             invalidate();throw new IOException("Restoration candidate changed; rerender from original");
         }
     }
+    /** One checked bundle for an exclusively owned, read-only operation.
+     * Caller must hold the session monitor through consumption and final validation.
+     * This is not a persistent cache or permission to mutate PCM.
+     */
+    record CheckedInputs(Preview preview,AudioEngine.Audio original,HissEvidence.Evidence evidence){}
+    synchronized CheckedInputs checkedInputs(long token,boolean requireApproved)throws IOException{
+        validatePreview(token);
+        if(requireApproved&&(approved!=token||!current.handoffEligible()))
+            throw new IOException("Explicit restoration approval required");
+        return new CheckedInputs(current,original,evidence);
+    }
     synchronized Preview checkedPreview(long token)throws IOException{validatePreview(token);return current;}
     synchronized HissEvidence.Evidence checkedEvidence(long token)throws IOException{validatePreview(token);return evidence;}
     synchronized AudioEngine.Audio checkedOriginal(long token)throws IOException{validatePreview(token);return original;}

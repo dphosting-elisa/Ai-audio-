@@ -13,9 +13,14 @@ final class HissAuditionFiles implements AutoCloseable {
     static HissAuditionFiles prepare(File dir,HissSession session,long token,double requestedResidualDb)throws IOException{
         if(dir==null||session==null||!Double.isFinite(requestedResidualDb)||requestedResidualDb<0||requestedResidualDb>24)
             throw new IllegalArgumentException("Invalid audition request");
-        // Session owner serializes audition preparation and subsequent playback operations.
-        HissSession.Preview p=session.checkedPreview(token);
-        AudioEngine.Audio a=session.checkedOriginal(token),b=p.audio();
+        // Hold the monitor through all reads and the final fingerprint proof.
+        // Do not cache validation across separate operations.
+        synchronized(session){return prepareChecked(dir,session,token,requestedResidualDb);}
+    }
+    private static HissAuditionFiles prepareChecked(File dir,HissSession session,long token,double requestedResidualDb)throws IOException{
+        var inputs=session.checkedInputs(token,false);
+        HissSession.Preview p=inputs.preview();
+        AudioEngine.Audio a=inputs.original(),b=p.audio();
         var m0=AudioEngine.analyse(a);var m1=a==b?m0:AudioEngine.analyse(b);
         double common=Math.min(m0.lufs(),m1.lufs());
         boolean match=common>-70;

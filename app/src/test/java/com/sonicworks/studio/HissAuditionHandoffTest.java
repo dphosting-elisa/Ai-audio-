@@ -42,6 +42,31 @@ public class HissAuditionHandoffTest {
         assertEquals(0,dir.list().length);assertTrue(dir.delete());
         try{HissMasterHandoff.run(s,p.revision(),e,(n,m)->{});fail();}catch(IOException expected){}
     }
+    @Test public void checkedInputsRefuseUnapprovedAndTamperedSources()throws Exception{
+        var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);
+        assertSame(p,s.checkedInputs(p.revision(),false).preview());
+        try{s.checkedInputs(p.revision(),true);fail();}catch(IOException expected){}
+        s.approve(p.revision());assertSame(x,s.checkedInputs(p.revision(),true).original());
+        x.pcm()[5]=.3f;
+        try{s.checkedInputs(p.revision(),true);fail();}catch(IOException expected){}
+    }
+    @Test public void auditionValidatesExactlyAtTransactionBoundaries()throws Exception{
+        var s=new HissSession(source());var p=s.render(HissSession.Mode.OFF,0);
+        File dir=Files.createTempDirectory("hiss-boundaries").toFile();
+        try(var trace=RestorationTrace.begin(()->-1);
+            var files=HissAuditionFiles.prepare(dir,s,p.revision(),24)){
+            assertTrue(trace.report().contains("PCM fingerprints (all calls):"));
+            assertTrue(trace.report().contains("calls 4"));
+        }finally{assertEquals(0,dir.list().length);assertTrue(dir.delete());}
+    }
+    @Test public void handoffRefusesSourceMutationDuringProgress()throws Exception{
+        var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);s.approve(p.revision());
+        var e=new AudioEngine.Edit(0,x.frames(),0,0,0,0,0,.8,-14,-1,IntegratedStudio.MODE);
+        boolean[] called={false};
+        try{HissMasterHandoff.run(s,p.revision(),e,(n,m)->{if(!called[0]){called[0]=true;x.pcm()[3]=.3f;}});fail("Mutated source accepted");}
+        catch(IOException expected){assertTrue(called[0]);}
+        try{s.approvedForMaster(p.revision());fail();}catch(IOException expected){}
+    }
     @Test public void approvedButWrongRangeOrModeRefused()throws Exception{
         var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);s.approve(p.revision());
         var e=new AudioEngine.Edit(1,x.frames(),0,0,0,0,0,.8,-14,-1,IntegratedStudio.MODE);
