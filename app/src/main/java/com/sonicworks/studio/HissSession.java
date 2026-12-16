@@ -119,6 +119,8 @@ final class HissSession {
             invalidate();throw new IOException("Restoration candidate changed; rerender from original");
         }
     }
+    synchronized Preview checkedPreview(long token)throws IOException{validatePreview(token);return current;}
+    synchronized AudioEngine.Audio checkedOriginal(long token)throws IOException{validatePreview(token);return original;}
     synchronized void approve(long token)throws IOException{approve(token,false);}
     synchronized void approve(long token,boolean reviewedWarnings)throws IOException{
         approved=-1;validatePreview(token);
