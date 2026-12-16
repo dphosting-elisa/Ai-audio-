@@ -55,14 +55,23 @@ final class HissSpectralCore {
             }
             for(int b=0;b<cols;b++)tmp[t][b]=(float)accum[b];
         }
+        // Frequency pass uses contiguous row traversal, with each bin receiving
+        // the same double additions in the same k order as the protected implementation.
+        // Padded scratch uses identical half-sample reflection, including tiny matrices.
+        float[] padded=new float[cols+2*rf];
         for(int t=0;t<rows;t++){
             check();float[] row=tmp[t],dest=out[t];
-            for(int b=0;b<cols;b++){
-                double v=0;
-                if(b>=rf&&b<cols-rf){for(int k=-rf;k<=rf;k++)v+=kf[k+rf]*row[b+k];}
-                else {for(int k=-rf;k<=rf;k++)v+=kf[k+rf]*row[reflect(b+k,cols)];}
-                dest[b]=(float)v;
+            System.arraycopy(row,0,padded,rf,cols);
+            for(int b=0;b<rf;b++){
+                padded[b]=row[reflect(b-rf,cols)];
+                padded[rf+cols+b]=row[reflect(cols+b,cols)];
             }
+            Arrays.fill(accum,0);
+            for(int k=0;k<kf.length;k++){
+                double weight=kf[k];
+                for(int b=0;b<cols;b++)accum[b]+=weight*padded[b+k];
+            }
+            for(int b=0;b<cols;b++)dest[b]=(float)accum[b];
         }
         return out;
         }
@@ -100,21 +109,33 @@ final class HissSpectralCore {
         double[] re=new double[N],im=new double[N],dep=new double[B];
         for(int b=0;b<B;b++)dep[b]=depth(b);
         double[][] ring=new double[ch][N];double max=0;
+        // Only retain power rows needed by the next block. Rows are immutable after
+        // construction; all Gaussian passes create independent temporary/output matrices.
+        float[][] priorPower=null;int priorStart=0;
         for(int first=0;first<total;first+=block){
             check();
             int end=Math.min(total,first+block),a=Math.max(0,first-HALO),z=Math.min(total,end+HALO),rows=z-a;
-            float[][] power=new float[rows][B],floor=new float[rows][B];
+            float[][] power=new float[rows][],floor=new float[rows][B];
             try(var timing=RestorationTrace.span("Render power FFT and profile rows")){
             for(int t=0;t<rows;t++){
                 check();int start=(a+t)*H-N;
-                for(int c=0;c<ch;c++){
-                    fftFrame(maskSource,ch,c,start,re,im);
-                    for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
+                int old=a+t-priorStart;
+                if(priorPower!=null&&old>=0&&old<priorPower.length){
+                    power[t]=priorPower[old];
+                }else{
+                    power[t]=new float[B];
+                    for(int c=0;c<ch;c++){
+                        fftFrame(maskSource,ch,c,start,re,im);
+                        for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
+                    }
                 }
                 profile.fill((start+N/2)/48000.0,floor[t]);
                 for(float p:floor[t])if(!Float.isFinite(p)||p< -200||p>100)throw new IOException("Invalid external profile");
             }
             }
+            int nextStart=Math.max(0,end-HALO);
+            priorStart=nextStart;
+            priorPower=end<total?Arrays.copyOfRange(power,nextStart-a,rows):null;
             float[][] local=gaussian(power,1.8,1.8),wide=gaussian(power,3.3,6),
                     tonal=gaussian(power,2.3,.6),attack=gaussian(power,.55,1.25);
             float[][] reduction=new float[rows][B],attackDb=new float[rows][B],tonalDb=new float[rows][B];
