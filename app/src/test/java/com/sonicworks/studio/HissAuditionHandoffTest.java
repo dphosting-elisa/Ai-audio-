@@ -67,6 +67,45 @@ public class HissAuditionHandoffTest {
         catch(IOException expected){assertTrue(called[0]);}
         try{s.approvedForMaster(p.revision());fail();}catch(IOException expected){}
     }
+    @Test public void auditionMetricsAreExactAndRevisionLocal()throws Exception{
+        var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);
+        var expected=AudioEngine.analyse(x);
+        File dir=Files.createTempDirectory("hiss-metric-reuse").toFile();
+        try(var files=HissAuditionFiles.prepare(dir,s,p.revision(),24)){
+            s.approve(p.revision());
+            synchronized(s){
+                var inputs=s.checkedInputs(p.revision(),true);
+                try(var trace=RestorationTrace.begin(()->-1)){
+                    var actual=s.measureChecked(inputs,true);
+                    assertEquals(expected,actual);assertSame(actual,s.measureChecked(inputs,false));
+                    assertTrue(trace.report().contains("Revision-local render metrics reuse"));
+                    assertFalse(trace.report().contains("Full render metrics measurement"));
+                }
+                s.checkedInputs(p.revision(),true);
+            }
+            var next=s.render(HissSession.Mode.OFF,0);
+            synchronized(s){
+                var inputs=s.checkedInputs(next.revision(),false);
+                try(var trace=RestorationTrace.begin(()->-1)){
+                    assertEquals(expected,s.measureChecked(inputs,true));
+                    assertTrue(trace.report().contains("Full render metrics measurement"));
+                }
+            }
+        }finally{assertEquals(0,dir.list().length);assertTrue(dir.delete());}
+    }
+    @Test public void cachedMetricsCannotBypassTamperOrApprovalChecks()throws Exception{
+        var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);
+        HissSession.CheckedInputs old;
+        synchronized(s){
+            old=s.checkedInputs(p.revision(),false);s.measureChecked(old,true);
+        }
+        try{s.measureChecked(old,true);fail();}catch(IllegalStateException expected){}
+        try{s.checkedInputs(p.revision(),true);fail();}catch(IOException expected){}
+        s.approve(p.revision());s.render(HissSession.Mode.OFF,0);
+        synchronized(s){try{s.measureChecked(old,true);fail();}catch(IOException expected){}}
+        var next=s.current();x.pcm()[0]=.3f;
+        try{s.checkedInputs(next.revision(),false);fail();}catch(IOException expected){}
+    }
     @Test public void approvedButWrongRangeOrModeRefused()throws Exception{
         var x=source();var s=new HissSession(x);var p=s.render(HissSession.Mode.OFF,0);s.approve(p.revision());
         var e=new AudioEngine.Edit(1,x.frames(),0,0,0,0,0,.8,-14,-1,IntegratedStudio.MODE);

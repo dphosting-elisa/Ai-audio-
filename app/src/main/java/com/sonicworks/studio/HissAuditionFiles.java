@@ -21,7 +21,7 @@ final class HissAuditionFiles implements AutoCloseable {
         var inputs=session.checkedInputs(token,false);
         HissSession.Preview p=inputs.preview();
         AudioEngine.Audio a=inputs.original(),b=p.audio();
-        var m0=AudioEngine.analyse(a);var m1=a==b?m0:AudioEngine.analyse(b);
+        var m0=session.measureChecked(inputs,false);var m1=a==b?m0:session.measureChecked(inputs,true);
         double common=Math.min(m0.lufs(),m1.lufs());
         boolean match=common>-70;
         double og=Math.min(AudioEngine.amp(-.2-m0.estimatedPeak()),match?AudioEngine.amp(common-m0.lufs()):1);

@@ -38,6 +38,9 @@ final class HissSession {
     }
     private AstraPlan astraPlan;
     private Preview current;
+    // Immutable metrics, produced only by AudioEngine.analyse on checked PCM.
+    // Revision-local: never retain them across selection changes or reset.
+    private AudioEngine.Metrics originalMetrics,candidateMetrics;
     private long revision;
     private long approved=-1;
     private boolean closed;
@@ -62,7 +65,7 @@ final class HissSession {
             invalidate();closed=true;throw new IOException("Original PCM changed; reopen the source");
         }
     }
-    private void invalidate(){current=null;approved=-1;evidence=null;astra=null;revision++;}
+    private void invalidate(){current=null;approved=-1;evidence=null;astra=null;originalMetrics=null;candidateMetrics=null;revision++;}
     synchronized void reset()throws IOException{invalidate();checkOpen();}
     synchronized void close(){invalidate();estimate=null;legacyEvidence=null;astraPlan=null;closed=true;}
     synchronized Preview current(){return current;}
@@ -209,6 +212,26 @@ final class HissSession {
         if(requireApproved&&(approved!=token||!current.handoffEligible()))
             throw new IOException("Explicit restoration approval required");
         return new CheckedInputs(current,original,evidence);
+    }
+    /** Only for a checked-input transaction holding the session monitor.
+     * The caller must perform the existing final fingerprint validation.
+     * Cached results are immutable and tied to the exact current preview.
+     */
+    AudioEngine.Metrics measureChecked(CheckedInputs inputs,boolean restored)throws IOException{
+        if(!Thread.holdsLock(this))throw new IllegalStateException("Metrics require an exclusive checked transaction");
+        checkOpen();
+        if(inputs==null||current==null||inputs.preview()!=current||inputs.original()!=original||inputs.evidence()!=evidence)
+            throw new IOException("Stale restoration measurement inputs");
+        boolean source=!restored||current.audio()==original;
+        AudioEngine.Metrics known=source?originalMetrics:candidateMetrics;
+        if(known!=null){
+            try(var timing=RestorationTrace.span("Revision-local render metrics reuse")){return known;}
+        }
+        try(var timing=RestorationTrace.span("Full render metrics measurement")){
+            known=AudioEngine.analyse(source?original:current.audio());
+        }
+        if(source)originalMetrics=known;else candidateMetrics=known;
+        return known;
     }
     synchronized Preview checkedPreview(long token)throws IOException{validatePreview(token);return current;}
     synchronized HissEvidence.Evidence checkedEvidence(long token)throws IOException{validatePreview(token);return evidence;}

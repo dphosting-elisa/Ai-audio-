@@ -25,7 +25,9 @@ final class HissMasterHandoff {
                 !Double.isFinite(edit.target())||!Double.isFinite(edit.ceiling())||edit.ceiling()>0)
             throw new IOException("Research handoff supports full-track Integrated Auto Studio only");
         AudioEngine.checkRender(a.pcm().length);
-        AudioEngine.Metrics measured=AudioEngine.analyse(a);
+        // Same full render meter as audition preparation, never substitute the
+        // independent DeliveryMeter or skip the final delivery scan.
+        AudioEngine.Metrics measured=session.measureChecked(inputs,true);
         AudioEngine.Result r=AudioEngine.renderForStudio(a,edit,progress,measured);
         // Verify the restored source was not changed by the mastering engine.
         session.approvedForMaster(token);
