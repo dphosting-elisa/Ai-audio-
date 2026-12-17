@@ -1,7 +1,7 @@
 name: Studio Android test
 on:
   push:
-    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability']
+    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability', 'research/acr-ik-reference-port']
   workflow_dispatch:
 permissions:
   contents: read
