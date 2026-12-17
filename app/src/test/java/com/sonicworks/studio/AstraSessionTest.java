@@ -55,6 +55,9 @@ public class AstraSessionTest {
             try{s.render(HissSession.Mode.STRONG,0,HissSession.Method.ASTRA_EXACT,List.of());fail();}
             catch(IOException expected){}
             assertNull(s.current());
+            try{s.render(HissSession.Mode.STRONG,0,HissSession.Method.ASTRA_UNLOCKED_TRIAL,List.of());fail();}
+            catch(IOException expected){assertTrue(expected.getMessage().contains("fixed timestamps"));}
+            assertNull(s.current());
             var bypass=s.render(HissSession.Mode.OFF,0);
             s.approve(bypass.revision());assertSame(clean,s.approvedForMaster(bypass.revision()));
         }finally{s.close();}
@@ -70,7 +73,7 @@ public class AstraSessionTest {
         var a=mix(true);var s=new HissSession(a);
         try{
             var off=s.render(HissSession.Mode.OFF,0);s.approve(off.revision());
-            for(var method:new HissSession.Method[]{HissSession.Method.ASTRA_EXACT,HissSession.Method.ASTRA_DISCOVERED,HissSession.Method.ASTRA_MANUAL}){
+            for(var method:new HissSession.Method[]{HissSession.Method.ASTRA_EXACT,HissSession.Method.ASTRA_DISCOVERED,HissSession.Method.ASTRA_MANUAL,HissSession.Method.ASTRA_UNLOCKED_TRIAL}){
                 var p=s.render(HissSession.Mode.ADAPTIVE,0,method,method==HissSession.Method.ASTRA_MANUAL?refs():List.of());
                 assertFalse(p.handoffEligible());assertSame(a,p.audio());
                 try{s.approve(p.revision(),true);fail();}catch(IOException expected){}

@@ -86,7 +86,7 @@ final class HissPreviewDialog {
         LinearLayout choices=panel(root);
         add(choices,label("1   Select restoration",17,StudioSkin.CYAN));
         method=new Spinner(a);
-        String[] methods=original.channels()==2?new String[]{"SonicWorks — original method","Astra Exact — original test recording only","Astra Intelligent — discovered reference gaps","Astra Manual — selected reference gaps"}:new String[]{"SonicWorks — original method"};
+        String[] methods=original.channels()==2?new String[]{"SonicWorks — original method","Astra Exact — original test recording only","Astra Intelligent — discovered reference gaps","Astra Manual — selected reference gaps","Astra Exact — Unlocked Trial"}:new String[]{"SonicWorks — original method"};
         ArrayAdapter<String> methodAdapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,methods);
         methodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         method.setAdapter(methodAdapter);method.setSelection(0);add(choices,method);controls.add(method);
@@ -184,9 +184,14 @@ final class HissPreviewDialog {
             case ASTRA_EXACT -> "Original Astra recipe; only the exact verified original recording is accepted. Strong reproduces the 13 dB trial.";
             case ASTRA_DISCOVERED -> "Experimental recording-specific upper-band gap discovery. May decline if evidence is insufficient.";
             case ASTRA_MANUAL -> "Experimental recording-specific profile from your selected gaps. Manual listening approval required.";
+            case ASTRA_UNLOCKED_TRIAL -> "Experimental: original fixed timestamps and absolute ceilings, relearned from this recording. May include music. Requires at least 3:33.4 of 48 kHz stereo. Listen to A, B and removed signal before approval.";
         });
         boolean unsupportedAdaptive=selectedMethod!=HissSession.Method.SONICWORKS&&mode.getSelectedItemPosition()==4;
-        set(generate,idle&&!unsupportedAdaptive);
+        boolean unsupportedTrial=selectedMethod==HissSession.Method.ASTRA_UNLOCKED_TRIAL
+                &&mode.getSelectedItemPosition()!=0&&!(mode.getSelectedItemPosition()==5&&depth.getProgress()==0)
+                &&!AstraOriginalTrial.supportsUnlockedTrial(original.rate(),original.channels(),original.frames());
+        set(generate,idle&&!unsupportedAdaptive&&!unsupportedTrial);
+        if(unsupportedTrial)methodHint.append("\nRecording too short or incompatible. Use Astra Intelligent or Manual.");
         if(unsupportedAdaptive)methodHint.append("\nAstra Adaptive is unavailable; choose a manual strength or SonicWorks.");
         boolean custom=mode.getSelectedItemPosition()==5;
         depth.setVisibility(custom?View.VISIBLE:View.GONE);depthLabel.setVisibility(custom?View.VISIBLE:View.GONE);
@@ -280,6 +285,7 @@ final class HissPreviewDialog {
                 AstraRegionText.parse(referenceInput.getText().toString(),original.seconds()):java.util.List.of();
         }catch(IllegalArgumentException e){status.setText(e.getMessage());referenceInput.setError(e.getMessage());return;}
         release();clearFiles();selected=null;receipt=null;report="";preparationPerformance="";exported=false;changedControls=false;position=0;
+        seek.setProgress(0);transportLabel.setText("00:00 / 00:00");
         collapseDetails();summary.setText("Preparing audition from the original…");
         HissSession previous=session;session=null;
         working=true;progress.setIndeterminate(true);status.setText("Estimating profile and rendering from the original…");detail.setText("Processing. No automatic approval.");enable();

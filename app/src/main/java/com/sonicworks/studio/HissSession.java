@@ -10,7 +10,7 @@ import java.util.List;
  */
 final class HissSession {
     enum Mode { OFF, LIGHT, MODERATE, STRONG, ADAPTIVE, CUSTOM }
-    enum Method { SONICWORKS, ASTRA_EXACT, ASTRA_DISCOVERED, ASTRA_MANUAL }
+    enum Method { SONICWORKS, ASTRA_EXACT, ASTRA_DISCOVERED, ASTRA_MANUAL, ASTRA_UNLOCKED_TRIAL }
     record AstraInfo(Method method,List<AstraProfile.Region> references,AstraBandEvidence.Report band,String detail){
         AstraInfo{references=List.copyOf(references);}
     }
@@ -147,6 +147,10 @@ final class HissSession {
             try(var timing=RestorationTrace.span("Exact reference profile")){profile=AstraOriginalTrial.profile(original);}
             refs=AstraOriginalTrial.referenceRegions();
             detail="Exact original Astra reference recipe; fingerprint-verified source.";
+        }else if(method==Method.ASTRA_UNLOCKED_TRIAL){
+            try(var timing=RestorationTrace.span("Unlocked fixed-timestamp recipe")){profile=AstraOriginalTrial.unlockedProfile(original);}
+            refs=AstraOriginalTrial.referenceRegions();
+            detail="Experimental unlocked original Astra recipe: profile relearned from this recording at the original fixed timestamps and absolute spectral ceilings. Locations are not confirmed gaps or noise; they may contain music. Timestamps after 3:33.4 use the final profile anchor. Not the fingerprint-verified reference mode.";
         }else if(method==Method.ASTRA_DISCOVERED){
             AstraRelativeProfile.Estimate result;
             try(var timing=RestorationTrace.span("Discovered relative profile (inclusive)")){result=AstraRelativeProfile.estimate(original);}

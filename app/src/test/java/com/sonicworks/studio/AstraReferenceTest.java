@@ -41,6 +41,30 @@ public class AstraReferenceTest {
         assertEquals(.0006122914381075422,Math.sqrt(residual/x.length),2e-8);
         for(int i=0;i<idx.length;i++)for(int c=0;c<2;c++)assertEquals(expected[2*i+c],y[2*idx[i]+c],2e-7);
     }
+    @Test public void unlockedRecipeDurationAndLayoutAreExplicit()throws Exception{
+        int frames=(int)Math.ceil(AstraOriginalTrial.MIN_TRIAL_SECONDS*48000);
+        assertFalse(AstraOriginalTrial.supportsUnlockedTrial(48000,2,frames-1));
+        assertTrue(AstraOriginalTrial.supportsUnlockedTrial(48000,2,frames));
+        assertTrue(AstraOriginalTrial.supportsUnlockedTrial(48000,2,48000*261));
+        assertFalse(AstraOriginalTrial.supportsUnlockedTrial(44100,2,frames));
+        assertFalse(AstraOriginalTrial.supportsUnlockedTrial(48000,1,frames));
+        try{AstraOriginalTrial.unlockedProfile(new AudioEngine.Audio(new float[96000],48000,2));fail();}
+        catch(java.io.IOException expected){assertTrue(expected.getMessage().contains("fixed timestamps"));}
+    }
+    @Test public void unlockedRecipeLearnsFromNonReferenceRecording()throws Exception{
+        // Full minimum duration, synthetic silence: every anchor is the known
+        // power floor, independent of absolute ceilings. No real user audio.
+        int frames=(int)Math.ceil(AstraOriginalTrial.MIN_TRIAL_SECONDS*48000);
+        var a=new AudioEngine.Audio(new float[frames*2],48000,2);
+        try{AstraOriginalTrial.profile(a);fail("Exact source gate must remain");}
+        catch(java.io.IOException expected){}
+        try(var workers=GaussianWorkers.open(GaussianWorkers.recommendedLanes(),()->-1)){
+            var p=AstraOriginalTrial.unlockedProfile(a);
+            for(double time:new double[]{0,12,86.9,152.2,213.4,261})
+                for(int bin:new int[]{0,21,171,512,1024})assertEquals(-200,p.db(time,bin),1e-4);
+        }
+        assertEquals(7,AstraOriginalTrial.referenceRegions().size());
+    }
     @Test public void recordingSpecificRecipeCannotBeUsedOnArbitraryAudio()throws Exception{
         try{AstraOriginalTrial.profile(new AudioEngine.Audio(new float[48000*2],48000,2));fail();}catch(java.io.IOException expected){}
     }
