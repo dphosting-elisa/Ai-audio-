@@ -122,9 +122,9 @@ final class HissSpectralCore {
         if(profile==null)throw new IllegalArgumentException("Validated profile required");
         int frames=source.length/ch;
         int total=(int)(((long)frames+H-1)/H)+N/H+1;
-        double[] re=new double[N],im=new double[N],dep=new double[B];
+        double[] dep=new double[B];
         for(int b=0;b<B;b++)dep[b]=depth(b);
-        double[][] ring=new double[ch][N];double max=0;
+        double[][] ring=new double[ch][N],inverse=new double[Math.min(64,block)*ch][N];double max=0;
         // Only retain power rows needed by the next block. Rows are immutable after
         // construction; all Gaussian passes create independent temporary/output matrices.
         float[][] priorPower=null;int priorStart=0;
@@ -133,18 +133,27 @@ final class HissSpectralCore {
             int end=Math.min(total,first+block),a=Math.max(0,first-HALO),z=Math.min(total,end+HALO),rows=z-a;
             float[][] power=new float[rows][],floor=new float[rows][B];
             try(var timing=RestorationTrace.span("Render power FFT and profile rows")){
-            for(int t=0;t<rows;t++){
-                check();int start=(a+t)*H-N;
-                int old=a+t-priorStart;
-                if(priorPower!=null&&old>=0&&old<priorPower.length){
-                    power[t]=priorPower[old];
-                }else{
-                    power[t]=new float[B];
-                    for(int c=0;c<ch;c++){
-                        fftFrame(maskSource,ch,c,start,re,im);
-                        for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
+            final float[][] previous=priorPower;
+            final int previousStart=priorStart;
+            GaussianWorkers.rows(rows,B,(from,to)->{
+                double[] re=new double[N],im=new double[N];
+                for(int t=from;t<to;t++){
+                    check();int start=(a+t)*H-N;
+                    int old=a+t-previousStart;
+                    if(previous!=null&&old>=0&&old<previous.length){
+                        power[t]=previous[old];
+                    }else{
+                        power[t]=new float[B];
+                        for(int c=0;c<ch;c++){
+                            fftFrame(maskSource,ch,c,start,re,im);
+                            for(int b=0;b<B;b++)power[t][b]+=(float)((re[b]*re[b]+im[b]*im[b])/ch);
+                        }
                     }
                 }
+            });
+            // Keep profile callbacks serial; callers are not required to be thread safe.
+            for(int t=0;t<rows;t++){
+                check();int start=(a+t)*H-N;
                 profile.fill((start+N/2)/48000.0,floor[t]);
                 for(float p:floor[t])if(!Float.isFinite(p)||p< -200||p>100)throw new IOException("Invalid external profile");
             }
@@ -194,30 +203,49 @@ final class HissSpectralCore {
                     }
                 });
             }
-            try(var timing=RestorationTrace.span("Render residual FFT and overlap-add (excludes gain conversion)")){
-            for(int t=first;t<end;t++){
-                check();int start=t*H-N;
-                double[] residual=gains[t-first];
-                max=Math.max(max,maxima[t-first]);
-                for(int c=0;c<ch;c++){
-                    fftFrame(source,ch,c,start,re,im);
-                    for(int b=0;b<N;b++){double gain=residual[Math.min(b,N-b)];re[b]*=gain;im[b]*=-gain;}
-                    StudioDiagnostics.fft(re,im);
-                    for(int i=0;i<N;i++){
-                        int pos=start+i;
-                        if(pos>=0&&pos<frames)ring[c][pos&(N-1)]+=re[i]*WINDOW[i]/(N*.375*(N/H));
+            // Transform independent frames in bounded tiles; keep overlap-add
+            // strictly serial in the protected frame/channel/sample order.
+            // One tile of inverse real samples is at most 2 MiB (stereo).
+            for(int tile=first;tile<end;tile+=64){
+                check();
+                final int tileStart=tile,tileCount=Math.min(64,end-tile);
+                final int gainOffset=tileStart-first;
+                try(var timing=RestorationTrace.span("Residual forward and inverse FFT")){
+                    GaussianWorkers.rows(tileCount,B,(from,to)->{
+                        double[] im=new double[N];
+                        for(int j=from;j<to;j++){
+                            check();int start=(tileStart+j)*H-N;
+                            double[] residual=gains[gainOffset+j];
+                            for(int c=0;c<ch;c++){
+                                double[] re=inverse[j*ch+c];
+                                fftFrame(source,ch,c,start,re,im);
+                                for(int k=0;k<N;k++){double gain=residual[Math.min(k,N-k)];re[k]*=gain;im[k]*=-gain;}
+                                StudioDiagnostics.fft(re,im);
+                            }
+                        }
+                    });
+                }
+                try(var timing=RestorationTrace.span("Residual serial overlap-add")){
+                    for(int j=0;j<tileCount;j++){
+                        check();int start=(tileStart+j)*H-N;
+                        max=Math.max(max,maxima[gainOffset+j]);
+                        for(int c=0;c<ch;c++){
+                            double[] re=inverse[j*ch+c];
+                            for(int i=0;i<N;i++){
+                                int pos=start+i;
+                                if(pos>=0&&pos<frames)ring[c][pos&(N-1)]+=re[i]*WINDOW[i]/(N*.375*(N/H));
+                            }
+                        }
+                        for(int pos=Math.max(0,start);pos<Math.min(frames,start+H);pos++){
+                            int slot=pos&(N-1);
+                            for(int c=0;c<ch;c++){
+                                double v=source[pos*ch+c]-ring[c][slot];ring[c][slot]=0;
+                                if(!Double.isFinite(v)||Math.abs(v)>1)throw new IOException("Candidate exceeds sample rails");
+                                out[pos*ch+c]=(float)v;
+                            }
+                        }
                     }
                 }
-                // Subsequent windows cannot touch these samples. Original remains read-only.
-                for(int pos=Math.max(0,start);pos<Math.min(frames,start+H);pos++){
-                    int slot=pos&(N-1);
-                    for(int c=0;c<ch;c++){
-                        double v=source[pos*ch+c]-ring[c][slot];ring[c][slot]=0;
-                        if(!Double.isFinite(v)||Math.abs(v)>1)throw new IOException("Candidate exceeds sample rails");
-                        out[pos*ch+c]=(float)v;
-                    }
-                }
-            }
             }
         }
         return new Result(out,max);
