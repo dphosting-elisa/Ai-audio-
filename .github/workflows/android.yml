@@ -43,6 +43,24 @@ jobs:
       - name: Build independent floating-point decoder
         run: bash scripts/build-native-float-decoder.sh
       - run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+      - name: Summarize Astra comparative JVM benchmark
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          files = list(pathlib.Path("app/build/test-results/testDebugUnitTest").glob("TEST-*RestorationComparativeBenchmarkTest.xml"))
+          assert len(files) == 1, "Missing comparative benchmark result"
+          root = ET.parse(files[0]).getroot()
+          lines = [line for el in root.findall("system-out") for line in (el.text or "").splitlines() if line.startswith("ASTRA BENCHMARK:")]
+          assert len(lines) == 5, "Incomplete benchmark report"
+          text = "\n".join(lines)
+          print(text)
+          pathlib.Path("astra-comparative-benchmark.txt").write_text(text + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astra-comparative-benchmark
+          path: astra-comparative-benchmark.txt
+          if-no-files-found: error
       - name: Verify native MP3 packaging
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libstudio_mp3.so'
