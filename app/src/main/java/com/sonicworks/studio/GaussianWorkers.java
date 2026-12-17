@@ -35,7 +35,11 @@ final class GaussianWorkers implements AutoCloseable {
             throw new IllegalArgumentException("Invalid or nested Gaussian worker scope");
         var w=new GaussianWorkers(requested,clock);ACTIVE.set(w);return w;
     }
-    static int recommendedLanes(){return Math.max(1,Math.min(3,Runtime.getRuntime().availableProcessors()));}
+    static int recommendedLanes(){return lanesForChoice(0,Runtime.getRuntime().availableProcessors());}
+    static int lanesForChoice(int choice,int processors){
+        int cap=switch(choice){case 1->2;case 2->1;default->3;};
+        return Math.max(1,Math.min(cap,processors));
+    }
     private static void interrupted()throws InterruptedIOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Gaussian processing cancelled");
     }

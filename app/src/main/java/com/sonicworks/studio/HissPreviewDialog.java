@@ -38,7 +38,7 @@ final class HissPreviewDialog {
     private final TextView status,detail,summary,depthLabel,transportLabel;
     private final Button detailToggle,markReferences;
     private AstraMarkerDialog markerDialog;
-    private final Spinner mode,method;
+    private final Spinner mode,method,workerChoice;
     private final EditText referenceInput;
     private final TextView referenceHint,methodHint;
     private final SeekBar depth,seek;
@@ -100,6 +100,12 @@ final class HissPreviewDialog {
         markReferences=button(choices,"Mark reference gaps on waveform",false,this::openMarker);
         mode=new Spinner(a);ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,new String[]{"Off — original","Light — 4 dB","Moderate — 8 dB","Strong — 13 dB","Adaptive — experimental","Custom"});adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);mode.setAdapter(adapter);mode.setSelection(2);add(choices,mode);controls.add(mode);
         depthLabel=label("Custom depth: 8.0 dB",13,0xffaebed0);add(choices,depthLabel);depth=new SeekBar(a);depth.setMax(130);depth.setProgress(80);add(choices,depth);controls.add(depth);
+        add(choices,label("Processing workers (same audio quality)",12,0xffaebed0));
+        workerChoice=new Spinner(a);
+        ArrayAdapter<String> workerAdapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,
+                new String[]{"Automatic — up to 3 workers","Up to 2 workers","Single worker"});
+        workerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        workerChoice.setAdapter(workerAdapter);workerChoice.setSelection(0);add(choices,workerChoice);controls.add(workerChoice);
         generate=button(choices,"Prepare restoration audition",true,this::prepare);
         add(choices,label("Each trial starts from the original. Adaptive may decline. Quiet musical information may also be affected.",12,0xffaebed0));
         LinearLayout audition=panel(root);add(audition,label("2   Listen and compare",17,StudioSkin.CYAN));
@@ -267,6 +273,7 @@ final class HissPreviewDialog {
         if(disposed||working||picking)return;
         HissSession.Mode m=HissSession.Mode.values()[mode.getSelectedItemPosition()];double custom=depth.getProgress()/10.0;
         HissSession.Method chosenMethod=methodChoice();
+        final int lanes=GaussianWorkers.lanesForChoice(workerChoice.getSelectedItemPosition(),Runtime.getRuntime().availableProcessors());
         final java.util.List<AstraProfile.Region> marked;
         try{
             marked=chosenMethod==HissSession.Method.ASTRA_MANUAL&&m!=HissSession.Mode.OFF&&!(m==HissSession.Mode.CUSTOM&&custom==0)?
@@ -282,7 +289,7 @@ final class HissPreviewDialog {
                 var renderClock=RestorationPerformance.begin(activity);
                 HissSession.Preview p;String substageReport;
                 try(var trace=RestorationTrace.begin(android.os.Debug::threadCpuTimeNanos);
-                    var gaussian=GaussianWorkers.open(GaussianWorkers.recommendedLanes(),android.os.Debug::threadCpuTimeNanos)){
+                    var gaussian=GaussianWorkers.open(lanes,android.os.Debug::threadCpuTimeNanos)){
                     if(active==null)active=new HissSession(original);
                     p=active.render(m,custom,chosenMethod,marked);
                     substageReport=trace.report()+"\n"+gaussian.report();

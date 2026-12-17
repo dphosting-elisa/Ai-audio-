@@ -12,6 +12,14 @@ public class GaussianWorkersTest {
         assertEquals(a.length,b.length);
         for(int i=0;i<a.length;i++)assertEquals("sample "+i,Float.floatToRawIntBits(a[i]),Float.floatToRawIntBits(b[i]));
     }
+    @Test public void workerChoiceNeverExceedsAvailableProcessors(){
+        assertEquals(3,GaussianWorkers.lanesForChoice(0,8));
+        assertEquals(2,GaussianWorkers.lanesForChoice(1,8));
+        assertEquals(1,GaussianWorkers.lanesForChoice(2,8));
+        assertEquals(2,GaussianWorkers.lanesForChoice(0,2));
+        assertEquals(1,GaussianWorkers.lanesForChoice(1,1));
+        assertEquals(1,GaussianWorkers.lanesForChoice(0,0));
+    }
     @Test public void parallelPassesMatchProtectedArithmetic()throws Exception{
         float[][] x=new float[137][1025];Random r=new Random(617);
         for(float[] row:x)for(int b=0;b<row.length;b++)row[b]=(float)(r.nextGaussian()*Math.pow(10,r.nextInt(12)-6));
