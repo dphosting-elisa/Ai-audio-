@@ -24,6 +24,19 @@ public final class RestorationProcessingService extends Service {
     private record Job(String title,Runnable work,Runnable cancel,Consumer<Throwable> rejected){}
     private static final RestorationJobSlot<Job> SLOT=new RestorationJobSlot<>();
     private static final ThreadLocal<RestorationJobCompletion> COMPLETION=new ThreadLocal<>();
+    private static final ThreadLocal<RestorationExecutionMonitor> EXECUTION=new ThreadLocal<>();
+    private static volatile boolean visible;
+    // Main-thread only reference; never holds an Activity or audio.
+    private static RestorationExecutionMonitor visibleMonitor;
+    static boolean studioVisible(){return visible;}
+    static void setStudioVisible(boolean value){
+        visible=value;
+        if(visibleMonitor!=null)visibleMonitor.sample();
+    }
+    static String executionReport(){
+        var monitor=EXECUTION.get();
+        return monitor==null?"Observed execution conditions unavailable.":monitor.report();
+    }
 
     /** Worker supplies one terminal UI action, delivered only after slot/power cleanup. */
     static void completeOnMain(Runnable action){
@@ -35,6 +48,7 @@ public final class RestorationProcessingService extends Service {
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private RestorationJobSlot.Ticket<Job> active;
     private PowerManager.WakeLock wake;
+    private RestorationExecutionMonitor executionMonitor;
     private int activeStart;
     private boolean destroyed;
     private final Runnable limit=()->{if(active!=null)active.value().cancel().run();};
@@ -83,12 +97,14 @@ public final class RestorationProcessingService extends Service {
             wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SonicWorks:Restoration");
             wake.setReferenceCounted(false);wake.acquire(JOB_LIMIT_MS);
             main.postDelayed(limit,JOB_LIMIT_MS);
+            var monitor=new RestorationExecutionMonitor(main,pm);
+            executionMonitor=monitor;visibleMonitor=monitor;monitor.start();
             executor.execute(()->{
                 Throwable problem=null;
                 var completion=new RestorationJobCompletion();
-                COMPLETION.set(completion);
+                COMPLETION.set(completion);EXECUTION.set(monitor);
                 try{t.value().work().run();}catch(Throwable e){problem=e;}
-                finally{COMPLETION.remove();}
+                finally{COMPLETION.remove();EXECUTION.remove();}
                 final Throwable failed=problem;
                 main.post(()->{
                     // Finish before the dialog enables another operation. Both
@@ -121,6 +137,10 @@ public final class RestorationProcessingService extends Service {
     }
     private void releasePower(){
         main.removeCallbacks(limit);
+        if(executionMonitor!=null){
+            if(visibleMonitor==executionMonitor)visibleMonitor=null;
+            executionMonitor.close();executionMonitor=null;
+        }
         if(wake!=null){
             try{if(wake.isHeld())wake.release();}
             catch(RuntimeException ignored){/* The bounded OS timeout may have released it. */}

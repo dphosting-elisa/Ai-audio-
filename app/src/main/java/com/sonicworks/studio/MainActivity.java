@@ -1108,8 +1108,8 @@ public class MainActivity extends Activity {
         }
     }
     private void delete(File f){if(f!=null)f.delete();}
-    @Override protected void onStart(){super.onStart();studioVisible=true;handler.removeCallbacks(ticker);handler.post(ticker);if(hissDialog!=null)hissDialog.resumeUi();}
-    @Override protected void onStop(){studioVisible=false;handler.removeCallbacks(ticker);pause();if(hissDialog!=null)hissDialog.suspendUi();super.onStop();}
+    @Override protected void onStart(){super.onStart();studioVisible=true;RestorationProcessingService.setStudioVisible(true);handler.removeCallbacks(ticker);handler.post(ticker);if(hissDialog!=null)hissDialog.resumeUi();}
+    @Override protected void onStop(){studioVisible=false;RestorationProcessingService.setStudioVisible(false);handler.removeCallbacks(ticker);pause();if(hissDialog!=null)hissDialog.suspendUi();super.onStop();}
     @Override protected void onDestroy(){closed=true;if(hissDialog!=null)hissDialog.destroy();handler.removeCallbacks(ticker);worker.shutdownNow();releasePlayer();delete(originalPreview);delete(masterPreview);clearAlternateAndMonitor();super.onDestroy();}
     private final class WaveView extends View {
         float[][] data;float playhead;Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);

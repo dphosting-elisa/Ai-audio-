@@ -292,7 +292,7 @@ final class HissPreviewDialog {
                 int targetCount=frozen==null?0:frozen.targets();
                 var auditionClock=RestorationPerformance.begin(activity);
                 generated=HissAuditionFiles.prepare(activity.getCacheDir(),active,p.revision(),24);
-                String preparation=renderPerf+"\n"+auditionClock.finish("Audition preparation");
+                String preparation=renderPerf+"\n"+auditionClock.finish("Audition preparation")+"\nRestoration job: "+RestorationProcessingService.executionReport();
                 HissSession ready=active;HissAuditionFiles prepared=generated;
                 RestorationProcessingService.completeOnMain(()->{
                     if(disposed){prepared.close();ready.close();return;}
@@ -337,7 +337,7 @@ final class HissPreviewDialog {
                 var previewClock=RestorationPerformance.begin(activity);
                 f=File.createTempFile("hiss-master-",".wav",activity.getCacheDir());
                 try(OutputStream out=new FileOutputStream(f)){AudioEngine.writeWav(out,r.result().audio(),16,Math.min(1,AudioEngine.amp(-.2-r.independentPeakDb())),false);}
-                String performance=prep+"\n"+masterPerf+"\n"+previewClock.finish("Final audition preparation");
+                String performance=prep+"\n"+masterPerf+"\n"+previewClock.finish("Final audition preparation")+"\nMastering job: "+RestorationProcessingService.executionReport();
                 File ready=f;
                 RestorationProcessingService.completeOnMain(()->{
                     if(disposed){ready.delete();active.close();return;}
