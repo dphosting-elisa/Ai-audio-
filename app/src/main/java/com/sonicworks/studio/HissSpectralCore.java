@@ -32,6 +32,17 @@ final class HissSpectralCore {
     }
     private static double db(double p){return 10*Math.log10(Math.max(1e-20,p));}
     private static double ss(double x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
+    // Exact saturated branches only; preserve the original nonlinear function for
+    // every unsaturated cell. NaN handling is retained for defensive equivalence.
+    static float reductionCell(double dep,double f,float local,float wide,double td,double ad){
+        double protect=Math.max(td-1.8,ad-4);
+        if((protect>=14.5||dep==0)&&!Double.isNaN(protect)&&!Float.isNaN(local)&&!Float.isNaN(wide))
+            return (float)(dep*0.0);
+        double localActivity=db(local)-f;
+        if(localActivity>=14.5&&!Float.isNaN(wide)&&!Double.isNaN(protect))return (float)(dep*0.0);
+        double activity=Math.max(Math.max(localActivity,db(wide)-f-1.3),protect);
+        return (float)(dep*(1-ss((activity-1.5)/13)));
+    }
     // scipy ndimage default half-sample symmetric extension, truncate=4.
     private static int reflect(int i,int n){while(i<0||i>=n)i=i<0?-i-1:2*n-i-1;return i;}
     private static double[] kernel(double sigma){
@@ -145,26 +156,49 @@ final class HissSpectralCore {
                     tonal=gaussian(power,2.3,.6),attack=gaussian(power,.55,1.25);
             float[][] reduction=new float[rows][B],attackDb=new float[rows][B],tonalDb=new float[rows][B];
             try(var timing=RestorationTrace.span("Render nonlinear mask construction")){
-            for(int t=0;t<rows;t++){check();for(int b=0;b<B;b++){
-                double peak=0;
-                for(int k=-2;k<=2;k++)peak=Math.max(peak,attack[reflect(t+k,rows)][b]);
-                double f=floor[t][b],td=db(tonal[t][b])-f,ad=db(peak)-f;
-                double activity=Math.max(Math.max(db(local[t][b])-f,db(wide[t][b])-f-1.3),Math.max(td-1.8,ad-4));
-                reduction[t][b]=(float)(dep[b]*(1-ss((activity-1.5)/13)));
-                tonalDb[t][b]=(float)td;attackDb[t][b]=(float)ad;
-            }}
+            GaussianWorkers.rows(rows,B,(from,to)->{
+                for(int t=from;t<to;t++){
+                    check();
+                    float[] a0=attack[reflect(t-2,rows)],a1=attack[reflect(t-1,rows)],
+                            a2=attack[t],a3=attack[reflect(t+1,rows)],a4=attack[reflect(t+2,rows)];
+                    float[] floorRow=floor[t],localRow=local[t],wideRow=wide[t],tonalRow=tonal[t],
+                            reductionRow=reduction[t],tdRow=tonalDb[t],adRow=attackDb[t];
+                    for(int b=0;b<B;b++){
+                        double peak=Math.max(Math.max(Math.max(Math.max(Math.max(0.0,a0[b]),a1[b]),a2[b]),a3[b]),a4[b]);
+                        double f=floorRow[b],td=db(tonalRow[b])-f,ad=db(peak)-f;
+                        reductionRow[b]=reductionCell(dep[b],f,localRow[b],wideRow[b],td,ad);
+                        tdRow[b]=(float)td;adRow[b]=(float)ad;
+                    }
+                }
+            });
             }
             float[][] smoothed=gaussian(reduction,2.6,1.5);
-            double[] residual=new double[B];
-            try(var timing=RestorationTrace.span("Render residual FFT and overlap-add")){
+            // Bounded block of gain rows, independent of FFT and serial overlap-add.
+            // Keep the original per-bin double formula and per-frame maximum.
+            int count=end-first,offset=first-a;
+            double[][] gains=new double[count][B];
+            double[] maxima=new double[count];
+            try(var timing=RestorationTrace.span("Render residual gain conversion")){
+                GaussianWorkers.rows(count,B,(from,to)->{
+                    for(int i=from;i<to;i++){
+                        check();int k=offset+i;double rowMax=0;
+                        float[] smoothRow=smoothed[k],tdRow=tonalDb[k],adRow=attackDb[k];
+                        double[] residual=gains[i];
+                        for(int b=0;b<B;b++){
+                            double raw=smoothRow[b]*(1-ss((tdRow[b]-10)/11))*(1-ss((adRow[b]-14)/11));
+                            double cut=(astra?Math.max(0,raw):Math.min(dep[b],Math.max(0,raw)))*strength/13;
+                            rowMax=Math.max(rowMax,cut);
+                            residual[b]=cut==0?0:1-Math.pow(10,-cut/20);
+                        }
+                        maxima[i]=rowMax;
+                    }
+                });
+            }
+            try(var timing=RestorationTrace.span("Render residual FFT and overlap-add (excludes gain conversion)")){
             for(int t=first;t<end;t++){
-                check();int k=t-a,start=t*H-N;
-                for(int b=0;b<B;b++){
-                    // Cap AFTER smoothing: no attenuation below the defined low-frequency boundary.
-                    double raw=smoothed[k][b]*(1-ss((tonalDb[k][b]-10)/11))*(1-ss((attackDb[k][b]-14)/11));
-                    double cut=(astra?Math.max(0,raw):Math.min(dep[b],Math.max(0,raw)))*strength/13;
-                    max=Math.max(max,cut);residual[b]=1-Math.pow(10,-cut/20);
-                }
+                check();int start=t*H-N;
+                double[] residual=gains[t-first];
+                max=Math.max(max,maxima[t-first]);
                 for(int c=0;c<ch;c++){
                     fftFrame(source,ch,c,start,re,im);
                     for(int b=0;b<N;b++){double gain=residual[Math.min(b,N-b)];re[b]*=gain;im[b]*=-gain;}

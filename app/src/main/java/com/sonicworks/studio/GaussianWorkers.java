@@ -83,7 +83,7 @@ final class GaussianWorkers implements AutoCloseable {
         }
     }
     String report(){
-        return String.format(Locale.US,"Gaussian worker lanes: %d; parallel passes: %d; additional helper CPU: %s. Owner CPU in other timings excludes helpers.",
+        return String.format(Locale.US,"Spectral worker lanes: %d; parallel passes: %d; additional helper CPU: %s. Owner CPU in other timings excludes helpers.",
                 lanes,parallelPasses,unavailable.get()?"unavailable":String.format(Locale.US,"%.3f s",helperCpu.get()/1e9));
     }
     @Override public void close(){
