@@ -1,0 +1,54 @@
+name: ACR research compile and validation
+on:
+  push:
+    branches: ['research/acr-ik-phase2-validation']
+    paths: ['tools/acr/**', '.github/workflows/acr-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acr-research-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/research/acr-ik-phase2-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -x "$sdk/build-tools/34.0.0/d8" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Verify protected blobs and desktop regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          core=app/src/main/java/com/sonicworks/studio/acr
+          test "$(git hash-object "$core/AcrReference.java")" = 9a6019372f7e520b4dfebb8763f4ac87c34f6e80
+          test "$(git hash-object "$core/AcrCoefficients.java")" = 6b894043c3f538e52a1875730d58f1a9780408da
+          mkdir "$RUNNER_TEMP/acr-classes"
+          javac --release 17 -d "$RUNNER_TEMP/acr-classes" "$core/AcrReference.java" "$core/AcrCoefficients.java" tools/acr/AcrAuditionSession.java tools/acr/AcrAuditionSessionTest.java tools/acr/AcrTransport.java tools/acr/AcrTransportTest.java
+          java -Xmx512m -cp "$RUNNER_TEMP/acr-classes" com.sonicworks.studio.acr.AcrAuditionSessionTest
+          java -cp "$RUNNER_TEMP/acr-classes" com.sonicworks.studio.acr.AcrTransportTest
+      - name: Compile standalone ART validation DEX
+        run: bash tools/acr/build_art_harness.sh "$RUNNER_TEMP/acr-dex"
+      - name: Compile standalone laboratory Java
+        run: gradle -p tools/acr/android-lab --no-daemon compileDebugJavaWithJavac --stacktrace
+      - name: Report limits
+        run: echo 'Compile checks only. No physical Android execution, application package or installation requested.'
