@@ -1,0 +1,26 @@
+# ACR Phase 2C.1 — isolated audition session
+
+Status: research backend implemented and desktop tested, 2026-12-18. This is not an Android player or approved UI. Device validation Phase 2B.2 is still outstanding; no APK, app integration, production caller, processing-order assignment or sound-affecting changes.
+
+## Implementation
+AcrAuditionSession opens a completed paired render only after checking the source and both candidate SHA-256 identities against caller-supplied independently trusted expected hashes, the completion receipt, distinct files, stereo 48 kHz raw Float64 metadata and lengths. Caller must hold private immutable scratch storage for the lifetime of the session; this is not an adversarial filesystem security boundary. No processing or export occurs in this class. All stores are read-only. The original uses the protected common headroom gain at audition read time only. Both candidates already include common gain; do not apply it again. Recompute the three actual playback integrated loudness values and the original 4x estimated peak through the unchanged protected core. Require finite data, valid shared headroom calculation, peak estimates <= -1.01 dB with numerical tolerance, no sample overload and maximum loudness spread <=0.05 LU. The 0.05 LU threshold is a proposed external admission rule, not a reference algorithm parameter. Refuse discrepancies rather than correcting the protected output. Independent peak measurement and PCM24 readback remain separate gates.
+
+The session exposes explicit sample-frame reads at a maximum 4096 frames per call. All variants use the same source timeline; the device playback adapter must own one audible position and account for queued frames, pause/flush, seeks and output latency. Float64 stores are unchanged; only playback buffers are converted to Float32. No limiter, new EQ, restoration, dehiss, mastering or separate per-track level adjustment. Blind mode shuffles a one-to-one assignment once, hides profile names and metrics until reveal, and preserves the assignment after reveal until reset. UI must also hide identifiers, waveform/metric hints and selected profile history during blind trials.
+
+## Desktop evidence
+The archive SHA256SUMS passed 17/17 and both historical source WAV hashes matched Phase 2A. The exact protected Java source and coefficient blobs were reconstructed locally and verified via git hash-object: 9a6019372f7e520b4dfebb8763f4ac87c34f6e80 and 6b894043c3f538e52a1875730d58f1a9780408da. OpenJDK 21.0.12.1, javac --release 17, -Xmx512m. Tested two synthetic fixtures, generated through the unchanged protected Java renderPair. These are session/transport tests, not independent numerical oracle or Android tests.
+
+| Case | Frames | Original LUFS | Valve LUFS | Tape LUFS | Common gain dB |
+|---|---:|---:|---:|---:|---:|
+| Quiet saw | 48000 | -22.685842949461936 | -22.685842949461925 | -22.685842949461975 | 0 |
+| Prior high-level boundary fixture | 768137 | -6.725957054725534 | -6.725957054725520 | -6.725957054725565 | -2.039015065231289 |
+
+Loud fixture estimated peaks: original -1.0100000000000025, I -3.297826157964529, K -3.7904447066839646 dB. 42/42 checks passed (21 per case): shared gain, exact Float32 playback sample comparison at the same frame for all profiles, tail/EOF, negative seek, blind label and metrics hiding, fixed mapping before/after reveal, unique assignment, reset, closed session, three unchanged file hashes, wrong expected hash, wrong sample rate, positive shared gain and aliased files. Full-song historical data have not been re-tested through this new session; Phase 2A already covers their original render parity. Tested source Git blobs: session 1f367b3817b2a760bccf1327a0735523d068e8d8; desktop test 578cfeff26c70a347fba3115c738f00dbf7649b9.
+
+Reproduce from the repository root:
+    mkdir -p /tmp/acr-session-classes
+    javac --release 17 -d /tmp/acr-session-classes app/src/main/java/com/sonicworks/studio/acr/AcrReference.java app/src/main/java/com/sonicworks/studio/acr/AcrCoefficients.java tools/acr/AcrAuditionSession.java tools/acr/AcrAuditionSessionTest.java
+    java -Xmx512m -cp /tmp/acr-session-classes com.sonicworks.studio.acr.AcrAuditionSessionTest
+
+## Next: Phase 2C.2 native audition adapter and UI
+Use an isolated Android research target, with a single 48 kHz stereo AudioTrack float playback stream, one audible sample position and serialized commands. Verify actual hardware output timeline, switching/seek/pause/resume, end-of-track drain, partial writes, underrun/error recovery, audio focus/route changes, lifecycle/cancellation, blind mapping and resource release. Keep source/candidate file identities stable and verify loudness and independent peak safety. Compare same-position switching without restarting the song; avoid click-inducing discontinuity or hidden DSP, report any playback-only transition explicitly. Avoid claiming gapless switching until device measurements establish it. Interface: Original, Valve I, Hybrid Tape K; blind A/B/C toggle, reveal, shared seek/play/pause and a separate verification panel. No production mastering/dehiss integration. Device and listening approval required before any production use. No installation required yet.
