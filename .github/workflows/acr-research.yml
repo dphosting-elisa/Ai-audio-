@@ -46,6 +46,14 @@ jobs:
           javac --release 17 -d "$RUNNER_TEMP/acr-classes" "$core/AcrReference.java" "$core/AcrCoefficients.java" tools/acr/AcrAuditionSession.java tools/acr/AcrAuditionSessionTest.java tools/acr/AcrTransport.java tools/acr/AcrTransportTest.java
           java -Xmx512m -cp "$RUNNER_TEMP/acr-classes" com.sonicworks.studio.acr.AcrAuditionSessionTest
           java -cp "$RUNNER_TEMP/acr-classes" com.sonicworks.studio.acr.AcrTransportTest
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Private staging control-flow regressions (no device captures)
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1
+          cd tools/acr
+          python -m unittest -v test_stage_audition_capture.py
       - name: Compile standalone ART validation DEX
         run: bash tools/acr/build_art_harness.sh "$RUNNER_TEMP/acr-dex"
       - name: Compile standalone laboratory Java
