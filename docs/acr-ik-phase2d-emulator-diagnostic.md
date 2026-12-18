@@ -13,3 +13,25 @@ Separate CI workflow acr-emulator-smoke.yml, isolated tooling under tools/acr_em
 Resources bounded: single job, 15 minute cap, 240 second SDK image request, bounded boot polling, 180 seconds per render/cancel and explicit emulator shutdown. Receipts, logs and numerical/dispatch report only retained; no raw audio uploaded. Any lack of KVM, image, exact reference, shell runtime or render completion is a stop, not a success or permission to alter protected DSP.
 
 Still required: physical S23 Ultra ARM64 evidence; exact original full-song prequant Python oracle recovery on a private compatible host; full-song physical comparison and actual separate app-process audition/transport/resource validation. No production release until all required gates and listening approval are met.
+
+## First CI attempt and reference dispatch finding
+
+Commit 6a1ac2deac74657b67ec162802a51496f256da34, run 50302501633, job 155159801590. Exact synthetic recovery, scope tests, dispatch diagnostics, KVM and Android SDK/AVD preparation, and unchanged DEX compile succeeded. Emulator boot stopped with Unknown AVD name (path resolution); no Android capture was made. Diagnostic artifact 17228407471 retained. The retry explicitly sets consistent CI-only ANDROID_USER_HOME and ANDROID_AVD_HOME, specifies an AVD directory, and verifies registration before launch. One bounded retry, no other algorithm or device changes.
+
+Same AVX512-capable CI host: disabling NumPy AVX512 dispatch alone **still produced all three historical hashes**. Disabling it plus setting OPENBLAS_CORETYPE=Haswell exactly reproduced both local nonmatching I/K hashes. The distinction strongly implicates numerical BLAS runtime/kernel selection rather than the mere presence of AVX512 NumPy dispatch. No replacement oracle, altered DSP, or forced unsupported instruction set is allowed. Exact full-song recovery still requires a compatible private host.
+
+## Host heap envelope (diagnostic only)
+
+Using independently hash-verified Phase 2C.6 host comparator/harness JAR and untouched historical Java DSP, tested actual complete synthetic renders at 256, 384 and 512 MiB maximum OpenJDK Java heap. All six output raw hashes match the historical Java anchors exactly; no changes to Float64 precision, block sizes, resampling, equations, or gain.
+
+| Scope | Max heap MiB | Elapsed ms | Sampled peak used heap bytes | Result |
+|---|---:|---:|---:|---|
+| synthetic | 256 | 3925 | 265262960 | both raw hashes exact |
+| synthetic | 384 | 3319 | 398413328 | both raw hashes exact |
+| synthetic | 512 | 3471 | 531739328 | both raw hashes exact |
+| I'd Do It All | 256 | 30972 | 249017432 | both raw hashes exact |
+| One Step Closer | 256 | 39851 | 234830512 | both raw hashes exact |
+
+Full-song host run processed the already recovered exact source and compared hashes to the historical Java anchors; not direct new Python recovery. The four full-song Float64 streams contain 94,049,280 sample values and exactly match the historical Java stream identities even with reduced host heap. Host GC behavior and sampled allocations are not Android app live-set, RSS, thermal, or timing evidence; no Android heap flag or production memory policy changed. The current standalone Android diagnostic still uses the previously specified 512 MiB flag. Private song audio remains local.
+
+The unchanged strict direct-Python comparator passed all three synthetic heap-envelope captures together, including repeatability, metrics and boundary checks. The original conditional Java-anchor bridge diagnostic also passed the 256 MiB full-song captures paired with earlier 512 MiB runs; no direct new Python full-song comparison or stage admission is claimed.

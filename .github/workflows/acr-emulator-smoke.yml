@@ -68,7 +68,13 @@ jobs:
           avdmanager="$(dirname "$manager")/avdmanager"
           test -x "$avdmanager"
           timeout 240 "$manager" --sdk_root="$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64'
-          echo no | "$avdmanager" create avd -n acr_synthetic_api34 -k 'system-images;android-34;default;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/acr-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/acr-avds"
+          mkdir "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$avdmanager" create avd -n acr_synthetic_api34 -k 'system-images;android-34;default;x86_64' -p "$ANDROID_AVD_HOME/acr_synthetic_api34.avd"
+          test -f "$ANDROID_AVD_HOME/acr_synthetic_api34.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx acr_synthetic_api34
       - name: Compile unchanged CLI DEX only
         run: bash tools/acr/build_art_harness.sh "$RUNNER_TEMP/acr-dex"
       - name: Run two synthetic ART captures and cancellation (no install)
