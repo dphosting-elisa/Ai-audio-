@@ -1,0 +1,15 @@
+# ACR Phase 2D — intermediate synthetic Android Runtime diagnostic
+
+18 December 2026. No app APK, phone connection, app production changes, chain placement decision, or changes to the protected DSP. Phase 2C.6 direct reference admission remains protected.
+
+## Offline numerical environment narrowing
+
+Tested local CPython 3.13.5 in a new isolated environment using the recorded pinned NumPy 2.3.5/SciPy 1.17.0/soundfile 0.13.1/pyloudnorm 0.2.0. All four recorded NumPy/SciPy numerical extension binary identities match exactly the successful CPython 3.13.18 CI reference. Local CPU is AMD EPYC 7763 (AVX2/FMA, no AVX512); recorded CPU feature differences are exclusively the AVX512 families. Local synthetic source exactly matched, but Python I/K raw output hashes again matched the former local 3.12 replay (63aa631a8cea28c8b84da6eb3c18e40a63fb398be40ba5934bcf88301d3b1945 / 458f009ea77ac5f4b03356e3795427de2bcffaa12fd97c161e03c80789cb1429), not the historical oracle. Changing only Python minor interpreter family did not fix it. CPU dispatch is a strong clue, not proven causal attribution. Original private song files were not replayed on this nonmatching runtime. The CI smoke includes two bounded synthetic-only dispatch diagnostics on the compatible host (disable AVX512 NumPy features; with Haswell BLAS kernel) without modifying any DSP equation or publishing substitute references.
+
+## Android emulator
+
+Separate CI workflow acr-emulator-smoke.yml, isolated tooling under tools/acr_emulator. It generates the exact pinned synthetic source and both Python arrays on CI, verifies their original hashes, uses the existing unmodified CLI DEX build and boots an ephemeral Android 34 x86_64 emulator only when hardware acceleration is available. No APK installation or private song transfer. Explicit emulator serial, QEMU property, x86_64 ABI, Android SDK and Dalvik executable checked. Two complete Float64 renders using -Xmx512m and cancellation probe, source/DEX hashes checked on device and capture receipts checked. Existing numerical verifier and full comparator reused unchanged via its numerical-only desktop smoke mode; independent emulator runtime-claim checks are required, and it is not a physical ARM64 gate. The evidence capture never creates a TRUSTED.properties marker and cannot admit data to the audition lab. Seven scope tests passed locally. Shell and workflow syntax validated. Actual emulator run remains to be observed.
+
+Resources bounded: single job, 15 minute cap, 240 second SDK image request, bounded boot polling, 180 seconds per render/cancel and explicit emulator shutdown. Receipts, logs and numerical/dispatch report only retained; no raw audio uploaded. Any lack of KVM, image, exact reference, shell runtime or render completion is a stop, not a success or permission to alter protected DSP.
+
+Still required: physical S23 Ultra ARM64 evidence; exact original full-song prequant Python oracle recovery on a private compatible host; full-song physical comparison and actual separate app-process audition/transport/resource validation. No production release until all required gates and listening approval are met.

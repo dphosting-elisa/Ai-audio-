@@ -1,0 +1,87 @@
+name: ACR synthetic x86_64 Android Runtime diagnostic
+on:
+  push:
+    branches: ['research/acr-ik-phase2-validation']
+    paths: ['tools/acr_emulator/**', '.github/workflows/acr-emulator-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acr-emulator-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-art:
+    if: github.ref == 'refs/heads/research/acr-ik-phase2-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate scope and recover exact synthetic reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/acr-evidence"
+          python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1 pyloudnorm==0.2.0
+          (cd tools/acr_emulator; python -m unittest -v)
+          python tools/acr/probe_reference_runtime.py "$RUNNER_TEMP/acr-evidence/reference.json" --recover-to "$RUNNER_TEMP/acr-exact"
+      - name: One bounded hardware-dispatch diagnostic on the same host
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools/acr python - "$RUNNER_TEMP/acr-evidence/dispatch.json" <<'PY'
+          import json, sys, subprocess, tempfile
+          from pathlib import Path
+          from probe_reference_runtime import FINGERPRINT, base_environment, run_case, verify_pins
+          verify_pins()
+          hw=json.loads(subprocess.run([sys.executable,'-c',FINGERPRINT], env=base_environment(),capture_output=True,text=True,check=True,timeout=60).stdout)
+          features=[k for k,v in hw['cpu_features'].items() if v and k.startswith('AVX512')]
+          results=[]
+          if features:
+              with tempfile.TemporaryDirectory() as d:
+                  for name,env in [('disable-avx512',{'NPY_DISABLE_CPU_FEATURES':','.join(features)}),('disable-avx512-blas-haswell',{'NPY_DISABLE_CPU_FEATURES':','.join(features),'OPENBLAS_CORETYPE':'Haswell'})]:
+                      results.append(run_case(name,env,Path(d),90,hw))
+          report={'scope':'synthetic diagnostic only; no oracle substitution', 'cases':results, 'no_avx512_features':not bool(features)}
+          Path(sys.argv[1]).write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - name: Prepare disposable Android 34 x86_64 emulator (no APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          test -c /dev/kvm || { echo 'KVM unavailable; no emulator run'; exit 2; }
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -n "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          test -x "$avdmanager"
+          timeout 240 "$manager" --sdk_root="$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64'
+          echo no | "$avdmanager" create avd -n acr_synthetic_api34 -k 'system-images;android-34;default;x86_64'
+      - name: Compile unchanged CLI DEX only
+        run: bash tools/acr/build_art_harness.sh "$RUNNER_TEMP/acr-dex"
+      - name: Run two synthetic ART captures and cancellation (no install)
+        run: bash tools/acr_emulator/emulator_smoke.sh "$RUNNER_TEMP/acr-exact" "$RUNNER_TEMP/acr-dex" "$RUNNER_TEMP/acr-evidence"
+      - name: Retain synthetic diagnostic receipts and logs only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acr-x86-64-emulator-diagnostic
+          path: |
+            ${{ runner.temp }}/acr-evidence/*.json
+            ${{ runner.temp }}/acr-evidence/*.log
+            ${{ runner.temp }}/acr-evidence/run*/COMPLETE.properties
+            ${{ runner.temp }}/acr-evidence/run*/command.log
+          retention-days: 7
+          if-no-files-found: warn
