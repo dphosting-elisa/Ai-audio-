@@ -1,0 +1,46 @@
+plugins { id 'com.android.application' version '8.5.2' }
+android {
+    namespace 'com.sonicworks.acrlab'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.sonicworks.acrlab'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-research'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir layout.buildDirectory.dir('protectedSources')
+}
+def core = file('../../../app/src/main/java/com/sonicworks/studio/acr')
+def originals = [
+    [new File(core,'AcrReference.java'), '9a6019372f7e520b4dfebb8763f4ac87c34f6e80'],
+    [new File(core,'AcrCoefficients.java'), '6b894043c3f538e52a1875730d58f1a9780408da'],
+    [file('../AcrAuditionSession.java'), '1f367b3817b2a760bccf1327a0735523d068e8d8'],
+    [file('../AcrTransport.java'), null]
+]
+tasks.register('prepareResearchSources') {
+    inputs.files(originals.collect { it[0] })
+    outputs.dir(layout.buildDirectory.dir('protectedSources'))
+    doLast {
+        def generated = layout.buildDirectory.dir('protectedSources').get().asFile
+        delete generated
+        def dest = new File(generated, 'com/sonicworks/studio/acr')
+        dest.mkdirs()
+        originals.each { entry ->
+            byte[] bytes = entry[0].bytes
+            if (entry[1] != null) {
+                def md = java.security.MessageDigest.getInstance('SHA-1')
+                md.update(("blob " + bytes.length + "\u0000").getBytes('UTF-8'))
+                md.update(bytes)
+                def hash = md.digest().encodeHex().toString()
+                if (hash != entry[1]) throw new GradleException("Protected source identity mismatch: " + entry[0])
+            }
+            new File(dest,entry[0].name).bytes = bytes
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('prepareResearchSources') }
