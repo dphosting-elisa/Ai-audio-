@@ -61,7 +61,15 @@ I'd Do It All new-host diagnostic replay, not pinned ART capture; all variants p
 | Valve I | -2.599357499 | -2.599357488 | 0.998046785 |
 | Hybrid K | -2.924171588 | -2.924172546 | 0.998046820 |
 
-One Step Closer independent host audit outstanding at this checkpoint; no Android capture, real playback or export test has been completed. These are independent numerical estimates, not certified BS.1770 true peak or Android export validation.
+One Step Closer independent host diagnostic audit also passed in all three variants:
+
+| Variant | 16x peak estimate (dBFS) | Readback 16x peak estimate (dBFS) | Conversion max error (LSB) |
+|---|---:|---:|---:|
+| Original | -3.586332108 | -3.586332108 | 0 |
+| Valve I | -4.536947190 | -4.536946398 | 0.998046817 |
+| Hybrid K | -4.805275502 | -4.805274574 | 0.998046869 |
+
+Both full-song host audits exited 0, all six variant checks passed; the closest approach to the -1.0 dB safety threshold was I'd Do It All original at -1.087722164 dBFS. No Android capture, real playback or export test has been completed. These are independent numerical estimates, not certified BS.1770 true peak or Android export validation.
 
 ## Remaining release gates
 
