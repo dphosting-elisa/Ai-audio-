@@ -18,7 +18,7 @@ import java.util.Properties;
 public final class AcrLabActivity extends Activity {
     private HandlerThread thread;
     private Handler worker;
-    private volatile boolean foreground, destroyed;
+    private volatile boolean foreground, destroyed, admitting;
     // All audio and session operations confined to worker.
     private AcrTransport transport;
     private AcrAuditionSession session;
@@ -40,14 +40,24 @@ public final class AcrLabActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
-        thread=new HandlerThread("acr-lab-audio",android.os.Process.THREAD_PRIORITY_AUDIO);
+        thread=new HandlerThread("acr-lab-worker");
         thread.start();worker=new Handler(thread.getLooper());
         buildUi();setControls(false);
         IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(noisy,filter);
         receiverRegistered=true;
-        worker.post(()->{try{openCapture();}catch(Exception|OutOfMemoryError e){fail(e);}});
+        worker.post(()->{
+            admitting=true;
+            try{if(!destroyed)openCapture();}
+            catch(Exception|OutOfMemoryError e){if(!destroyed)fail(e);}
+            finally{
+                admitting=false;
+                // Do not carry a cancellation interrupt into the handler's message loop.
+                Thread.interrupted();
+                if(destroyed)closeAudio();
+            }
+        });
     }
     private void buildUi(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
@@ -90,6 +100,7 @@ public final class AcrLabActivity extends Activity {
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(NativeSink.ATTR).setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(change->{if(change<0){try{pauseAndRelease();}catch(Exception e){fail(e);}}},worker).build();
+        if(destroyed)return;
         lastProgress=SystemClock.elapsedRealtime();refresh();worker.post(tick);
     }
     private boolean requestFocus(){
@@ -154,7 +165,13 @@ public final class AcrLabActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;}
     @Override protected void onPause(){foreground=false;post(()->pauseAndRelease());super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;foreground=false;if(receiverRegistered)unregisterReceiver(noisy);worker.post(()->{closeAudio();thread.quitSafely();});super.onDestroy();}
+    @Override protected void onDestroy(){
+        destroyed=true;foreground=false;
+        if(receiverRegistered){unregisterReceiver(noisy);receiverRegistered=false;}
+        if(admitting)thread.interrupt();
+        worker.post(()->{closeAudio();thread.quitSafely();});
+        super.onDestroy();
+    }
 
     private static final class SessionSource implements AcrTransport.Source{
         final AcrAuditionSession s;SessionSource(AcrAuditionSession s){this.s=s;}
