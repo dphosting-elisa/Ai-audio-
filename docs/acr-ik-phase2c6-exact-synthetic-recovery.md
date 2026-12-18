@@ -55,3 +55,15 @@ CI now retains the existing standalone CLI DEX and host comparator JAR plus chec
 1. Perform the synthetic physical ARM64 ART capture twice and strict direct-Python comparison on the authorized phone.
 2. Recover both original full-song Float64 references offline; compare both full songs directly and confirm memory, completion, cancellation, readback and repeatability on device. The conditional historical Java bridge remains diagnostics only.
 3. Validate the isolated audition laboratory in actual application-process conditions before use; only then conduct matched-loudness listening and resource checks. No production approval or processing-order change.
+
+## Completed Phase 2C.6 build evidence
+
+Research head e6c6eb43d6e27c0e641cab87aac515cac1f14b6f, workflow run 50300975815, job 155154625703: all steps succeeded. Protected-core Java desktop regressions passed, 40 Python control-flow regressions passed, exact synthetic recovery repeated, CLI DEX compiled, and isolated laboratory Java compile succeeded (previous Maven 429 resolved on retry without dependency changes). CLI artifact 17228058270 (36,807 bytes) was retrieved, independently hash-checked against CI artifact digest and job log, and retained outside the repository.
+
+| Object | SHA-256 |
+|---|---|
+| CLI ZIP | 748ef048fc495d9c6eba8493f9de5667812247b9b6697011ded498797c52fb9f |
+| acr-art-harness.jar | 37f501132b8eb788fde5c2015c369c90f2afd38cf08721459bc8732f63fbe8c9 |
+| host-classes.jar | 047b1b65a8f57b155b65aec7d2196a54ea39a2d7804c6b33afaf3e6cf39a8dda |
+
+ZIP contains only CLI DEX archive, host comparator JAR and checksum manifest. The extracted DEX archive contains classes.dex; no APK. The delivered host comparator JAR was independently used with the unchanged strict verifier and both original synthetic desktop captures, repeating all four exact-reference comparisons successfully. Device and full-song recovery remain outstanding; no Android parity or app playback approval implied.
