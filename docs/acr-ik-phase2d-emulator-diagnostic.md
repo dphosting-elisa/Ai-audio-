@@ -35,3 +35,25 @@ Using independently hash-verified Phase 2C.6 host comparator/harness JAR and unt
 Full-song host run processed the already recovered exact source and compared hashes to the historical Java anchors; not direct new Python recovery. The four full-song Float64 streams contain 94,049,280 sample values and exactly match the historical Java stream identities even with reduced host heap. Host GC behavior and sampled allocations are not Android app live-set, RSS, thermal, or timing evidence; no Android heap flag or production memory policy changed. The current standalone Android diagnostic still uses the previously specified 512 MiB flag. Private song audio remains local.
 
 The unchanged strict direct-Python comparator passed all three synthetic heap-envelope captures together, including repeatability, metrics and boundary checks. The original conditional Java-anchor bridge diagnostic also passed the 256 MiB full-song captures paired with earlier 512 MiB runs; no direct new Python full-song comparison or stage admission is claimed.
+
+## Successful Android Runtime emulator execution
+
+Retry commit 585ecd01f0f26bed94b48830d579152ff547bdb0, workflow run 50303103417, job 155161851076: **all steps completed successfully**. Verified CI artifact 17229306919, ZIP SHA-256 ca8f17f5fc24ecb6bbd39a19d2be0f6e848ee5ab3e77e4f7d141305b47240f3c (11,696 bytes), independently retained. No private audio, APK, or raw PCM in artifact. Runtime evidence: Android 14 / API 34, Android/sdk_phone64_x86_64/emu64x:14/UE1A.230829.036.A1/11228894:userdebug/test-keys, Dalvik 2.1.0 x86_64, QEMU claim 1. DEX JAR SHA-256 3cd84355649d6803dbbdc0acd370fc9395dd4dbe7b7da4fc5c6d62958a58aba6; host JAR a71078fbc2950736da33be691b48bfc06e87622fd5e7fd75e9760847c3c3523c. Archive packaging hashes vary between builds; unchanged protected source blobs and numerical identity remained pinned.
+
+Two complete independent 768137-frame stereo Float64 captures, both candidate hashes exactly match corresponding historical Java anchors and each other. Direct numerical comparison to exact original Python arrays (no fitting, 6,145,096 total sample values compared) passed:
+
+| Profile | Maximum abs error | RMS error | Boundary max error |
+|---|---:|---:|---:|
+| I | 1.811328864675943e-13 | 4.55850280799334e-14 | 9.486855745421963e-14 |
+| K | 4.912736883966318e-13 | 1.2348508371303776e-13 | 1.9537149675841192e-13 |
+
+| Capture | Elapsed ms | Sampled used heap bytes | Max heap bytes |
+|---|---:|---:|---:|
+| run 1 | 4123 | 122726104 | 536870912 |
+| run 2 | 3113 | 128874200 | 536870912 |
+
+Seven independent loudness/gain/estimated peak metrics passed original thresholds, including nonzero shared headroom -2.039015065231289 dB. Cancellation completed and the isolated cancel directory was absent. Strict original ARM64 admission verifier was not weakened: its numerical-only mode was wrapped with separate x86_64 emulator checks, never physical attestation or staging. No production/lab admission, app-process lifecycle or real phone claims. Android memory observations are shell emulator evidence only; not a resource promise for S23 Ultra.
+
+Host desktop GC logs for all five heap envelope runs showed maximum recorded post-GC occupancy 100 MiB and no Full GC pauses, a useful diagnostic separate from sampled allocated-heap high-water marks. The recorded post-GC value is not native RSS, Android heap, an exhaustive live-set estimate or a validated device budget.
+
+Phase 2D intermediate emulator checkpoint completed. Next: physical ARM64 synthetic direct comparison, exact private full-song Python oracle recovery, full-song ARM64 and application-process lab tests, then independent loudness-matched audition. No processing order assumed.
