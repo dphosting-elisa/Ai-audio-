@@ -40,7 +40,7 @@ public final class AcrLabActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         audio=(AudioManager)getSystemService(AUDIO_SERVICE);
-        thread=new HandlerThread("acr-lab-audio",Process.THREAD_PRIORITY_AUDIO);
+        thread=new HandlerThread("acr-lab-audio",android.os.Process.THREAD_PRIORITY_AUDIO);
         thread.start();worker=new Handler(thread.getLooper());
         buildUi();setControls(false);
         IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
