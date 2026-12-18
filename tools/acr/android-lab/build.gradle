@@ -4,7 +4,7 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.sonicworks.acrlab'
-        minSdk 29
+        minSdk 30
         targetSdk 34
         versionCode 1
         versionName '0.1-research'
@@ -20,7 +20,7 @@ def originals = [
     [new File(core,'AcrReference.java'), '9a6019372f7e520b4dfebb8763f4ac87c34f6e80'],
     [new File(core,'AcrCoefficients.java'), '6b894043c3f538e52a1875730d58f1a9780408da'],
     [file('../AcrAuditionSession.java'), '1f367b3817b2a760bccf1327a0735523d068e8d8'],
-    [file('../AcrTransport.java'), null]
+    [file('../AcrTransport.java'), '3ad12b49ed2c7be4e79a4a43e2bee75e30659641']
 ]
 tasks.register('prepareResearchSources') {
     inputs.files(originals.collect { it[0] })
@@ -34,7 +34,8 @@ tasks.register('prepareResearchSources') {
             byte[] bytes = entry[0].bytes
             if (entry[1] != null) {
                 def md = java.security.MessageDigest.getInstance('SHA-1')
-                md.update(("blob " + bytes.length + "\u0000").getBytes('UTF-8'))
+                md.update(("blob " + bytes.length).getBytes('UTF-8'))
+                md.update((byte)0)
                 md.update(bytes)
                 def hash = md.digest().encodeHex().toString()
                 if (hash != entry[1]) throw new GradleException("Protected source identity mismatch: " + entry[0])
