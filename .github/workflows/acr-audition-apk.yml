@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: acr-audition-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -26,12 +27,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Recover exact synthetic fixture (no private recordings)
+      - name: Retrieve previously verified Phase 2G synthetic asset archive
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: acr-validation-apk
+          run-id: 50427397448
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/acr-prior-verified
+      - name: Verify exact archived synthetic fixtures (no private recordings)
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/acr-audition-evidence"
-          python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1 pyloudnorm==0.2.0
-          python tools/acr/probe_reference_runtime.py "$RUNNER_TEMP/acr-audition-evidence/reference.json" --recover-to "$RUNNER_TEMP/acr-exact"
+          prior="$RUNNER_TEMP/acr-prior-verified/SonicWorks_ACR_Validation_0.1.apk"
+          if [[ -f "$prior" ]]; then
+            python - "$prior" "$RUNNER_TEMP/acr-exact" "$RUNNER_TEMP/acr-audition-evidence/reference.json" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          apk=pathlib.Path(sys.argv[1])
+          prior_sha='30a9a083e0e806eec4cf7d5077704608e1f406e1844d39839a564e3a7403147a'
+          assert hashlib.sha256(apk.read_bytes()).hexdigest()==prior_sha
+          expected={'synth.f64':'07a17753fb77d88566fb34febb859dc30e29940f825b947a3b7abe487959e7c3','synth_py_I.f64':'7f3e1f5612bf76cf4755a2783c7359201b66b38cf0491600e77501bda457560b','synth_py_K.f64':'ff6ec97a61dd49c2472ab94ae78ad99acba9d7438f8d4a608c0044f77a54a174'}
+          dst=pathlib.Path(sys.argv[2]);dst.mkdir()
+          with zipfile.ZipFile(apk) as z:
+              for file,h in expected.items():
+                  raw=z.read('assets/'+file)
+                  assert len(raw)==12290192 and hashlib.sha256(raw).hexdigest()==h
+                  (dst/file).write_bytes(raw)
+          pathlib.Path(sys.argv[3]).write_text(json.dumps({'scope':'exact archived original Python synthetic arrays; no recomputation or substitution','prior_ci_run':50427397448,'prior_apk_sha256':prior_sha,'sha256':expected,'exact_recovered':True},indent=2))
+          PY
+          else
+            # The previous build artifact expires; fallback must pass the same exact original gate.
+            python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1 pyloudnorm==0.2.0
+            python tools/acr/probe_reference_runtime.py "$RUNNER_TEMP/acr-audition-evidence/reference.json" --recover-to "$RUNNER_TEMP/acr-exact"
+          fi
       - name: Prepare SDK and disposable Android 34 x86_64 emulator
         shell: bash
         run: |
