@@ -1,0 +1,14 @@
+M outputF32=20412bc7be7672e82dc58f4cc2f20220a458af04110aeeaffc53c6b0acafc8fc peak=-2.065595729324964
+A pair complete
+Exception in thread "main" com.sonicworks.studio.AudioEngine$MemoryAdmissionException: Not enough free processing memory for another full-length render. Reopen the app, or use a shorter selected range.
+	at com.sonicworks.studio.AudioEngine.checkRender(AudioEngine.java:31)
+	at com.sonicworks.studio.RestorationLab.render(RestorationLab.java:71)
+	at com.sonicworks.studio.IntegratedStudio.restore(IntegratedStudio.java:26)
+	at com.sonicworks.studio.IntegratedStudio.render(IntegratedStudio.java:36)
+	at com.sonicworks.studio.IntegratedStudio.render(IntegratedStudio.java:31)
+	at com.sonicworks.studio.MasterExpansion.render(MasterExpansion.java:434)
+	at com.sonicworks.studio.AudioEngine.render(AudioEngine.java:221)
+	at com.sonicworks.studio.AudioEngine.render(AudioEngine.java:219)
+	at com.sonicworks.studio.StudioCombinedStage.master(StudioCombinedStage.java:66)
+	at com.sonicworks.studio.acr.AcrCombinedValidation.master(AcrCombinedValidation.java:66)
+	at com.sonicworks.studio.acr.AcrCombinedLongProbe.main(AcrCombinedLongProbe.java:23)
