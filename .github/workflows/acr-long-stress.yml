@@ -1,0 +1,83 @@
+name: ACR full-duration synthetic x86_64 ART stress
+on:
+  push:
+    branches: ['research/acr-ik-phase2-validation']
+    paths: ['tools/acr_long_stress/**', '.github/workflows/acr-long-stress.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acr-long-stress-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  duration-stress:
+    if: github.ref == 'refs/heads/research/acr-ik-phase2-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Exact reference prerequisite and control-flow tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/acr-duration-evidence" "$RUNNER_TEMP/acr-duration-ref"
+          python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1 pyloudnorm==0.2.0
+          (cd tools/acr_long_stress; python -m unittest -v)
+          python tools/acr/probe_reference_runtime.py "$RUNNER_TEMP/acr-duration-evidence/reference_gate.json" --recover-to "$RUNNER_TEMP/acr-exact"
+      - name: Generate fresh long synthetic references on exact-compatible runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fixture in 214s 274s; do
+            python tools/acr_long_stress/long_reference.py "$fixture" "$RUNNER_TEMP/acr-exact" "$RUNNER_TEMP/acr-duration-ref/$fixture"
+            cp "$RUNNER_TEMP/acr-duration-ref/$fixture/REFERENCE.json" "$RUNNER_TEMP/acr-duration-evidence/reference_$fixture.json"
+          done
+      - name: Prepare disposable Android 34 x86_64 emulator (no APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          test -c /dev/kvm || { echo 'KVM unavailable; no emulator run'; exit 2; }
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -n "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          test -x "$avdmanager"
+          timeout 240 "$manager" --sdk_root="$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/acr-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/acr-avds"
+          mkdir "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$avdmanager" create avd -n acr_synthetic_api34 -k 'system-images;android-34;default;x86_64' -p "$ANDROID_AVD_HOME/acr_synthetic_api34.avd"
+          test -f "$ANDROID_AVD_HOME/acr_synthetic_api34.ini"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx acr_synthetic_api34
+      - name: Compile unchanged CLI DEX only
+        run: bash tools/acr/build_art_harness.sh "$RUNNER_TEMP/acr-dex"
+      - name: Run both full-duration synthetic ART diagnostics at 512 and 256 MiB
+        run: bash tools/acr_long_stress/emulator_long_stress.sh "$RUNNER_TEMP/acr-duration-ref" "$RUNNER_TEMP/acr-dex" "$RUNNER_TEMP/acr-duration-evidence"
+      - name: Retain only synthetic reference manifests, receipts and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acr-duration-stress-evidence
+          path: |
+            ${{ runner.temp }}/acr-duration-evidence/*.json
+            ${{ runner.temp }}/acr-duration-evidence/*.log
+            ${{ runner.temp }}/acr-duration-evidence/*/*.json
+            ${{ runner.temp }}/acr-duration-evidence/*/*.log
+            ${{ runner.temp }}/acr-duration-evidence/*/heap*/COMPLETE.properties
+            ${{ runner.temp }}/acr-duration-evidence/*/heap*/command.log
+          retention-days: 7
+          if-no-files-found: warn
