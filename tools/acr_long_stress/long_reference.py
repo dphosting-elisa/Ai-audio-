@@ -50,8 +50,9 @@ def check_baseline(path):
 def expected_metrics(raw):
     need(len(raw['gains'])==2 and len(raw['peaks'])==3,'Malformed reference metrics')
     shift=raw['shift']
-    vals=(raw['ref'],*raw['gains'],shift,raw['peaks'][0],
-          raw['peaks'][1]+shift,raw['peaks'][2]+shift)
+    # Harness stores the three estimated peaks BEFORE the shared final gain.
+    # "Matched" means per-profile loudness-matched, not post-common headroom.
+    vals=(raw['ref'],*raw['gains'],shift,*raw['peaks'])
     need(all(math.isfinite(v) for v in vals),'Nonfinite reference metric')
     return dict(zip(METRICS,vals))
 

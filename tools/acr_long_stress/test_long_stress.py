@@ -33,8 +33,16 @@ class StressScopeTest(unittest.TestCase):
             with self.assertRaises(ValueError):check_baseline(p)
     def test_reference_metrics(self):
         m=expected_metrics({'ref':-12.,'gains':[1.,2.],'shift':-1.,'peaks':[-.5,.5,.3]})
-        self.assertAlmostEqual(m['valveMatchedPeakDb'],-.5)
-        self.assertAlmostEqual(m['tapeMatchedPeakDb'],-.7)
+        self.assertAlmostEqual(m['valveMatchedPeakDb'],.5)
+        self.assertAlmostEqual(m['tapeMatchedPeakDb'],.3)
+    def test_historical_peak_receipt_convention(self):
+        from verify_art_capture import FIXTURES
+        expected=dict(zip(METRICS,FIXTURES['synthetic'][4]))
+        actual=expected_metrics({'ref':expected['referenceLufs'],
+            'gains':[expected['valveGainDb'],expected['tapeGainDb']],
+            'shift':expected['commonGainDb'],
+            'peaks':[expected['referencePeakDb'],expected['valveMatchedPeakDb'],expected['tapeMatchedPeakDb']]})
+        self.assertEqual(expected,actual)
     def test_nonfinite_ref_rejected(self):
         with self.assertRaises(ValueError):
             expected_metrics({'ref':math.nan,'gains':[1.,2.],'shift':-1.,'peaks':[-.5,.5,.3]})
