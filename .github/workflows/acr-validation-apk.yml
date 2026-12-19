@@ -1,0 +1,105 @@
+name: ACR isolated synthetic validation APK
+on:
+  push:
+    branches: ['research/acr-ik-phase2-validation']
+    paths: ['tools/acr/android-validation/**', '.github/workflows/acr-validation-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acr-validation-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validation-app:
+    if: github.ref == 'refs/heads/research/acr-ik-phase2-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Recover exact synthetic fixture (no private recordings)
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/acr-validation-evidence"
+          python -m pip install numpy==2.3.5 scipy==1.17.0 soundfile==0.13.1 pyloudnorm==0.2.0
+          python tools/acr/probe_reference_runtime.py "$RUNNER_TEMP/acr-validation-evidence/reference.json" --recover-to "$RUNNER_TEMP/acr-exact"
+      - name: Prepare SDK and disposable Android 34 x86_64 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          test -c /dev/kvm || { echo 'KVM unavailable; no emulator run'; exit 2; }
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -n "$manager"
+          avdmanager="$(dirname "$manager")/avdmanager"
+          timeout 240 "$manager" --sdk_root="$sdk" 'platforms;android-34' 'build-tools;34.0.0' 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/acr-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/acr-avds"
+          mkdir "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$avdmanager" create avd -n acr_synthetic_api34 -k 'system-images;android-34;default;x86_64' -p "$ANDROID_AVD_HOME/acr_synthetic_api34.avd"
+          "$sdk/emulator/emulator" -list-avds | grep -Fx acr_synthetic_api34
+      - name: Build and verify independent validation-only debug APK
+        run: |
+          set -euo pipefail
+          gradle -p tools/acr/android-validation --no-daemon assembleDebug -PacrOracleDir="$RUNNER_TEMP/acr-exact"
+          e="$RUNNER_TEMP/acr-validation-evidence"
+          apk="$e/SonicWorks_ACR_Validation_0.1.apk"
+          cp tools/acr/android-validation/build/outputs/apk/debug/android-validation-debug.apk "$apk" || cp "$(find tools/acr/android-validation/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -1)" "$apk"
+          b="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          "$b/apksigner" verify --verbose --print-certs "$apk" | tee "$e/signature.txt"
+          "$b/aapt" dump badging "$apk" > "$e/badging.txt"
+          "$b/aapt" dump permissions "$apk" > "$e/permissions.txt"
+          grep -F "package: name='com.sonicworks.research.acr.validation'" "$e/badging.txt"
+          ! grep -E 'uses-permission' "$e/permissions.txt"
+          python - "$apk" "$RUNNER_TEMP/acr-exact" <<'PY'
+          import hashlib,pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert set(n for n in z.namelist() if n.startswith('assets/')) == {'assets/synth.f64','assets/synth_py_I.f64','assets/synth_py_K.f64'}
+              for source in pathlib.Path(sys.argv[2]).glob('*.f64'):
+                  assert hashlib.sha256(z.read('assets/'+source.name)).digest()==hashlib.sha256(source.read_bytes()).digest()
+          PY
+          (cd "$e"; sha256sum SonicWorks_ACR_Validation_0.1.apk > APK_SHA256.txt)
+      - name: Validate in actual app process on disposable emulator
+        run: bash tools/acr/android-validation/emulator_app_smoke.sh "$RUNNER_TEMP/acr-validation-evidence/SonicWorks_ACR_Validation_0.1.apk" "$RUNNER_TEMP/acr-validation-evidence"
+      - name: Retain verified APK and report only after emulator success
+        uses: actions/upload-artifact@v4
+        with:
+          name: acr-validation-apk
+          path: |
+            ${{ runner.temp }}/acr-validation-evidence/SonicWorks_ACR_Validation_0.1.apk
+            ${{ runner.temp }}/acr-validation-evidence/APK_SHA256.txt
+            ${{ runner.temp }}/acr-validation-evidence/app-report.txt
+            ${{ runner.temp }}/acr-validation-evidence/signature.txt
+            ${{ runner.temp }}/acr-validation-evidence/badging.txt
+            ${{ runner.temp }}/acr-validation-evidence/permissions.txt
+            ${{ runner.temp }}/acr-validation-evidence/reference.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retain diagnostic logs even on failure (no APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acr-validation-apk-diagnostics
+          path: |
+            ${{ runner.temp }}/acr-validation-evidence/*.log
+            ${{ runner.temp }}/acr-validation-evidence/*.txt
+            ${{ runner.temp }}/acr-validation-evidence/*.xml
+            ${{ runner.temp }}/acr-validation-evidence/*.json
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,0 +1,71 @@
+plugins { id 'com.android.application' version '8.5.2' }
+android {
+    namespace 'com.sonicworks.research.acr.validation'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.sonicworks.research.acr.validation'
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-validation'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir layout.buildDirectory.dir('protectedSources')
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('verifiedAssets')
+}
+def core = file('../../../app/src/main/java/com/sonicworks/studio/acr')
+def originals = [
+    [new File(core,'AcrReference.java'), '9a6019372f7e520b4dfebb8763f4ac87c34f6e80'],
+    [new File(core,'AcrCoefficients.java'), '6b894043c3f538e52a1875730d58f1a9780408da'],
+    [file('../AcrArtHarness.java'), '65ce05c70d48f4639de08f89619510fa895a3923'],
+    [file('../AcrFloat64Check.java'), '478bd9ba4cf2c38816731e7db87c7cf4627e10c3']
+]
+def oracleNames = [
+    'synth.f64':'07a17753fb77d88566fb34febb859dc30e29940f825b947a3b7abe487959e7c3',
+    'synth_py_I.f64':'7f3e1f5612bf76cf4755a2783c7359201b66b38cf0491600e77501bda457560b',
+    'synth_py_K.f64':'ff6ec97a61dd49c2472ab94ae78ad99acba9d7438f8d4a608c0044f77a54a174'
+]
+tasks.register('prepareProtectedSources') {
+    inputs.files(originals.collect { it[0] })
+    outputs.dir(layout.buildDirectory.dir('protectedSources'))
+    outputs.upToDateWhen { false }
+    doLast {
+        def generated = layout.buildDirectory.dir('protectedSources').get().asFile
+        delete generated
+        def dest = new File(generated, 'com/sonicworks/studio/acr')
+        dest.mkdirs()
+        originals.each { entry ->
+            byte[] bytes = entry[0].bytes
+            def md = java.security.MessageDigest.getInstance('SHA-1')
+            md.update(("blob " + bytes.length).getBytes('UTF-8'))
+            md.update((byte)0)
+            md.update(bytes)
+            if (md.digest().encodeHex().toString() != entry[1]) throw new GradleException("Protected source identity mismatch: " + entry[0])
+            new File(dest,entry[0].name).bytes = bytes
+        }
+    }
+}
+tasks.register('prepareVerifiedAssets') {
+    def dir = providers.gradleProperty('acrOracleDir')
+    inputs.property('acrOracleDir', dir.orElse(''))
+    inputs.files(provider { dir.isPresent() ? oracleNames.keySet().collect { new File(dir.get(),it) } : [] })
+    outputs.dir(layout.buildDirectory.dir('verifiedAssets'))
+    outputs.upToDateWhen { false }
+    doLast {
+        if (!dir.isPresent()) throw new GradleException('Supply -PacrOracleDir with exact synthetic fixture directory')
+        def dest = layout.buildDirectory.dir('verifiedAssets').get().asFile
+        delete dest
+        dest.mkdirs()
+        oracleNames.each { name, expected ->
+            File source = new File(dir.get(), name)
+            if (!source.isFile() || source.length() != 12290192L) throw new GradleException("Missing or invalid oracle: " + name)
+            byte[] bytes = source.bytes
+            if (java.security.MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != expected) throw new GradleException("Oracle identity mismatch: " + name)
+            new File(dest, name).bytes = bytes
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('prepareProtectedSources'), tasks.named('prepareVerifiedAssets') }
