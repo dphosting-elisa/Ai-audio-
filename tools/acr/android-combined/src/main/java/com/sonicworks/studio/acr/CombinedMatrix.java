@@ -63,7 +63,8 @@ final class CombinedMatrix {
         }
         void admitOutput(String name,Path file,String claimed)throws Exception{
             String target=expected(historical,name);
-            require(target.equals(claimed),"Anchor mismatch: "+name);
+            put(report,name+".expectedSha256",target);put(report,name+".observedSha256",claimed);
+            require(target.equals(claimed),"Anchor mismatch: "+name+" expected="+target+" actual="+claimed);
             AcrArtHarness.scan(file,frames,target);outputs.put(name,file);put(report,name+".sha256",target);
         }
         void master(String step,String src,String result)throws Exception{

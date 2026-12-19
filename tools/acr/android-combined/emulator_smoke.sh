@@ -38,8 +38,8 @@ PY
 read -r sx sy <<<"$(coords 'Run synthetic validation')"
 read -r cx cy <<<"$(coords 'Cancel')"
 await_report(){
-    local f="$1"
-    for n in $(seq 1 150); do
+    local f="$1" attempt
+    for attempt in $(seq 1 150); do
         if timeout 5 "${a[@]}" exec-out run-as "$pkg" cat files/last-report.txt > "$f" 2>/dev/null && grep -q '^outcome=' "$f"; then cat "$f";return;fi
         sleep 2
     done
@@ -80,7 +80,7 @@ timeout 10 "${a[@]}" shell run-as "$pkg" rm -f files/last-report.txt
 timeout 10 "${a[@]}" shell input tap "$sx" "$sy"
 observed=false
 for n in $(seq 1 80); do
-    if timeout 3 "${a[@]}" shell pidof "$pkg:worker" | grep -E '[0-9]'; then observed=true;break;fi
+    if timeout 3 "${a[@]}" shell pidof "$pkg:worker" | grep -E '[0-9]' && timeout 3 "${a[@]}" shell run-as "$pkg" find cache/acr-chain -type d -name master_base | grep -F master_base; then observed=true;break;fi
     sleep .15
 done
 [[ "$observed" == true ]]

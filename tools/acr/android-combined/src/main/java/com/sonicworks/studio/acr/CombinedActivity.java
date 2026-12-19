@@ -71,7 +71,7 @@ public final class CombinedActivity extends Activity {
             }else AcrCombinedValidation.generate(root.resolve("source.f64"));
             checkCancel();
             var session=new CombinedMatrix.Session(root,historical,this::runWorker,name->progress("Running "+name+"…"));
-            p=session.run();checkCancel();outcome="PASS";
+            p=session.report;session.run();checkCancel();outcome="PASS";
         }catch(Throwable failure){
             outcome=cancelled.get()?"CANCELLED":"FAILED";
             p.setProperty("failure",failure.getClass().getSimpleName()+": "+String.valueOf(failure.getMessage()));
