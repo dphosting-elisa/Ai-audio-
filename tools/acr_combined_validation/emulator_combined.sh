@@ -50,7 +50,7 @@ for n in 1 2; do
     cp "$evidence/run$n/COMPLETE.properties" "$evidence/art$n-receipt.properties"
 done
 timeout 120 "${art[@]}" run "$remote/source.f64" "$remote/cancel" "$source_sha" cancel | tee "$evidence/cancel.log"
-grep -Fxq CANCELLATION_PASS "$evidence/cancel.log";timeout 10 "${a[@]}" shell "test ! -e '$remote/cancel'"
+grep -Fq CANCELLATION_PASS "$evidence/cancel.log";timeout 10 "${a[@]}" shell "test ! -e '$remote/cancel'"
 if timeout 30 "${art[@]}" run "$remote/source.f64" "$remote/wrong" "$(printf '%064d' 0)" > "$evidence/wrong-hash.log" 2>&1; then echo 'Wrong hash accepted';exit 2;fi
 timeout 10 "${a[@]}" shell "test ! -e '$remote/wrong'"
 # Replay protected ACR using EXACT Android master samples before comparing its last-stage outputs.

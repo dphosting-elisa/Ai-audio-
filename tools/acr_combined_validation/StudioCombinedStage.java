@@ -69,7 +69,7 @@ public final class StudioCombinedStage {
         double peak=ExportGuard.verify(a,CEILING);
         if(!Double.isFinite(peak)||r.after().clips()!=0||!Double.isFinite(r.after().lufs()))throw new IOException("Master integrity failure");
         String after=floatSha(a);save(a,output);
-        Files.writeString(report,r.report(),StandardOpenOption.CREATE_NEW);
+        Files.write(report,r.report().getBytes(java.nio.charset.StandardCharsets.UTF_8),StandardOpenOption.CREATE_NEW);
         String restoration="unknown";StringBuilder decisions=new StringBuilder();
         for(String line:r.report().split("\n")){
             if(line.startsWith("Integrated restoration:"))restoration=line;
