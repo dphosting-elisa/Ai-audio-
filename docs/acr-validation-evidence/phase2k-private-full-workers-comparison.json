@@ -1,0 +1,73 @@
+{
+  "scope": "private desktop full-song fresh 512 MiB stage workers",
+  "frames": 13198080,
+  "sourceUnchanged": true,
+  "allSevenNativePhase2jHashesMatch": true,
+  "stages": {
+    "M": {
+      "phase2jNativeF32Identical": true,
+      "f32Sha256": "20412bc7be7672e82dc58f4cc2f20220a458af04110aeeaffc53c6b0acafc8fc"
+    },
+    "M_workerHeapBytes": 513237208,
+    "A_I": {
+      "phase2jNativeF64Identical": true,
+      "f64Sha256": "16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31"
+    },
+    "A_K": {
+      "phase2jNativeF64Identical": true,
+      "f64Sha256": "10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83"
+    },
+    "A_workerHeapBytes": 506413424,
+    "I_M": {
+      "phase2jNativeF32Identical": true,
+      "f32Sha256": "007706a8b0fd652007baf1228d918f3dca0e4346d647109cc98aca1e2e19fc10"
+    },
+    "I_M_workerHeapBytes": 526639744,
+    "K_M": {
+      "phase2jNativeF32Identical": true,
+      "f32Sha256": "f6078f6daf9d99d02578bdc099e6bf8f0036389d44af3c48d6550a3d2c1708de"
+    },
+    "K_M_workerHeapBytes": 530071496,
+    "M_I": {
+      "phase2jNativeF64Identical": true,
+      "f64Sha256": "affb5c1dbe6baf136d40016dc3ad9f3045463695e1e74d861934886832dfed27"
+    },
+    "M_K": {
+      "phase2jNativeF64Identical": true,
+      "f64Sha256": "3bcec05352d8369e3cef1d167ec07e8e909bb980ff49a243fac506c1f2c9c07a"
+    },
+    "M_A_workerHeapBytes": 506445424,
+    "M_audit": {
+      "lufs": -14.473729541029376,
+      "acrPeak": -2.0655682046165467,
+      "floatProjectionPeak": -2.065595729324964,
+      "heapBytes": 153767328
+    },
+    "I_M_audit": {
+      "lufs": -14.47365826425885,
+      "acrPeak": -2.9472972369372212,
+      "floatProjectionPeak": -2.948787895325692,
+      "heapBytes": 169881320
+    },
+    "K_M_audit": {
+      "lufs": -14.473549607356274,
+      "acrPeak": -3.212096454928794,
+      "floatProjectionPeak": -3.213787427522825,
+      "heapBytes": 144197784
+    },
+    "M_I_audit": {
+      "lufs": -14.473729541029376,
+      "acrPeak": -2.925628307824847,
+      "floatProjectionPeak": -2.9272275461474866,
+      "heapBytes": 159524136
+    },
+    "M_K_audit": {
+      "lufs": -14.473729541029378,
+      "acrPeak": -3.199617401190026,
+      "floatProjectionPeak": -3.201352782657887,
+      "heapBytes": 141373952
+    }
+  },
+  "productionApproved": false,
+  "physicalDeviceValidated": false
+}
