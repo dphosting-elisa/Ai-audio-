@@ -1,0 +1,6 @@
+heapLimitBytes=268435456
+frames=768137 seconds=16.002854166666665 samples=1536274 budget=23068672 studioImportPermittedNow=true
+frames=2880000 seconds=60.0 samples=5760000 budget=23068672 studioImportPermittedNow=true
+frames=10314240 seconds=214.88 samples=20628480 budget=23068672 studioImportPermittedNow=true
+frames=13198080 seconds=274.96 samples=26396160 budget=23068672 studioImportPermittedNow=false
+importAdmissionOnly=true; no full-song processing claim

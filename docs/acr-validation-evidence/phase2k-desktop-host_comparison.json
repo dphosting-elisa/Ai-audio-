@@ -1,0 +1,76 @@
+{
+  "scope": "host",
+  "sourceSha256": "654d540fb1fc3437ada1c6774c9b08d07e9f232299081155d009edb278463781",
+  "frames": 768137,
+  "repeatByteIdentical": true,
+  "stages": {
+    "A_I": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "protected"
+    },
+    "A_K": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "protected"
+    },
+    "M": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "exploratory combined"
+    },
+    "I_M": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "exploratory combined"
+    },
+    "K_M": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "exploratory combined"
+    },
+    "M_I": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "exploratory combined",
+      "exactInputAcr": {
+        "maxAbs": 0.0,
+        "rms": 0.0,
+        "boundaryMax": 0.0
+      }
+    },
+    "M_K": {
+      "maxAbs": 0.0,
+      "rms": 0.0,
+      "boundaryMax": 0.0,
+      "byteIdentical": true,
+      "gate": "exploratory combined",
+      "exactInputAcr": {
+        "maxAbs": 0.0,
+        "rms": 0.0,
+        "boundaryMax": 0.0
+      }
+    }
+  },
+  "heapLimitBytes": 268435456,
+  "sampledUsedHeapBytes": [
+    266876800,
+    265820376
+  ],
+  "allStageChecks": "PASS",
+  "physicalArm64Validated": false,
+  "directHistoricalPythonComparison": false,
+  "productionApproved": false
+}
