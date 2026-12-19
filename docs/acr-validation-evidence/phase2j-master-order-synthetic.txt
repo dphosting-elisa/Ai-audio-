@@ -1,0 +1,36 @@
+schema=acr-master-order-v1 frames=576137 rate=48000 channels=2 sourceF32=4e2f58818f46e3cb49a2add0fb0ec3567c0170170e6ee0f26084dd11cfe26b8d masterMode=Integrated Auto Studio strength=0.8 target=-14.0 ceiling=-1.0 explicitDehiss=false
+master=M elapsedMs=1163 outputF32=6f7585ed8615eb8ece211ee9cf7921f3d289c0a512bd49ad7275730d03cac644 lufs=-14.457091881867994 estimatedPeak=-9.171932113967527 clips=0
+M: Integrated restoration: Restoration retained selected source PCM exactly.
+M: Integrated final verification: -9.170 dBTP; 576137 frames; 48000 Hz; 2 channels.
+M: Integrated restoration re-verification: not applicable — no accepted repair
+acr=A elapsedMs=2503 Result[referenceLufs=-16.32640513950336, valveGainDb=0.16973684179088977, tapeGainDb=0.45767775318910253, commonGainDb=0.0, referencePeakDb=-10.999886877608496, valveMatchedPeakDb=-10.762386268712994, tapeMatchedPeakDb=-11.496454193402212]
+acr=A I_f64=8da3b2f8f77b0839a0bb7375b2457576e4a2a43528d59f10f98c316a3521a8ae K_f64=1f0fd64e8fe157136ca1cd2de39500c77755b9a2cb70f51dfee11838d14759b7
+master=I_M elapsedMs=580 outputF32=3ad8ebd7d7e395dab3349cbc7566546e55c9ab1e186568ed4406fe9a1593861c lufs=-14.457094121942434 estimatedPeak=-8.934259468444965 clips=0
+I_M: Integrated restoration: Restoration retained selected source PCM exactly.
+I_M: Integrated final verification: -8.934 dBTP; 576137 frames; 48000 Hz; 2 channels.
+I_M: Integrated restoration re-verification: not applicable — no accepted repair
+master=K_M elapsedMs=602 outputF32=83bd2e0f6b8e8cb5e31a675a3b86d5e2daeb5240a0b343c322e1042f10b481e1 lufs=-14.45709880166713 estimatedPeak=-9.66820837808196 clips=0
+K_M: Integrated restoration: Restoration retained selected source PCM exactly.
+K_M: Integrated final verification: -9.667 dBTP; 576137 frames; 48000 Hz; 2 channels.
+K_M: Integrated restoration re-verification: not applicable — no accepted repair
+acr=M_A elapsedMs=1434 Result[referenceLufs=-14.498037415263843, valveGainDb=0.2524741681564695, tapeGainDb=0.6515034461494142, commonGainDb=0.0, referencePeakDb=-9.17151895053036, valveMatchedPeakDb=-8.986201520466977, tapeMatchedPeakDb=-9.83818124256419]
+acr=M_A I_f64=6e391d7dc7a8df36081177d85c159f24e40e9e5dc052d0071f3e9f62041dbc34 K_f64=8ff8a14f9c3bd62c8c87edc8634c280bbc3baad0a15e3338e9a5e8364c2ef682
+auditionTarget=-14.498037415263848
+candidate=M storage=f32 nativeLufs=-14.498037415 nativePeak=-9.171518951 auditionGain=-0.000000000 matchedLufs=-14.498037415 matchedPeak=-9.171518951 sha256=6f7585ed8615eb8ece211ee9cf7921f3d289c0a512bd49ad7275730d03cac644
+candidate=I_M storage=f32 nativeLufs=-14.498029027 nativePeak=-8.934010684 auditionGain=-0.000008389 matchedLufs=-14.498037415 matchedPeak=-8.934019073 sha256=3ad8ebd7d7e395dab3349cbc7566546e55c9ab1e186568ed4406fe9a1593861c
+candidate=K_M storage=f32 nativeLufs=-14.498010571 nativePeak=-9.668060076 auditionGain=-0.000026845 matchedLufs=-14.498037415 matchedPeak=-9.668086920 sha256=83bd2e0f6b8e8cb5e31a675a3b86d5e2daeb5240a0b343c322e1042f10b481e1
+candidate=M_I storage=f64 nativeLufs=-14.498037415 nativePeak=-8.986201520 auditionGain=0.000000000 matchedLufs=-14.498037415 matchedPeak=-8.986201520 sha256=6e391d7dc7a8df36081177d85c159f24e40e9e5dc052d0071f3e9f62041dbc34
+candidate=M_K storage=f64 nativeLufs=-14.498037415 nativePeak=-9.838181243 auditionGain=-0.000000000 matchedLufs=-14.498037415 matchedPeak=-9.838181243 sha256=8ff8a14f9c3bd62c8c87edc8634c280bbc3baad0a15e3338e9a5e8364c2ef682
+delta=M:I_M matchedRms=0.00478412957388 matchedMax=0.0271131500236
+delta=M:K_M matchedRms=0.00350867369704 matchedMax=0.0193427510777
+delta=M:M_I matchedRms=0.00561463398440 matchedMax=0.0321828455196
+delta=M:M_K matchedRms=0.00488960383842 matchedMax=0.0256615237670
+delta=I_M:K_M matchedRms=0.00504481197238 matchedMax=0.0294743895549
+delta=I_M:M_I matchedRms=0.000932246755938 matchedMax=0.00506969549601
+delta=I_M:M_K matchedRms=0.00576512265409 matchedMax=0.0357297724502
+delta=K_M:M_I matchedRms=0.00543624536737 matchedMax=0.0274926887325
+delta=K_M:M_K matchedRms=0.00138841106498 matchedMax=0.00636103416070
+delta=M_I:M_K matchedRms=0.00596274087548 matchedMax=0.0337480716279
+sourceUnchanged=true
+productionApproved=false
+researchRun=COMPLETE
