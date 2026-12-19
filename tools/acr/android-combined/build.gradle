@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' version '8.5.2' }
+android {
+    namespace 'com.sonicworks.research.acr.combined'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.sonicworks.research.acr.combined'
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-combined-validation'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir layout.buildDirectory.dir('pinnedSources')
+}
+tasks.register('preparePinnedSources', Exec) {
+    outputs.upToDateWhen { false }
+    commandLine 'bash', file('prepare_sources.sh'), layout.buildDirectory.dir('pinnedSources').get().asFile
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('preparePinnedSources') }
