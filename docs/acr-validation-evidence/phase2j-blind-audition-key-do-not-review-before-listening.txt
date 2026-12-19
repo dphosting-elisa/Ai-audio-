@@ -1,0 +1,6 @@
+Private decoding key; reveal only after listening.
+A=I_M
+B=M
+C=M_K
+D=M_I
+E=K_M

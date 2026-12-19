@@ -1,0 +1,5 @@
+Audition_A.wav frames=960000 rate=48000 channels=2 lufs=-15.63285 peak=-3.91809
+Audition_B.wav frames=960000 rate=48000 channels=2 lufs=-15.67806 peak=-2.55358
+Audition_C.wav frames=960000 rate=48000 channels=2 lufs=-15.57782 peak=-6.46366
+Audition_D.wav frames=960000 rate=48000 channels=2 lufs=-15.62031 peak=-4.37258
+Audition_E.wav frames=960000 rate=48000 channels=2 lufs=-15.59241 peak=-6.05978
