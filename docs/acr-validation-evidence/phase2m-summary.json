@@ -1,0 +1,24 @@
+{
+  "ownerPhoneAnchoredComparisons": 6,
+  "ownerPhoneAnchoredNumericalParity": "PASS",
+  "desktopOnlyAdditionalComparisons": 2,
+  "allEightNumericalComparisons": "PASS",
+  "largestError": 2.998712389512548e-13,
+  "largestRms": 2.7691634923945604e-14,
+  "largestBoundaryError": 1.2012613126444194e-13,
+  "historicalWavReplay": {
+    "One_Step_Closer": {
+      "Valve_I": true,
+      "Tape_Hybrid_K": true
+    },
+    "Id_Do_It_All": {
+      "Valve_I": false,
+      "Tape_Hybrid_K": false
+    }
+  },
+  "allHistoricalWavReplayExact": false,
+  "directComparatorOnAndroid": false,
+  "rawDeviceCaptureRetrieved": false,
+  "physicalDeviceAttested": false,
+  "productionApproved": false
+}

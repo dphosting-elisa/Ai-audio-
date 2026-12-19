@@ -1,0 +1,22 @@
+{
+  "provenance": "Owner-pasted SonicWorks ACR Audition 0.2 historical One Step Closer report, this conversation (two runs). No direct raw device capture or physical attestation.",
+  "app": "SonicWorks ACR Audition 0.2",
+  "fixture": "One Step Closer DSR01 C Expressive Clean 24bit",
+  "manufacturer": "samsung",
+  "model": "SM-S918B",
+  "android": "17",
+  "sdk": 37,
+  "arch": "aarch64",
+  "vm": "Dalvik",
+  "frames": 13198080,
+  "rate": 48000,
+  "channels": 2,
+  "sourceSha256": "8e7f3e03ac78766f3d822c2d8c14dd782096a7fd381d8dc552bd0916807756cc",
+  "historicalRun1": {"elapsedMs":93751,"valveSha256":"bdfba7bd3afb9d4bdf51b788f27ce0c11a23542ed842f534e83e9cf58186520b","tapeSha256":"92c9c6681cbe52cf60fd0bf94c38a4ff6085a388f07c47151b0964f21aabe96f","anchorHashMatch":true},
+  "historicalRun2": {"elapsedMs":96429,"valveSha256":"bdfba7bd3afb9d4bdf51b788f27ce0c11a23542ed842f534e83e9cf58186520b","tapeSha256":"92c9c6681cbe52cf60fd0bf94c38a4ff6085a388f07c47151b0964f21aabe96f","anchorHashMatch":true},
+  "historicalRepeatAnchorHashes":"PASS",
+  "auditionAdmission":"PASS",
+  "physicalDeviceAttested":false,
+  "directHistoricalPythonComparison":false,
+  "productionApproved":false
+}

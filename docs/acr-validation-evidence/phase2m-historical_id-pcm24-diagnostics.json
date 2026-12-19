@@ -1,0 +1,50 @@
+{
+  "Valve_I": {
+    "archivedWavSha256": "cf0fd50dbef430d55906e099800813de45bbd507df1e2bc36a611062449a97a5",
+    "replayedWavSha256": "03df1c0a02a4c279a3e8b4af7a0ac89fa9bf6685455494cdc2436c99da69cb5a",
+    "archivedPCM24Sha256": "6295a30f9268a1bb05321f431c6ccac595ee5cc12a3193b014a717200f493d0e",
+    "replayedPCM24Sha256": "51b108f05bfa0ff0bfbd277485687446ebd9100e21a2064eab0e278cfa32a041",
+    "pcmBytes": 61885440,
+    "samples": 20628480,
+    "nonzeroSampleDiffs": 1,
+    "maxAbsLsb": 1,
+    "rmsLsb": 0.00022017417911433695,
+    "firstDifferences": [
+      {
+        "frame": 9123663,
+        "channel": 0,
+        "replayedMinusArchivedLsb": -1
+      }
+    ],
+    "allDifferencesOneLSB": true
+  },
+  "Tape_Hybrid_K": {
+    "archivedWavSha256": "f576cb59df94213f864baa431806ee08b02ce8c4e8b2e21989ea044838206dbb",
+    "replayedWavSha256": "f882e6ce226054add1021e9cb85abdadd1023425e09654902db6fe52fa95a431",
+    "archivedPCM24Sha256": "8981feacd10421009f19f47366aeba2de0cfcbd383d6040d76f01bb03d3b20d7",
+    "replayedPCM24Sha256": "29b371da291af562f00edd6ecdc327a33a35b6c08c321bcb78d976d7127da24a",
+    "pcmBytes": 61885440,
+    "samples": 20628480,
+    "nonzeroSampleDiffs": 3,
+    "maxAbsLsb": 1,
+    "rmsLsb": 0.00038135286474080197,
+    "firstDifferences": [
+      {
+        "frame": 3236524,
+        "channel": 1,
+        "replayedMinusArchivedLsb": 1
+      },
+      {
+        "frame": 6495042,
+        "channel": 1,
+        "replayedMinusArchivedLsb": -1
+      },
+      {
+        "frame": 6886832,
+        "channel": 0,
+        "replayedMinusArchivedLsb": -1
+      }
+    ],
+    "allDifferencesOneLSB": true
+  }
+}
