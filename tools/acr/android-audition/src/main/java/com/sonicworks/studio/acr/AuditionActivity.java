@@ -20,7 +20,7 @@ public final class AuditionActivity extends Activity {
     private HandlerThread thread;
     private Handler worker;
     private volatile boolean foreground,destroyed,busy,cancelled,deviceGate;
-    private boolean ready,dragging,receiverRegistered;
+    private boolean ready,dragging,receiverRegistered,blindUi;
     private Uri pendingSelection;
     private Path work;
     private static boolean staleCleaned;
@@ -32,7 +32,7 @@ public final class AuditionActivity extends Activity {
     private long lastProgress,lastUi;
     private int lastFrame=-1;
     private String current="",lastReport="",gateReport="";
-    private TextView status,clock,metrics,report;
+    private TextView status,clock,metrics,report,notice;
     private Button validate,pick,synthetic,cancel,copy,close,play,blind,reset;
     private final Button[] slots=new Button[3];
     private SeekBar seek;
@@ -62,15 +62,15 @@ public final class AuditionActivity extends Activity {
     private void buildUi(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20),dp(16),dp(20),dp(24));ScrollView scroll=new ScrollView(this);scroll.addView(root);setContentView(scroll);
-        text(root,"SonicWorks ACR Laboratory",24);
-        text(root,"Experimental • Offline • Mastering and dehiss bypassed",14);
+        text(root,"ACR Laboratory",22);
+        text(root,"SonicWorks • Offline research only",14);
         status=text(root,"Run device checks before listening.",17);
-        validate=button(root,"Run device checks",()->begin(this::validateDevice));
+        validate=button(root,"Run device checks",()->{deviceGate=false;gateReport="";begin(this::validateDevice);});
         pick=button(root,"Choose original verified song",this::choose);
         synthetic=button(root,"Test playback (synthetic signal)",()->begin(this::prepareSynthetic));
         cancel=button(root,"Cancel processing",this::requestCancel);
         close=button(root,"Close audition",()->post(()->{closeAndClean();ui(()->{ready=false;status.setText("Ready to select another verified source");controls();});}));
-        text(root,"Only the two exact original DSR input WAVs are accepted. The historical checks use previously verified Java Float64 anchors, not newly recovered Python song arrays.",13);
+        notice=text(root,"Only the two exact original DSR input WAVs are accepted. Historical Java anchor validation only. Mastering and dehiss bypassed.",13);
         for(int i=0;i<3;i++){final int slot=i;slots[i]=button(root,i==0?"Original":i==1?"Valve I":"Hybrid Tape K",()->post(()->{transport.select(slot);refresh();}));}
         clock=text(root,"00:00 / 00:00",15);
         seek=new SeekBar(this);root.addView(seek);
@@ -95,13 +95,14 @@ public final class AuditionActivity extends Activity {
         synthetic.setEnabled(deviceGate&&!busy&&!ready);
         cancel.setEnabled(busy&&!cancelled);close.setEnabled(ready&&!busy);
         for(Button b:slots)b.setEnabled(ready&&!busy);
-        seek.setEnabled(ready&&!busy);play.setEnabled(ready&&!busy);blind.setEnabled(ready&&!busy);reset.setEnabled(ready&&!busy);
+        seek.setEnabled(ready&&!busy);play.setEnabled(ready&&!busy);blind.setEnabled(ready&&!busy);reset.setEnabled(ready&&!busy&&!blindUi);
         copy.setEnabled(!busy&&!lastReport.isEmpty());
         validate.setVisibility(ready?View.GONE:View.VISIBLE);
         pick.setVisibility(ready||!deviceGate?View.GONE:View.VISIBLE);
         synthetic.setVisibility(ready||!deviceGate?View.GONE:View.VISIBLE);
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);
         close.setVisibility(ready?View.VISIBLE:View.GONE);
+        notice.setVisibility(ready?View.GONE:View.VISIBLE);
         for(Button b:slots)b.setVisibility(ready?View.VISIBLE:View.GONE);
         for(View v:new View[]{clock,seek,play,blind,reset,metrics})v.setVisibility(ready?View.VISIBLE:View.GONE);
         if(busy)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -120,6 +121,7 @@ public final class AuditionActivity extends Activity {
     }
     private void begin(Job job){
         if(busy||ready||destroyed)return;
+        final boolean checking=!deviceGate;
         busy=true;cancelled=false;lastReport="";report.setText("");controls();
         worker.post(()->{
             try{
@@ -128,6 +130,7 @@ public final class AuditionActivity extends Activity {
                 if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");
             }catch(Exception|OutOfMemoryError e){
                 boolean stopped=cancelled||e instanceof InterruptedIOException;
+                if(checking){deviceGate=false;gateReport="";}
                 Thread.interrupted();
                 if(transport==null)try{ValidationRun.remove(work);}catch(IOException cleanup){e.addSuppressed(cleanup);}
                 else try{closeAndClean();}catch(Exception cleanup){e.addSuppressed(cleanup);}
@@ -270,7 +273,7 @@ public final class AuditionActivity extends Activity {
             if(!ready){ready=true;controls();}
             status.setText(current+" • "+(s.playing()?"Playing":"Paused")+" • 48 kHz stereo");
             String[] names={s.a(),s.b(),s.c()};for(int i=0;i<3;i++)slots[i].setText((i==s.slot()?"▶ ":"")+name(names[i]));
-            play.setText(s.playing()?"Pause":"Play");blind.setText(s.blind()?"Reveal profiles":"Start blind comparison");reset.setEnabled(!s.blind());
+            blindUi=s.blind();play.setText(s.playing()?"Pause":"Play");blind.setText(s.blind()?"Reveal profiles":"Start blind comparison");reset.setEnabled(!s.blind());
             if(!dragging){seek.setMax(s.total());seek.setProgress(s.frame());clock.setText(time(s.frame())+" / "+time(s.total()));}
             metrics.setText(summary);report.setVisibility(s.blind()?View.GONE:View.VISIBLE);copy.setVisibility(s.blind()?View.GONE:View.VISIBLE);
         });

@@ -39,3 +39,14 @@ scratch cleanup, no persistent gate after process death. Keep at least approxima
 closing audition or on next app process start. A validation report is retained.
 Private debug signature; no production version update. CI disposable emulator uses
 only synthetic signals; device and human listening remain separate.
+
+Initial CI: fresh local Python regeneration rejected on incompatible runner.
+The next run extracted only the three exact archived synthetic arrays from the
+checksum-pinned Phase 2G CI APK. Short direct and both full-duration hash checks
+passed on Android 14 x86_64 in a 192 MiB application heap. Long pairs took
+82.655 s / 105.410 s; sampled heaps 199503136 / 199467192 bytes (close to limit,
+not exact peaks). Synthetic playback admitted, AudioTrack head advanced to 00:02,
+pause and selection succeeded. Blind A/B/C labels were correctly shown, but
+the 320x640 viewport clipped the metrics label from UI automation. Compact
+playback layout and explicit blind UI checks are pending re-validation.
+No failed-test APK delivered. No protected source changed.

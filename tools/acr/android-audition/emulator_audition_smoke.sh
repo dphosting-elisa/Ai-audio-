@@ -47,7 +47,7 @@ wait_report(){
     local key="$1";local name="$2"
     for i in $(seq 1 150); do
         if a shell run-as "$app" cat files/lab-report.txt > "$evidence/$name.txt" 2>/dev/null && grep -q "^$key" "$evidence/$name.txt"; then return; fi
-        if grep -q '^result=FAIL' "$evidence/$name.txt"; then cat "$evidence/$name.txt";return 2;fi
+        if grep -Eq '^result=(FAIL|CANCELLED)$' "$evidence/$name.txt"; then cat "$evidence/$name.txt";return 2;fi
         sleep 3
     done
     cat "$evidence/$name.txt";return 2
@@ -86,7 +86,15 @@ grep -F '▶ Valve I — Analogue Valve' "$evidence/selected.xml"
 tap selected 'Start blind comparison'
 sleep 1
 dump blind
-grep -F 'Blind comparison: identities and measurements hidden' "$evidence/blind.xml"
+python - "$evidence/blind.xml" <<'PYBLIND'
+import sys,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).iter('node'))
+texts={n.get('text','') for n in nodes}
+assert {'▶ A','B','C','Reveal profiles','Blind comparison: identities and measurements hidden'} <= texts, texts
+assert not any('Valve I' in t or 'Hybrid Tape K' in t or 'Matched loudness' in t or 'Copy validation report' in t for t in texts),texts
+assert any(n.get('text')=='Restore named order' and n.get('enabled')=='false' for n in nodes)
+print('Blind UI concealment PASS')
+PYBLIND
 tap blind 'Reveal profiles'
 sleep 1
 dump revealed
