@@ -1,0 +1,21 @@
+SonicWorks ACR Chain Lab 0.1
+android=14
+channels=2
+controllerHeapBytes=603979776
+controllerPid=2133
+directHistoricalPythonComparison=false
+explicitDehiss=false
+failure=InterruptedIOException: Cancelled
+fixture=16-second synthetic
+frames=768137
+manufacturer=unknown
+model=Android SDK built for x86_64
+outcome=CANCELLED
+physicalDeviceAttested=false
+productionApproved=false
+rate=48000
+schema=acr-combined-phone-v1
+scratchCleanup=true
+sdk=34
+sourceSha256=654d540fb1fc3437ada1c6774c9b08d07e9f232299081155d009edb278463781
+studioCommit=e44a3e84652bd172e71bbd8ba0b1f776cb7f1b45

@@ -1,0 +1,2 @@
+allSevenAnchorHashesRepeat=PASS
+separateWorkerPids=PASS
