@@ -23,3 +23,15 @@ Original synthetic fixture: unchanged host safety audit passed with the separate
 I'd Do It All: complete independent host 16x estimate and temporary PCM24 readback passed. Original/I/K peaks before readback -1.0877221639106245/-2.599357498546932/-2.924171588010892 dBFS, readback -1.0877221639106245/-2.5993574876658783/-2.9241725463720614 dBFS; maximum PCM24 error 0/0.9980468689464033/0.9980468688008841 LSB. All original/candidate SHA values rechecked. One Step Closer audit running (bounded).
 
 Final bounded One Step Closer audit: host process exited 124 at the 240-second timeout with no complete JSON receipt. Neither pass nor peak failure can be inferred. It is still outstanding (desktop audition Float32 continuity and reference 4x measurement already passed). Do not change the protected DSP or safety threshold. Next attempt may split the unchanged independent audit by profile or use a larger explicitly bounded host timeout, while preserving all source hash, peak and PCM24 checks. No provisional trust marker issued.
+
+## Phase 2F — completed One Step Closer safety audit
+
+The 240-second aggregate timeout was resolved by running the unchanged pinned audit function independently for each profile, with a 240-second timeout per worker and three concurrent workers. Original SHA-256 checked before/after, pinned dependencies and original audit Git blob verified. Entire 13,198,080-frame stereo input checked per profile. All three complete receipts passed, without changing the safety threshold or any DSP operation.
+
+| Profile | Independent 16x peak before PCM24 (dBFS estimate) | After PCM24 readback (dBFS estimate) | Max absolute PCM24 error (LSB) | Worker elapsed seconds |
+|---|---:|---:|---:|---:|
+| Original | -3.586332108435281 | -3.586332108435281 | 0 | 91.988 |
+| Valve I | -4.5369471902752725 | -4.536946397968685 | 0.9980468321591616 | 91.755 |
+| Hybrid Tape K | -4.805275501739701 | -4.805274573585159 | 0.9980468606554496 | 91.891 |
+
+Independent host-only peak estimate and temporary PCM24 readback both pass for both complete historical Java-anchor songs and synthetic fixture. Raw capture SHA-256 unchanged. This does not mean new historical direct-Python oracle recovery, certified dBTP, actual phone export, staging or production approval. No private song audio committed or externally transferred. New audit_profiles.py orchestration and seven receipt/scope tests added separately; no original audit/algorithm changes.
