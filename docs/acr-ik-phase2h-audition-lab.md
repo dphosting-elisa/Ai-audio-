@@ -50,3 +50,20 @@ pause and selection succeeded. Blind A/B/C labels were correctly shown, but
 the 320x640 viewport clipped the metrics label from UI automation. Compact
 playback layout and explicit blind UI checks are pending re-validation.
 No failed-test APK delivered. No protected source changed.
+
+## Revised build passed
+CI run 50432087504, exact build commit 8fa3d681ac439c90841f757fef86b8fab150efd9.
+APK SHA-256 ad7d22dac4e2fd2b2094bf4ee879575f6a64c4493b14e17ce124d3f2a08bc5da.
+14,206,803 bytes, debug signature verified, distinct package, no declared permissions.
+Archived exact Python assets in APK independently rechecked against prior original arrays.
+The short direct comparison, both full-duration anchor matches, 192 MiB app heap,
+synthetic AudioTrack UI head advancement, pause, profile selection, blind A/B/C
+concealment, reveal, named reset, background pause and scratch cleanup passed.
+Long fixture elapsed times 46.583 and 59.624 seconds; sampled heap 198337560 and
+199439280 bytes under 201326592-byte limit. These are emulator measurements, not
+physical device evidence. No private song audio was sent to CI. Both original WAVs
+independently decoded/rendered and passed historical anchor admission locally under
+256 MiB Java heap (28.550 s and 36.544 s render pairs). Direct historical Python
+comparison on Android still outstanding. The new independent report checker
+passed all eight negative/positive tests and verified both initial and revised CI reports.
+Evidence and private APK archived in owner's Library; no phone installation performed.
