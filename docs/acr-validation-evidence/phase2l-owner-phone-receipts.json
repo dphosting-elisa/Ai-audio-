@@ -1,0 +1,320 @@
+{
+  "provenance": "Transcribed structured evidence from owner-pasted Chain Lab receipts, not independently device-attested or raw PCM captures.",
+  "schema": "acr-combined-phone-v1",
+  "app": "SonicWorks ACR Chain Lab 0.1",
+  "buildCommit": "6ec6a0287432f467b5be16e55600bda519d43200",
+  "studioCommit": "e44a3e84652bd172e71bbd8ba0b1f776cb7f1b45",
+  "manufacturer": "samsung",
+  "model": "SM-S918B",
+  "android": "17",
+  "sdk": 37,
+  "arch": "aarch64",
+  "vm": "Dalvik",
+  "controllerPid": 32632,
+  "controllerHeapBytes": 536870912,
+  "physicalDeviceAttested": false,
+  "directHistoricalPythonComparison": false,
+  "explicitDehiss": false,
+  "productionApproved": false,
+  "rate": 48000,
+  "channels": 2,
+  "workerCount": 10,
+  "workerLifecycle": "PASS",
+  "anchorHashes": "PASS",
+  "outcome": "PASS",
+  "sourceUnchanged": true,
+  "scratchCleanup": true,
+  "reportedDate": "2026-12-19",
+  "synthetic": {
+    "fixture": "16-second synthetic",
+    "frames": 768137,
+    "elapsedMs": 52622,
+    "sourceSha256": "654d540fb1fc3437ada1c6774c9b08d07e9f232299081155d009edb278463781",
+    "captures": {
+      "M": {
+        "expectedSha256": "8b9e86f542326c39ee1d0b6317bb2eb4966c10a0a3e466134b8b3d7d09b3d2dc",
+        "observedSha256": "8b9e86f542326c39ee1d0b6317bb2eb4966c10a0a3e466134b8b3d7d09b3d2dc"
+      },
+      "A_I": {
+        "expectedSha256": "74445c19eccaeaae5bb0ff053ce6e35f1b9e4eaf438b9de02887114614f0f4a3",
+        "observedSha256": "74445c19eccaeaae5bb0ff053ce6e35f1b9e4eaf438b9de02887114614f0f4a3"
+      },
+      "A_K": {
+        "expectedSha256": "e4b2fd63d7370e3bb77a3310ec851a6e53a822d3552e88acf519e888eded21e5",
+        "observedSha256": "e4b2fd63d7370e3bb77a3310ec851a6e53a822d3552e88acf519e888eded21e5"
+      },
+      "I_M": {
+        "expectedSha256": "fe0ab02fd333eafcc4b3a89fa94b3c5735ae34d8e73125c8aa94fea11ba798c6",
+        "observedSha256": "fe0ab02fd333eafcc4b3a89fa94b3c5735ae34d8e73125c8aa94fea11ba798c6"
+      },
+      "K_M": {
+        "expectedSha256": "654475babe95cacba2e1976ef1fc3efff0a92bd63cd7cf7848c07076ab2ea772",
+        "observedSha256": "654475babe95cacba2e1976ef1fc3efff0a92bd63cd7cf7848c07076ab2ea772"
+      },
+      "M_I": {
+        "expectedSha256": "b2e3850bfc842c4012e8ccfc66fec5351e8433e3179b640d6a7dac748505368a",
+        "observedSha256": "b2e3850bfc842c4012e8ccfc66fec5351e8433e3179b640d6a7dac748505368a"
+      },
+      "M_K": {
+        "expectedSha256": "f6281b3aa7ef8b0a20a5ba311148c11fb6733f971d68ebbc01fd0c1c3aa4c8ff",
+        "observedSha256": "f6281b3aa7ef8b0a20a5ba311148c11fb6733f971d68ebbc01fd0c1c3aa4c8ff"
+      }
+    },
+    "stages": {
+      "master_base": {
+        "pid": 32735,
+        "elapsedMs": 7220,
+        "sampledUsedHeapBytes": 53433696,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "acr_pre": {
+        "pid": 308,
+        "elapsedMs": 7479,
+        "sampledUsedHeapBytes": 302564704,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "master_valve": {
+        "pid": 338,
+        "elapsedMs": 6948,
+        "sampledUsedHeapBytes": 53433696,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "master_tape": {
+        "pid": 360,
+        "elapsedMs": 7493,
+        "sampledUsedHeapBytes": 53462368,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "acr_post": {
+        "pid": 416,
+        "elapsedMs": 7527,
+        "sampledUsedHeapBytes": 296416608,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M": {
+        "pid": 433,
+        "elapsedMs": 1764,
+        "sampledUsedHeapBytes": 130803040,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_I_M": {
+        "pid": 450,
+        "elapsedMs": 1742,
+        "sampledUsedHeapBytes": 130803040,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_K_M": {
+        "pid": 468,
+        "elapsedMs": 1789,
+        "sampledUsedHeapBytes": 130803040,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M_I": {
+        "pid": 484,
+        "elapsedMs": 1865,
+        "sampledUsedHeapBytes": 130803040,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M_K": {
+        "pid": 500,
+        "elapsedMs": 1823,
+        "sampledUsedHeapBytes": 130803040,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      }
+    }
+  },
+  "fullSong": {
+    "fixture": "One Step Closer original PCM16",
+    "frames": 13198080,
+    "elapsedMs": 781597,
+    "sourceSha256": "18c1ce46044d63b0f473d51b032761d75e34326de08b365be30a34b6d1e622b7",
+    "captures": {
+      "M": {
+        "expectedSha256": "a62b6badb5ce4f04f3b85c6792d73b6212f68caba4184cf5acf8eb6122ee3d87",
+        "observedSha256": "a62b6badb5ce4f04f3b85c6792d73b6212f68caba4184cf5acf8eb6122ee3d87",
+        "finalLufs": -14.473729541029376,
+        "finalAcrPeak": -2.0655682046165467,
+        "finalFloatProjectionPeak": -2.065595729324964
+      },
+      "A_I": {
+        "expectedSha256": "16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31",
+        "observedSha256": "16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31"
+      },
+      "A_K": {
+        "expectedSha256": "10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83",
+        "observedSha256": "10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83"
+      },
+      "I_M": {
+        "expectedSha256": "c1af192cdb2319f458a06d640669221ac6d2d99c4dcaa268b7c71b41b3c7f871",
+        "observedSha256": "c1af192cdb2319f458a06d640669221ac6d2d99c4dcaa268b7c71b41b3c7f871",
+        "finalLufs": -14.47365826425885,
+        "finalAcrPeak": -2.9472972369372212,
+        "finalFloatProjectionPeak": -2.948787895325692
+      },
+      "K_M": {
+        "expectedSha256": "dab3ea8c62c4b564f8fccff459a0a6d96375f5c1586955c103d41ca941405b80",
+        "observedSha256": "dab3ea8c62c4b564f8fccff459a0a6d96375f5c1586955c103d41ca941405b80",
+        "finalLufs": -14.473549607356274,
+        "finalAcrPeak": -3.212096454928794,
+        "finalFloatProjectionPeak": -3.213787427522825
+      },
+      "M_I": {
+        "expectedSha256": "affb5c1dbe6baf136d40016dc3ad9f3045463695e1e74d861934886832dfed27",
+        "observedSha256": "affb5c1dbe6baf136d40016dc3ad9f3045463695e1e74d861934886832dfed27",
+        "finalLufs": -14.473729541029376,
+        "finalAcrPeak": -2.925628307824847,
+        "finalFloatProjectionPeak": -2.9272275461474866
+      },
+      "M_K": {
+        "expectedSha256": "3bcec05352d8369e3cef1d167ec07e8e909bb980ff49a243fac506c1f2c9c07a",
+        "observedSha256": "3bcec05352d8369e3cef1d167ec07e8e909bb980ff49a243fac506c1f2c9c07a",
+        "finalLufs": -14.473729541029378,
+        "finalAcrPeak": -3.199617401190026,
+        "finalFloatProjectionPeak": -3.201352782657887
+      }
+    },
+    "stages": {
+      "master_base": {
+        "pid": 2078,
+        "elapsedMs": 118972,
+        "sampledUsedHeapBytes": 482948448,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "acr_pre": {
+        "pid": 3029,
+        "elapsedMs": 119144,
+        "sampledUsedHeapBytes": 262985056,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "master_valve": {
+        "pid": 3186,
+        "elapsedMs": 122337,
+        "sampledUsedHeapBytes": 485238112,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "master_tape": {
+        "pid": 3224,
+        "elapsedMs": 124890,
+        "sampledUsedHeapBytes": 487572832,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "acr_post": {
+        "pid": 3274,
+        "elapsedMs": 123260,
+        "sampledUsedHeapBytes": 333268320,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M": {
+        "pid": 3897,
+        "elapsedMs": 20650,
+        "sampledUsedHeapBytes": 162739552,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_I_M": {
+        "pid": 3936,
+        "elapsedMs": 21611,
+        "sampledUsedHeapBytes": 162358624,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_K_M": {
+        "pid": 4423,
+        "elapsedMs": 21516,
+        "sampledUsedHeapBytes": 162600288,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M_I": {
+        "pid": 4498,
+        "elapsedMs": 21433,
+        "sampledUsedHeapBytes": 162669920,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      },
+      "audit_M_K": {
+        "pid": 4700,
+        "elapsedMs": 21210,
+        "sampledUsedHeapBytes": 162501984,
+        "heapLimitBytes": 536870912,
+        "sourceUnchanged": true,
+        "workerProcess": true
+      }
+    },
+    "masterReceipts": {
+      "master_base": {
+        "clips": 0,
+        "inputF32": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406",
+        "outputF32": "20412bc7be7672e82dc58f4cc2f20220a458af04110aeeaffc53c6b0acafc8fc",
+        "lufs": -14.43346744282198
+      },
+      "master_valve": {
+        "clips": 0,
+        "inputF32": "c62a551514708dc356caa5fad0fcc3178907d750b72fd8821ee66c35316f219f",
+        "outputF32": "007706a8b0fd652007baf1228d918f3dca0e4346d647109cc98aca1e2e19fc10",
+        "lufs": -14.433486629863205
+      },
+      "master_tape": {
+        "clips": 0,
+        "inputF32": "a6f0b1a7d499c9852d6dc84d989175caee0958a0177c3c306935016657df84eb",
+        "outputF32": "f6078f6daf9d99d02578bdc099e6bf8f0036389d44af3c48d6550a3d2c1708de",
+        "lufs": -14.43351360184426
+      }
+    },
+    "allMastersRestorationRetainedSelectedSourcePcm": true,
+    "allMastersCorrectiveStagesAccepted": "1 of 4",
+    "allMastersArbitration": "High-frequency 10000 Hz from verified retained PCM; no repeat render",
+    "acrPre": {
+      "referenceLufs": -16.207605779374557,
+      "valveGainDb": 0.22492734528773894,
+      "tapeGainDb": 0.5511906777854669,
+      "commonGainDb": 0
+    },
+    "acrPost": {
+      "referenceLufs": -14.473729541029376,
+      "valveGainDb": 0.31662035143530076,
+      "tapeGainDb": 0.742025322706116,
+      "commonGainDb": 0
+    }
+  },
+  "initialFullSongRefusal": {
+    "outcome": "FAILED",
+    "failure": "IOException: Not the pinned original WAV",
+    "scratchCleanup": true,
+    "productionApproved": false
+  }
+}
