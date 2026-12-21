@@ -53,6 +53,8 @@ final class HissPreviewDialog {
     private File playingFile;
     private int position;
     private boolean working,picking,exported,changedControls,initializing=true;
+    private boolean controlsChangedAdaptiveNotice,flexibleLightNotice;
+    private HissSession.Method lastMethod=HissSession.Method.SONICWORKS;
     private volatile boolean disposed;
     private final Object cancelLock=new Object();
     private Thread runningThread;
@@ -86,7 +88,7 @@ final class HissPreviewDialog {
         LinearLayout choices=panel(root);
         add(choices,label("1   Select restoration",17,StudioSkin.CYAN));
         method=new Spinner(a);
-        String[] methods=original.channels()==2?new String[]{"SonicWorks — original method","Astra Exact — original test recording only","Astra Intelligent — discovered reference gaps","Astra Manual — selected reference gaps","Astra Exact — Unlocked Trial"}:new String[]{"SonicWorks — original method"};
+        String[] methods=original.channels()==2?new String[]{"SonicWorks — original method","Astra Exact — original test recording only","Astra Intelligent — discovered reference gaps","Astra Manual — selected reference gaps","Astra Exact — Unlocked Trial","Astra Flexible — Audition only"}:new String[]{"SonicWorks — original method"};
         ArrayAdapter<String> methodAdapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,methods);
         methodAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         method.setAdapter(methodAdapter);method.setSelection(0);add(choices,method);controls.add(method);
@@ -185,14 +187,24 @@ final class HissPreviewDialog {
             case ASTRA_DISCOVERED -> "Experimental recording-specific upper-band gap discovery. May decline if evidence is insufficient.";
             case ASTRA_MANUAL -> "Experimental recording-specific profile from your selected gaps. Manual listening approval required.";
             case ASTRA_UNLOCKED_TRIAL -> "Experimental: original fixed timestamps and absolute ceilings, relearned from this recording. May include music. Requires at least 3:33.4 of 48 kHz stereo. Listen to A, B and removed signal before approval.";
+            case ASTRA_FLEXIBLE_TRIAL -> "Research audition only: retains complete original reference windows (not confirmed noise gaps). Requires at least 1:27.5 of 48 kHz stereo. Compare A, B and removed signal. Cannot approve, master or export the experimental result.";
         });
         boolean unsupportedAdaptive=selectedMethod!=HissSession.Method.SONICWORKS&&mode.getSelectedItemPosition()==4;
         boolean unsupportedTrial=selectedMethod==HissSession.Method.ASTRA_UNLOCKED_TRIAL
                 &&mode.getSelectedItemPosition()!=0&&!(mode.getSelectedItemPosition()==5&&depth.getProgress()==0)
                 &&!AstraOriginalTrial.supportsUnlockedTrial(original.rate(),original.channels(),original.frames());
-        set(generate,idle&&!unsupportedAdaptive&&!unsupportedTrial);
-        if(unsupportedTrial)methodHint.append("\nRecording too short or incompatible. Use Astra Intelligent or Manual.");
+        boolean unsupportedFlexible=selectedMethod==HissSession.Method.ASTRA_FLEXIBLE_TRIAL
+                &&mode.getSelectedItemPosition()!=0&&!(mode.getSelectedItemPosition()==5&&depth.getProgress()==0)
+                &&!AstraBoundedUnlockedTrial.supports(original.rate(),original.channels(),original.frames());
+        set(generate,idle&&!unsupportedAdaptive&&!unsupportedTrial&&!unsupportedFlexible);
+        if(unsupportedTrial||unsupportedFlexible)methodHint.append(String.format(Locale.US,
+                "\nThis recording: %.2f s, %d Hz, %s. Recording too short or incompatible. Use Astra Intelligent or Manual%s.",
+                original.seconds(),original.rate(),original.channels()==2?"stereo":"mono",
+                unsupportedTrial?", or Flexible audition if eligible":""));
+        if(selectedMethod==HissSession.Method.SONICWORKS)controlsChangedAdaptiveNotice=false;
         if(unsupportedAdaptive)methodHint.append("\nAstra Adaptive is unavailable; choose a manual strength or SonicWorks.");
+        else if(controlsChangedAdaptiveNotice)methodHint.append("\nAdaptive is SonicWorks-only; switched to Light. You may choose another manual strength.");
+        else if(flexibleLightNotice&&selectedMethod==HissSession.Method.ASTRA_FLEXIBLE_TRIAL)methodHint.append("\nFlexible trial starts at Light. You may choose another manual strength.");
         boolean custom=mode.getSelectedItemPosition()==5;
         depth.setVisibility(custom?View.VISIBLE:View.GONE);depthLabel.setVisibility(custom?View.VISIBLE:View.GONE);
         set(depth,idle&&custom);
@@ -202,7 +214,9 @@ final class HissPreviewDialog {
         set(detailToggle,idle&&selected!=null&&!changedControls);
         set(masterButton,ready&&selected!=null&&selected.handoffEligible()&&receipt==null);
         set(masterListen,idle&&masterFile!=null);set(wav,idle&&receipt!=null);set(flac,idle&&receipt!=null);
-        set(copy,idle&&!report.isEmpty());set(close,idle);
+        boolean previewReport=selected!=null&&selected.astra()!=null&&selected.astra().method()==HissSession.Method.ASTRA_FLEXIBLE_TRIAL&&receipt==null;
+        copy.setText(previewReport?"Copy audition report":"Copy verification report");
+        set(copy,idle&&!report.isEmpty()&&(!previewReport||!changedControls));set(close,idle);
         progress.setVisibility(working?View.VISIBLE:View.GONE);
         set(cancel,working&&cancellable&&!cancelRequested&&!disposed);cancel.setVisibility(working&&cancellable?View.VISIBLE:View.GONE);
     }
@@ -225,6 +239,19 @@ final class HissPreviewDialog {
     private void finished(){synchronized(cancelLock){cancellable=false;cancelRequested=false;}working=false;masterProgress=null;}
     private void controlsChanged(){if(working||picking||disposed)return;
         if(selected!=null){changedControls=true;release();collapseDetails();summary.setText("Settings changed. Prepare a fresh audition. Any completed master remains exportable.");status.setText("Settings changed. Prepare a new audition before mastering.");}
+        HissSession.Method choice=methodChoice();
+        if(choice!=lastMethod){
+            lastMethod=choice;flexibleLightNotice=false;
+            if(choice==HissSession.Method.ASTRA_FLEXIBLE_TRIAL&&mode.getSelectedItemPosition()!=HissSession.Mode.ADAPTIVE.ordinal()){
+                flexibleLightNotice=true;mode.setSelection(HissSession.Mode.LIGHT.ordinal());
+            }
+        }
+        // Adaptive belongs to SonicWorks. When an incompatible selection is
+        // made, visibly choose Light and let the user change manual strength.
+        if(methodChoice()!=HissSession.Method.SONICWORKS&&mode.getSelectedItemPosition()==HissSession.Mode.ADAPTIVE.ordinal()){
+            controlsChangedAdaptiveNotice=true;
+            mode.setSelection(HissSession.Mode.LIGHT.ordinal());
+        }
         enable();
     }
     private void release(){if(player!=null){try{position=player.getCurrentPosition();}catch(RuntimeException ignored){}try{player.release();}catch(RuntimeException ignored){}player=null;}playingFile=null;}
@@ -278,6 +305,11 @@ final class HissPreviewDialog {
         if(disposed||working||picking)return;
         HissSession.Mode m=HissSession.Mode.values()[mode.getSelectedItemPosition()];double custom=depth.getProgress()/10.0;
         HissSession.Method chosenMethod=methodChoice();
+        // A queued spinner callback cannot initiate an incompatible render.
+        if(chosenMethod!=HissSession.Method.SONICWORKS&&m==HissSession.Mode.ADAPTIVE){
+            mode.setSelection(HissSession.Mode.LIGHT.ordinal());controlsChangedAdaptiveNotice=true;enable();return;
+        }
+        controlsChangedAdaptiveNotice=false;flexibleLightNotice=false;
         final int lanes=GaussianWorkers.lanesForChoice(workerChoice.getSelectedItemPosition(),Runtime.getRuntime().availableProcessors());
         final java.util.List<AstraProfile.Region> marked;
         try{
@@ -317,13 +349,21 @@ final class HissPreviewDialog {
                         String.format(Locale.US,"\nSelected-reference band reduction: %.2f dB (%d regions).",p.astra().band().medianDb(),p.astra().band().readings().size()):"";
                     summary.setText(p.detail()+measurement);
                     String proof=p.proof()==null?"":String.format(Locale.US,"\nTechnical check: %s • musical checks: %s\nLoudness change: %+.2f LU • peak: %.2f dBTP\nStrict Adaptive target median reduction: %s • protected residual worst: %.1f dB",p.proof().technicalSafe()?"pass":"refused",p.proof().safe()?"pass":"review required",p.proof().loudnessDelta(),p.proof().candidatePeakDb(),targetCount<4?"not measured (insufficient targets)":String.format(Locale.US,"%.2f dB (%d regions)",p.proof().medianTargetDb(),targetCount),p.proof().worstProtectedResidualDb());
+                    if(chosenMethod==HissSession.Method.ASTRA_FLEXIBLE_TRIAL&&p.proof()!=null){
+                        proof+=String.format(Locale.US,"\nProtected low-band worst: %.3f dB; protected tonal worst: %.3f dB. Not perceptual scores.",p.proof().worstProtectedLowDb(),p.proof().worstProtectedTonalDb());
+                    }
                     if(p.astra()!=null){
                         var info=p.astra();
                         proof+="\n"+(info.band()==null?"Selected-reference band energy: not measured.":info.band().describe());
                         for(var r:info.references())proof+=String.format(Locale.US,"\nReference %.2f–%.2f s",r.start(),r.end());
                     }
                     detail.setText(p.detail()+String.format(Locale.US,"\nSelected depth: %.1f dB\nAudition gain: A %+.1f dB, B %+.1f dB, removed %+.1f dB",p.depth(),20*Math.log10(prepared.originalGain),20*Math.log10(prepared.restoredGain),20*Math.log10(prepared.residualGain))+proof+"\n\nLOCAL PERFORMANCE DIAGNOSTICS\n"+preparation);
-                    status.setText(p.handoffEligible()?"Audition ready. Compare before approving.":"No eligible handoff. Review details; choose another method or Off.");enable();
+                    if(chosenMethod==HissSession.Method.ASTRA_FLEXIBLE_TRIAL){
+                        report=ReportIdentity.header(name,p.sourceHash(),original,null)+"\nAstra Flexible — AUDITION ONLY (not a master)"+
+                                "\nOriginal PCM SHA-256: "+p.sourceHash()+"\nCandidate PCM SHA-256: "+p.candidateHash()+"\n"+detail.getText();
+                        status.setText(p.proof()==null?"No eligible Flexible correction. Original retained; mastering handoff disabled.":"Flexible audition ready. Compare A, B and removed signal; mastering handoff disabled.");
+                    }else status.setText(p.handoffEligible()?"Audition ready. Compare before approving.":"No eligible handoff. Review details; choose another method or Off.");
+                    enable();
                 });
             }catch(Throwable e){if(generated!=null)generated.close();if(active!=null)active.close();RestorationProcessingService.completeOnMain(()->failed("Restoration",e));}
         },e->{if(previous!=null)previous.close();failed("Restoration service",e);});
@@ -374,7 +414,7 @@ final class HissPreviewDialog {
             activity.runOnUiThread(()->{if(!disposed){report+="\n"+exportPerf+"\n\n"+verification;exported=true;working=false;status.setText("Export verified. Tap Copy verification report for details.");enable();}});
         }catch(Throwable e){activity.runOnUiThread(()->failed("Export not verified; check destination for incomplete file",e));}});
     }
-    private void copy(){if(report.isEmpty())return;ClipboardManager cb=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText("Restoration verification",report));status.setText("Verification report copied.");}
+    private void copy(){if(report.isEmpty())return;ClipboardManager cb=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(ClipData.newPlainText(receipt==null?"Restoration audition":"Restoration verification",report));status.setText(receipt==null?"Audition report copied.":"Verification report copied.");}
     private void failed(String stage,Throwable e){if(disposed)return;boolean cancelled=cancelRequested||e instanceof InterruptedIOException;finished();picking=false;status.setText(cancelled?stage+" cancelled.":stage+" failed: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()));if(selected==null)summary.setText(status.getText());enable();}
     private void clearFiles(){if(files!=null){files.close();files=null;}if(masterFile!=null){masterFile.delete();masterFile=null;}}
     private void requestClose(){if(disposed||working||picking)return;if(receipt!=null&&!exported)new AlertDialog.Builder(activity).setTitle("Discard unexported restoration master?").setNegativeButton("Keep working",null).setPositiveButton("Return",(d,w)->dialog.dismiss()).show();else dialog.dismiss();}
