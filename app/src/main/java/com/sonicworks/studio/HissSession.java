@@ -10,7 +10,7 @@ import java.util.List;
  */
 final class HissSession {
     enum Mode { OFF, LIGHT, MODERATE, STRONG, ADAPTIVE, CUSTOM }
-    enum Method { SONICWORKS, ASTRA_EXACT, ASTRA_DISCOVERED, ASTRA_MANUAL, ASTRA_UNLOCKED_TRIAL }
+    enum Method { SONICWORKS, ASTRA_EXACT, ASTRA_DISCOVERED, ASTRA_MANUAL, ASTRA_UNLOCKED_TRIAL, ASTRA_FLEXIBLE_TRIAL }
     record AstraInfo(Method method,List<AstraProfile.Region> references,AstraBandEvidence.Report band,String detail){
         AstraInfo{references=List.copyOf(references);}
     }
@@ -103,6 +103,10 @@ final class HissSession {
         selection=List.copyOf(selection);
         if(method!=Method.ASTRA_MANUAL&&!selection.isEmpty())throw new IllegalArgumentException("Reference regions require manual Astra method");
         checkOriginal();
+        if(method==Method.ASTRA_FLEXIBLE_TRIAL&&(mode==Mode.OFF||(mode==Mode.CUSTOM&&requested==0))){
+            astra=new AstraInfo(method,List.of(),null,"Flexible trial bypass: original PCM only.");
+            return publish(mode,0,original,null,List.of(),false,"Flexible audition only. For mastering the original, select SonicWorks and Off.");
+        }
         if(mode==Mode.OFF||(mode==Mode.CUSTOM&&requested==0))
             return publish(mode,0,original,null,List.of(),true,"Bypass: original PCM, no restoration");
         if(method!=Method.SONICWORKS){
@@ -151,6 +155,10 @@ final class HissSession {
             try(var timing=RestorationTrace.span("Unlocked fixed-timestamp recipe")){profile=AstraOriginalTrial.unlockedProfile(original);}
             refs=AstraOriginalTrial.referenceRegions();
             detail="Experimental unlocked original Astra recipe: profile relearned from this recording at the original fixed timestamps and absolute spectral ceilings. Locations are not confirmed gaps or noise; they may contain music. Timestamps after 3:33.4 use the final profile anchor. Not the fingerprint-verified reference mode.";
+        }else if(method==Method.ASTRA_FLEXIBLE_TRIAL){
+            AstraBoundedUnlockedTrial.Plan result;
+            try(var timing=RestorationTrace.span("Flexible bounded trial profile")){result=AstraBoundedUnlockedTrial.estimate(original);}
+            profile=result.profile();refs=result.references();detail=result.detail();
         }else if(method==Method.ASTRA_DISCOVERED){
             AstraRelativeProfile.Estimate result;
             try(var timing=RestorationTrace.span("Discovered relative profile (inclusive)")){result=AstraRelativeProfile.estimate(original);}
@@ -187,6 +195,11 @@ final class HissSession {
         try(var timing=RestorationTrace.span("Reference band comparison")){band=AstraBandEvidence.compare(original,audio,plan.references(),0);}
         checkOriginal();
         astra=new AstraInfo(method,plan.references(),band,plan.detail());
+        if(method==Method.ASTRA_FLEXIBLE_TRIAL)
+            return publish(mode,requested,audio,proof,List.of(),false,plan.detail()+" "+
+                (!proof.technicalSafe()?"Technical check refused. ":
+                !proof.safe()?"Musical preservation warning. ":"Provisional checks passed. ")+
+                "Research audition only; mastering handoff deliberately disabled.");
         boolean eligible=proof.technicalSafe()&&proof.changedSamples()>0;
         return publish(mode,requested,audio,proof,List.of(),eligible,plan.detail()+" "+
                 (!eligible?"Technical check or sample-change requirement refused handoff.":
