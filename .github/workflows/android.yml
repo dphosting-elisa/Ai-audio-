@@ -1,7 +1,7 @@
 name: Studio Android test
 on:
   push:
-    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability']
+    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability', 'research/astra-flexible-audition']
   workflow_dispatch:
 permissions:
   contents: read
@@ -114,7 +114,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Studio-v1.3.0-astra-performance2-trial1
+          name: SonicWorks-Astra-Flexible-Audition1
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
