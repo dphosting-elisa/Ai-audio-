@@ -1,0 +1,117 @@
+{
+  "file": "SonicWorks_DSR_ACR_Blind_Trial_01.flac",
+  "bytes": 16018765,
+  "sha256": "0b587c56ec04e5474cd5cf344b887cdf828fd0a93ea2181394a8c724f66874aa",
+  "duration_s": 77.0,
+  "source": {
+    "start_s": 208,
+    "length_s": 12,
+    "selection": "highest DSR residual times 1 s RMS contrast among 12 s windows excluding first/last portions; no vocal-content claim"
+  },
+  "clip_target_lufs": -15.36,
+  "lossless_readback": "PASS",
+  "slots": [
+    {
+      "slot": 1,
+      "route": "DSR01 reconstruction \u2192 Valve I",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 0,
+      "clip_end_s": 12,
+      "gain_db": -0.049999999999998934,
+      "readback": {
+        "input_i": -15.36,
+        "input_tp": -5.0,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "e6349c7f3656633b31aa69a06185a6d3363afa85114e5255af591380bee27381"
+    },
+    {
+      "slot": 2,
+      "route": "DSR01 reconstruction \u2192 Hybrid Tape K",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 13,
+      "clip_end_s": 25,
+      "gain_db": 0.0,
+      "readback": {
+        "input_i": -15.36,
+        "input_tp": -5.48,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "168f01b4469adb2ae7d8e063d204548b11c42d52882db33bd871fea4701ddc75"
+    },
+    {
+      "slot": 3,
+      "route": "ACR Valve I only",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 26,
+      "clip_end_s": 38,
+      "gain_db": -0.11999999999999922,
+      "readback": {
+        "input_i": -15.36,
+        "input_tp": -5.01,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31"
+    },
+    {
+      "slot": 4,
+      "route": "Original",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 39,
+      "clip_end_s": 51,
+      "gain_db": -0.17999999999999972,
+      "readback": {
+        "input_i": -15.36,
+        "input_tp": -3.98,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "18c1ce46044d63b0f473d51b032761d75e34326de08b365be30a34b6d1e622b7"
+    },
+    {
+      "slot": 5,
+      "route": "DSR01 reconstruction only",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 52,
+      "clip_end_s": 64,
+      "gain_db": -0.10999999999999943,
+      "readback": {
+        "input_i": -15.37,
+        "input_tp": -3.76,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "f2309bf18382d60689e5dfee410f0a3ff6f71c257c15a562d1f8f4eb40a2e7f4"
+    },
+    {
+      "slot": 6,
+      "route": "ACR Hybrid Tape K only",
+      "excerpt_source_seconds": [
+        208,
+        220
+      ],
+      "clip_start_s": 65,
+      "clip_end_s": 77,
+      "gain_db": -0.07000000000000028,
+      "readback": {
+        "input_i": -15.36,
+        "input_tp": -5.5,
+        "input_lra": 2.2
+      },
+      "raw_sha256": "10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83"
+    }
+  ]
+}

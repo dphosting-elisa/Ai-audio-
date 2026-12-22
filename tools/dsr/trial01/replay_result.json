@@ -1,0 +1,47 @@
+{
+  "original_wav_sha256": "476a3b3b0a99048079aef228efe6ceb944d81bc7cace99879725750bc75127f7",
+  "historical_wav_sha256": "bfc0d74cc60eb823a6d85d08ffcde144872457dc6c14be3c527fc4fcc5f7e02e",
+  "replayed_wav_sha256": "9dcbf20799434acd95dc0556eab3b5be41a337fa817c26fcc6f747df5bfe2cc5",
+  "source_unchanged": true,
+  "byte_identical": false,
+  "pcm24_changed_samples": 26295234,
+  "pcm24_total_channel_samples": 26396160,
+  "pcm24_max_lsb_difference": 3328,
+  "difference_rms": 6.8532131807954e-05,
+  "original_metrics": {
+    "input_i": -16.2,
+    "input_tp": -3.8,
+    "input_lra": 5.6
+  },
+  "recon_only": {
+    "input_i": -16.27,
+    "input_tp": -3.65,
+    "input_lra": 5.6
+  },
+  "replay_C": {
+    "input_i": -16.2,
+    "input_tp": -3.59,
+    "input_lra": 5.8
+  },
+  "historical_C": {
+    "input_i": -16.2,
+    "input_tp": -3.59,
+    "input_lra": 5.8
+  },
+  "target_lufs": -16.2,
+  "C_quiet_band_reductions_db": [
+    -1.522011637687683,
+    -3.898312568664551,
+    -3.474700689315796,
+    -3.1282119750976562,
+    -2.6094272136688232
+  ],
+  "D_quiet_band_reductions_db": [
+    -1.7580478191375732,
+    -4.831772804260254,
+    -4.625096321105957,
+    -4.086564540863037,
+    -3.258788824081421
+  ],
+  "elapsed_s": 81.83
+}
