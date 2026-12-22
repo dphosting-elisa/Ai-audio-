@@ -1,0 +1,14 @@
+{
+  "mode": "valve",
+  "source_wav_sha256": "d7198e79f741d36dcf0d0688d816180d20030ed7509520056b54f522a62b52ea",
+  "reference_script_sha256": "d0fc788638d523a5f75056b8c9ec4e7d89006d891c22b9b9d5d392144f1673a0",
+  "first": {
+    "name": "dehiss_repeat_valve.f64",
+    "sha256": "fb4db9805d004d6bbf2ddd248fd54490ed33edcd47950bfb1dcce919dd22317a"
+  },
+  "second": {
+    "name": "valve_dehiss.f64",
+    "sha256": "386302cd3f99f0d5b6f4a59e1f5a7b0be7cb1bf402246334be1d365b416d678b"
+  },
+  "elapsed_s": 16.664412627000047
+}

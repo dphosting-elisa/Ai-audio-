@@ -1,0 +1,14 @@
+{
+  "mode": "tape",
+  "source_wav_sha256": "d7198e79f741d36dcf0d0688d816180d20030ed7509520056b54f522a62b52ea",
+  "reference_script_sha256": "d0fc788638d523a5f75056b8c9ec4e7d89006d891c22b9b9d5d392144f1673a0",
+  "first": {
+    "name": "dehiss_repeat_tape.f64",
+    "sha256": "fb4db9805d004d6bbf2ddd248fd54490ed33edcd47950bfb1dcce919dd22317a"
+  },
+  "second": {
+    "name": "tape_dehiss.f64",
+    "sha256": "2c72a86a5bf9e378cf2e07c6b07ca6fe9f8c2af961eb942f19d95dc21f1b6b70"
+  },
+  "elapsed_s": 16.76300405799998
+}

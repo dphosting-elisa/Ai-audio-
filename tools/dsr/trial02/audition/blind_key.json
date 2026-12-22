@@ -1,0 +1,78 @@
+{
+  "file": "SonicWorks_Dehiss_ACR_Order_Trial_02.flac",
+  "bytes": 6700296,
+  "sha256": "55f9eb80c2c7565dcded6d139442feae6bab253fa887bf572ca4b3b3d1524e07",
+  "duration_s": 43.0,
+  "source_excerpt_seconds": [
+    79,
+    89
+  ],
+  "clip_target_lufs": -18.21,
+  "lossless_readback": "PASS",
+  "slots": [
+    {
+      "slot": 1,
+      "route": "Valve I \u2192 dehiss",
+      "source_seconds": [
+        79,
+        89
+      ],
+      "clip_start_s": 0,
+      "clip_end_s": 10,
+      "gain_db": 0.0,
+      "readback": {
+        "input_i": -18.21,
+        "input_tp": -5.61,
+        "input_lra": 5.7
+      }
+    },
+    {
+      "slot": 2,
+      "route": "Tape K \u2192 dehiss",
+      "source_seconds": [
+        79,
+        89
+      ],
+      "clip_start_s": 11,
+      "clip_end_s": 21,
+      "gain_db": -0.19000000000000128,
+      "readback": {
+        "input_i": -18.2,
+        "input_tp": -5.93,
+        "input_lra": 5.8
+      }
+    },
+    {
+      "slot": 3,
+      "route": "Dehiss \u2192 Tape K",
+      "source_seconds": [
+        79,
+        89
+      ],
+      "clip_start_s": 22,
+      "clip_end_s": 32,
+      "gain_db": -0.19000000000000128,
+      "readback": {
+        "input_i": -18.2,
+        "input_tp": -5.93,
+        "input_lra": 5.8
+      }
+    },
+    {
+      "slot": 4,
+      "route": "Dehiss \u2192 Valve I",
+      "source_seconds": [
+        79,
+        89
+      ],
+      "clip_start_s": 33,
+      "clip_end_s": 43,
+      "gain_db": 0.0,
+      "readback": {
+        "input_i": -18.21,
+        "input_tp": -5.61,
+        "input_lra": 5.7
+      }
+    }
+  ]
+}

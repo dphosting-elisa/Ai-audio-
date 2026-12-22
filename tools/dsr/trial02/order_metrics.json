@@ -1,0 +1,252 @@
+{
+  "target_lufs": -15.87,
+  "source_quiet_windows": 26,
+  "source_active_windows": 425,
+  "quiet_intervals_s": [
+    [
+      12,
+      13.1
+    ],
+    [
+      26.5,
+      27
+    ],
+    [
+      27.6,
+      28.2
+    ],
+    [
+      34.6,
+      35.15
+    ],
+    [
+      81.85,
+      82.25
+    ],
+    [
+      86.75,
+      87.5
+    ],
+    [
+      152,
+      152.75
+    ],
+    [
+      195,
+      197
+    ],
+    [
+      211.5,
+      212
+    ],
+    [
+      213,
+      213.4
+    ]
+  ],
+  "bands_hz": [
+    [
+      250,
+      4000
+    ],
+    [
+      4000,
+      12000
+    ],
+    [
+      12000,
+      20000
+    ]
+  ],
+  "routes": {
+    "Original": {
+      "raw_sha256": "1dcc259717593dbbcce64983f75ce93fcb170ea97f6314493bf5a2e7f0446ae3",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -3.31,
+        "input_lra": 7.9
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -3.3100000000000005,
+      "quiet_band_median_change_db": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "active_band_median_change_db": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "relative_difference_rms_percent": 0.0,
+      "normalized_waveform_dot": 1.0
+    },
+    "D": {
+      "raw_sha256": "fb4db9805d004d6bbf2ddd248fd54490ed33edcd47950bfb1dcce919dd22317a",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -3.31,
+        "input_lra": 7.9
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -3.3100000000000005,
+      "quiet_band_median_change_db": [
+        -0.0029952397595000855,
+        -12.56787990904778,
+        -12.195399260582235
+      ],
+      "active_band_median_change_db": [
+        -1.1322405046507371e-09,
+        -4.6614309838637705e-08,
+        -0.004397382347174243
+      ],
+      "relative_difference_rms_percent": 0.1277805663620854,
+      "normalized_waveform_dot": 0.9999991836076279
+    },
+    "I": {
+      "raw_sha256": "f0bc0dbfbd432785988144b01b4f2175e6b995e1063f26c49d450815eebf87d4",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -3.92,
+        "input_lra": 7.7
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -3.92,
+      "quiet_band_median_change_db": [
+        0.5299352210260415,
+        0.5248580361932573,
+        0.510864708115091
+      ],
+      "active_band_median_change_db": [
+        0.056226581556814044,
+        0.055164535099747766,
+        0.2529985104104896
+      ],
+      "relative_difference_rms_percent": 7.122056480589839,
+      "normalized_waveform_dot": 0.9975311302718576
+    },
+    "K": {
+      "raw_sha256": "51ed56eb6cf2a6542e7e5699e5e58519a2a06efa58ade25e0c1b1ae45cd1aa61",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -4.88,
+        "input_lra": 7.2
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -4.880000000000001,
+      "quiet_band_median_change_db": [
+        1.0182679652733948,
+        1.0143564566760888,
+        1.0005301948334058
+      ],
+      "active_band_median_change_db": [
+        0.08450397091003896,
+        -0.07429775362433114,
+        0.38005495989278115
+      ],
+      "relative_difference_rms_percent": 8.960610234192428,
+      "normalized_waveform_dot": 0.9961629098986456
+    },
+    "D_I": {
+      "raw_sha256": "018bcdff8389e5fc78b6ec65ea8b4aa555127e682d6e1486914c9c42e9544eec",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -3.92,
+        "input_lra": 7.7
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -3.92,
+      "quiet_band_median_change_db": [
+        0.5227340250614503,
+        -12.061402159601652,
+        -11.698908276887607
+      ],
+      "active_band_median_change_db": [
+        0.05623184317480136,
+        0.025536791782535213,
+        0.18639834596480237
+      ],
+      "relative_difference_rms_percent": 7.1230546640281664,
+      "normalized_waveform_dot": 0.9975303997816534
+    },
+    "D_K": {
+      "raw_sha256": "de09fadbcd01c32fbb4ae6bb1740404e783dcbf026a556c6b5f9e0d44539f159",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -4.88,
+        "input_lra": 7.2
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -4.880000000000001,
+      "quiet_band_median_change_db": [
+        0.9986256186229227,
+        -11.591887544737762,
+        -11.210154580264572
+      ],
+      "active_band_median_change_db": [
+        0.08451245648279025,
+        -0.10268532757165003,
+        0.29130922038678525
+      ],
+      "relative_difference_rms_percent": 8.961323549166424,
+      "normalized_waveform_dot": 0.9961622436407782
+    },
+    "I_D": {
+      "raw_sha256": "386302cd3f99f0d5b6f4a59e1f5a7b0be7cb1bf402246334be1d365b416d678b",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -3.92,
+        "input_lra": 7.7
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -3.92,
+      "quiet_band_median_change_db": [
+        0.5227225899164148,
+        -12.063501409750774,
+        -11.698960163254748
+      ],
+      "active_band_median_change_db": [
+        0.056226591536697096,
+        0.02556664534627274,
+        0.18575501528177274
+      ],
+      "relative_difference_rms_percent": 7.1229246110040165,
+      "normalized_waveform_dot": 0.9975304827757048
+    },
+    "K_D": {
+      "raw_sha256": "2c72a86a5bf9e378cf2e07c6b07ca6fe9f8c2af961eb942f19d95dc21f1b6b70",
+      "before_match": {
+        "input_i": -15.87,
+        "input_tp": -4.88,
+        "input_lra": 7.2
+      },
+      "gain_db": 0.0,
+      "estimated_matched_tp_db": -4.880000000000001,
+      "quiet_band_median_change_db": [
+        0.9986095664939469,
+        -11.591915194018757,
+        -11.210221602291098
+      ],
+      "active_band_median_change_db": [
+        0.08450396942830403,
+        -0.10261592807939016,
+        0.27263766803660755
+      ],
+      "relative_difference_rms_percent": 8.961090161529535,
+      "normalized_waveform_dot": 0.9961624240092789
+    }
+  },
+  "order_pairs": {
+    "I": {
+      "order_difference_rms_percent_of_dehiss_first": 0.018967882705110874,
+      "quiet_4_12k_dehiss_first_minus_dehiss_last_db": 0.002099250149122156,
+      "active_4_12k_dehiss_first_minus_dehiss_last_db": -2.9853563737525235e-05
+    },
+    "K": {
+      "order_difference_rms_percent_of_dehiss_first": 0.027236164786381998,
+      "quiet_4_12k_dehiss_first_minus_dehiss_last_db": 2.7649280994523906e-05,
+      "active_4_12k_dehiss_first_minus_dehiss_last_db": -6.939949225986952e-05
+    }
+  },
+  "source_dehiss_repeat_hashes": "PASS"
+}

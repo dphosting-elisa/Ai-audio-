@@ -1,0 +1,14 @@
+{
+  "mode": "master",
+  "source_wav_sha256": "d7198e79f741d36dcf0d0688d816180d20030ed7509520056b54f522a62b52ea",
+  "reference_script_sha256": "d0fc788638d523a5f75056b8c9ec4e7d89006d891c22b9b9d5d392144f1673a0",
+  "first": {
+    "name": "dehiss.f64",
+    "sha256": "fb4db9805d004d6bbf2ddd248fd54490ed33edcd47950bfb1dcce919dd22317a"
+  },
+  "second": {
+    "name": "existing_master_dehiss.f64",
+    "sha256": "a41a361238e461cb945715863d43955340a3532667577ba9715c5e8392fe915b"
+  },
+  "elapsed_s": 14.834502893999797
+}
