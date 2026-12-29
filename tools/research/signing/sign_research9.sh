@@ -6,7 +6,7 @@ umask 077
 sdk="$1"; unsigned="$2"; expected="${3,,}"; ks="$4"; cert="${5,,}"; output="$6"
 [[ "$expected" =~ ^[a-f0-9]{64}$ && "$cert" =~ ^[a-f0-9]{64}$ ]] || { echo 'Expected SHA256 and pinned signer fingerprint must be 64 hex characters' >&2; exit 2; }
 for t in aapt apksigner zipalign; do test -x "$sdk/$t" || { echo "Missing trusted Android build tool: $t" >&2; exit 2; }; done
-[[ -r "$unsigned" && -r "$ks" && ! -e "$output" && -d "$(dirname "$output")" ]] || { echo 'Input unavailable or output already exists' >&2; exit 2; }
+[[ -r "$unsigned" && -r "$ks" && ! -e "$output" && ! -L "$output" && -d "$(dirname "$output")" ]] || { echo 'Input unavailable or output already exists' >&2; exit 2; }
 [[ -n "${SONICWORKS_KEYSTORE_PASSWORD:-}" ]] || { echo 'Missing protected signing password environment variable' >&2; exit 2; }
 # Do not allow output to land in a Git working tree (including a private repo).
 if git -C "$(dirname "$output")" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -24,7 +24,7 @@ verify_identity() {
   "$sdk/aapt" dump badging "$apk" > "$dump"
   grep -F "package: name='com.sonicworks.studio.research' versionCode='82' versionName='1.3.0-research9'" "$dump" >/dev/null
   grep -Fx "application-label:'SonicWorks Research'" "$dump" >/dev/null
-  ! grep -q '^application-debuggable' "$dump"
+  if grep -q '^application-debuggable' "$dump"; then echo 'Debuggable APK refused.' >&2; return 2; fi
   python3 - "$apk" <<'PY'
 import zipfile,sys
 with zipfile.ZipFile(sys.argv[1]) as z:

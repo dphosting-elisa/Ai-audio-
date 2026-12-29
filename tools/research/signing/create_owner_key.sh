@@ -2,7 +2,7 @@
 # One-time creation only, on an owner-controlled PRIVATE signer.
 set -euo pipefail
 umask 077
-[[ $# == 1 && ! -e "$1" && -d "$(dirname "$1")" ]] || { echo 'Usage: create_owner_key.sh NEW_PRIVATE_KEYSTORE.p12 (must not already exist)' >&2; exit 2; }
+[[ $# == 1 && ! -e "$1" && ! -L "$1" && -d "$(dirname "$1")" ]] || { echo 'Usage: create_owner_key.sh NEW_PRIVATE_KEYSTORE.p12 (must not already exist)' >&2; exit 2; }
 [[ -n "${SONICWORKS_KEYSTORE_PASSWORD:-}" && ${#SONICWORKS_KEYSTORE_PASSWORD} -ge 20 ]] || { echo 'Provide a strong generated >=20-character password through a protected environment; never paste it into chat.' >&2; exit 2; }
 if git -C "$(dirname "$1")" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo 'Key path must be outside Git working trees.' >&2; exit 2
