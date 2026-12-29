@@ -1,0 +1,45 @@
+name: Research 8 real document-provider validation
+on:
+  push:
+    branches: ['research/dsr-saf-validation']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: research-saf-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SonicWorks-Astra-Reconstruction-Research8
+          run-id: 52477665893
+          github-token: ${{ github.token }}
+          path: research-apk
+      - name: Verify exact previously validated APK
+        run: |
+          test "$(stat -c%s research-apk/app-debug.apk)" = 4955000
+          echo '6a1aac5585bf2e07bf88d3be93d2d4bc87e2d42d55884b263c48a948ea0ddb67  research-apk/app-debug.apk' | sha256sum -c -
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -x "$sdk/build-tools/34.0.0/apksigner" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+            "$manager" --sdk_root="$sdk" 'build-tools;34.0.0'
+          fi
+          "$sdk/build-tools/34.0.0/apksigner" verify --print-certs research-apk/app-debug.apk | tee "$RUNNER_TEMP/research8-apk-identity.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 8dfb63386d69185ef0f630b1b87e3864edcf5313ce8b4806110604a5c1577a10' "$RUNNER_TEMP/research8-apk-identity.txt"
+      - name: Actual Android document picker and verified provider deliveries
+        run: bash tools/research/verification/saf_validation.sh research-apk/app-debug.apk "$RUNNER_TEMP/saf-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research8-provider-evidence
+          path: |
+            ${{ runner.temp }}/saf-evidence/
+            ${{ runner.temp }}/research8-apk-identity.txt
+          if-no-files-found: ignore
