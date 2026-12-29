@@ -12,6 +12,10 @@
             android:exported="false" android:process=":acr_workbench" android:launchMode="singleTop"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".DsrWorkbenchActivity"
+            android:exported="false" android:process=":dsr_workbench" android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
         <service android:name=".RestorationProcessingService" android:exported="false"
             android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
         <activity android:name=".SessionResetActivity" android:exported="false"

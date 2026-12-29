@@ -1,0 +1,6 @@
+Importing read-only WAV snapshot
+Preparing E • reconstruction
+Preparing C • reconstruction and historical dehiss
+Matching loudness and independently checking peaks
+profile=C route=Original → E → historical DSR01 dehiss input=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406 candidate=b70ee3046282541866397d314e9aacf921c2bf63083eb1043f3049c199c76f48 frames=13198080 matchedLufs=-16.167340743 peak=-3.596523617 gain=0.177702648 elapsedMs=63828 wav=cb6306e0a7e12b5d1cc8136f8e80fdd75003af60e6211fd42215b83445c56f43 maxQuantisationError=5.96046447754e-08
+DSR Workbench workflow: selected profile, exact WAV import, matched comparison, verified PCM24, source preservation and cleanup PASS

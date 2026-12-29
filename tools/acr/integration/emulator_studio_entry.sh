@@ -107,3 +107,77 @@ a shell input keyevent 4;sleep 2;dump returned
 grep -F 'SonicWorks Studio' "$evidence/returned.xml"
 if a shell run-as "$app" ls cache | grep '^acr-workbench-private-';then echo 'ACR private scratch remains';exit 2;fi
 echo 'STUDIO_ENTRY_PRIVATE_PROCESS_ANCHORS_RETURN_CLEANUP=PASS' | tee "$evidence/result.txt"
+
+# DSR Workbench is an independently gated private activity; keep the preceding
+# original ACR entry/anchor/cleanup test intact.
+(a shell am start -W -n "$app/com.sonicworks.studio.DsrWorkbenchActivity" > "$evidence/dsr-direct-launch.txt" 2>&1 || true)
+grep -Ei 'permission denial|not exported' "$evidence/dsr-direct-launch.txt"
+find_control(){
+  local name="$1" label="$2" direction="${3:-down}" coords
+  for i in $(seq 1 12);do
+    dump "$name"
+    if coords="$(point "$name" "$label")";then echo "$coords";return;fi
+    if [[ "$direction" == up ]];then
+      a shell input swipe "$((screen_w/2))" "$((screen_h/3))" "$((screen_w/2))" "$((screen_h*4/5))" 400
+    else
+      a shell input swipe "$((screen_w/2))" "$((screen_h*4/5))" "$((screen_w/2))" "$((screen_h/3))" 400
+    fi
+    sleep 1
+  done
+  return 2
+}
+coords="$(find_control dsr-studio 'Open DSR Workbench')";a shell input tap $coords;sleep 2;dump dsr-open
+grep -F 'DSR Workbench' "$evidence/dsr-open.xml"
+dsr="$(a shell pidof "$app:dsr_workbench" | tr -d '\r')"
+main="$(a shell pidof "$app" | tr -d '\r')"
+[[ -n "$dsr" && -n "$main" && "$dsr" != "$main" ]]
+echo 'DSR private process distinct: PASS' | tee "$evidence/dsr-process.txt"
+wait_dsr(){
+  local name="$1" key="$2" second="${3:-}"
+  for i in $(seq 1 180);do
+    if a shell run-as "$app" cat files/dsr-report.txt > "$evidence/$name.txt" 2>/dev/null;then
+      if grep -q '^result=FAIL$' "$evidence/$name.txt";then cat "$evidence/$name.txt";return 2;fi
+      if grep -Fxq "$key" "$evidence/$name.txt" && { [[ -z "$second" ]] || grep -Fxq "$second" "$evidence/$name.txt"; };then return;fi
+    fi
+    sleep 2
+  done
+  cat "$evidence/$name.txt";return 2
+}
+tap dsr-open 'Synthetic device check'
+wait_dsr dsr-import 'import.sourceSnapshot=PASS'
+coords="$(find_control dsr-choose-h 'H — Musical Protection')";a shell input tap $coords
+wait_dsr dsr-h 'comparisonAdmission=PASS' 'profile=H'
+grep -Fx 'H.alignment=same E-derived raw G; no delivery gain' "$evidence/dsr-h.txt"
+grep -Fx 'sourceSnapshot=PASS' "$evidence/dsr-h.txt"
+# Obtain both A/B and transport controls in one viewport before starting the
+# four-second fixture, then switch at the current position without extra UI dumps.
+pcoords="$(find_control dsr-play 'Play')"
+bcoords="$(point dsr-play 'Processed')"
+a shell input tap $pcoords;sleep 1.3
+a shell input tap $bcoords;sleep .6
+a shell input tap $pcoords;sleep 1
+dump dsr-paused
+grep -F '▶ Processed' "$evidence/dsr-paused.xml"
+grep -F 'text="Play"' "$evidence/dsr-paused.xml"
+python - "$evidence/dsr-paused.xml" <<'PYDSR'
+import sys,re,xml.etree.ElementTree as ET
+texts=[n.get("text","") for n in ET.parse(sys.argv[1]).iter("node")]
+clocks=[s for s in texts if re.fullmatch(r"\d\d:\d\d / \d\d:\d\d",s)]
+assert clocks and not clocks[0].startswith("00:00 /"),clocks
+print("Float32 media playback advanced across A/B:",clocks)
+PYDSR
+coords="$(find_control dsr-verify 'Verify 24-bit WAV locally')";a shell input tap $coords
+wait_dsr dsr-h-wav 'exportVerification=PASS' 'profile=H'
+grep -Fx 'export.localReadback=PASS' "$evidence/dsr-h-wav.txt"
+# Test C (E then historical dehiss) in actual app as a second path.
+coords="$(find_control dsr-choose-c 'C — Expressive Clean' up)";a shell input tap $coords
+wait_dsr dsr-c 'comparisonAdmission=PASS' 'profile=C'
+coords="$(find_control dsr-c-verify 'Verify 24-bit WAV locally')";a shell input tap $coords
+wait_dsr dsr-c-wav 'exportVerification=PASS' 'profile=C'
+grep -Fx 'export.localReadback=PASS' "$evidence/dsr-c-wav.txt"
+coords="$(find_control dsr-close 'Close recording' up)";a shell input tap $coords
+wait_dsr dsr-clean 'scratchCleanup=PASS'
+a shell input keyevent 4;sleep 2;dump dsr-return
+grep -F 'SonicWorks Studio' "$evidence/dsr-return.xml"
+if a shell run-as "$app" ls cache | grep -E '^dsr-workbench-private-|^dsr-fixture-';then echo 'DSR scratch remains';exit 2;fi
+echo 'DSR_PRIVATE_ENTRY_IMPORT_H_C_MATCHED_PLAYBACK_WAV_READBACK_CLEANUP=PASS' | tee "$evidence/dsr-result.txt"
