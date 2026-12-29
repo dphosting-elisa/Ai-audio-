@@ -1,0 +1,50 @@
+name: Create dedicated SonicWorks Research signing key (once)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type CREATE SONICWORKS RESEARCH KEY to authorize one-time key creation.'
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: sonicworks-research-signing
+  cancel-in-progress: false
+jobs:
+  create:
+    if: github.event.repository.private && github.repository == 'dphosting-elisa/SonicWorks-Signing' && github.ref == 'refs/heads/main' && github.actor == 'dphosting-elisa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require owner-only private repository and absence of any existing key backup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRMATION" = 'CREATE SONICWORKS RESEARCH KEY'
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private and .owner.login=="dphosting-elisa" and .name=="SonicWorks-Signing"')" = true
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name=="research-signing-key-v1") | .id')"
+          if [[ -n "$existing" ]];then echo 'A key backup already exists. Do not generate or rotate a key.';exit 2;fi
+      - name: Create encrypted PKCS12 and retain encrypted owner backup in private draft ONLY
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SONICWORKS_KEYSTORE_PASSWORD: ${{ secrets.SONICWORKS_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/key-bootstrap.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          bash tools/create_owner_key.sh "$dir/sonicworks-research-encrypted.p12" | tee "$dir/certificate.txt"
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private and .owner.login=="dphosting-elisa"')" = true
+          gh release create research-signing-key-v1 "$dir/sonicworks-research-encrypted.p12" "$dir/certificate.txt" --repo "$GITHUB_REPOSITORY" --draft --title 'Encrypted SonicWorks Research signing backup — NOT APP RELEASE' --notes 'Owner-only encrypted PKCS12 backup and public certificate fingerprint. Never publish this draft or change repository visibility. Keep an independent encrypted backup and password separately.' --target "$GITHUB_SHA"
+          gh release view research-signing-key-v1 --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq 'if .isDraft and ([.assets[].name] | index("sonicworks-research-encrypted.p12") != null) and ([.assets[].name] | index("certificate.txt") != null) then "PRIVATE_DRAFT_ENCRYPTED_BACKUP=PASS" else error("Backup validation failed") end'
+          echo 'Owner: save an independent encrypted backup, keep the password separately, and never publish the draft.'

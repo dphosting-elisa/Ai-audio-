@@ -1,0 +1,76 @@
+{
+  "source_commit": "6ff0eae7e9555622beac01298f845fdaee24330a",
+  "workflow_run": 52506611585,
+  "unsigned_artifact": 18136814944,
+  "package": "com.sonicworks.studio.research",
+  "version_code": 82,
+  "version_name": "1.3.0-research9",
+  "unsigned_sha256": "a77ca95d6c7dc0b79230d3770dab226530601cc716ac060072240ff03c44fc3b",
+  "unsigned_size": 4685599,
+  "entries": {
+    "AndroidManifest.xml": {
+      "size": 4480,
+      "sha256": "823d77f514731fc13559a3d6050a8df2221f08991c1a91c589ee65807c144851"
+    },
+    "META-INF/com/android/build/gradle/app-metadata.properties": {
+      "size": 56,
+      "sha256": "216b96253a213a71f9cca81a21dcfeac212518fe20a3da84380677a40675be78"
+    },
+    "META-INF/version-control-info.textproto": {
+      "size": 120,
+      "sha256": "8a6192f8033b81b1195bb9cc18b16d68ed5ac9098884f62a92c516b14284dabb"
+    },
+    "assets/third-party/FFmpeg-COPYING.LGPLv2.1.txt": {
+      "size": 26526,
+      "sha256": "b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe"
+    },
+    "assets/third-party/FFmpeg-NOTICE.txt": {
+      "size": 434,
+      "sha256": "81daa4d748f1262a3ad52a57007fc354d836352085864bdaee1632d4e3788c9b"
+    },
+    "assets/third-party/LAME-COPYING.txt": {
+      "size": 25284,
+      "sha256": "bfe4a52dc4645385f356a8e83cc54216a293e3b6f1cb4f79f5fc0277abf937fd"
+    },
+    "assets/third-party/LAME-NOTICE.txt": {
+      "size": 388,
+      "sha256": "a6190e32cce025d32e4dd8e757043771bf25988f5ca4f35a9ac31ddd88340ba7"
+    },
+    "classes.dex": {
+      "size": 1069600,
+      "sha256": "bd7290c0c102c632c32466e09728474445f4a2e974bfb39288382ebbfabd749a"
+    },
+    "classes2.dex": {
+      "size": 560,
+      "sha256": "2dc2886afa13b3d914d367f070f26e67e4733302ad4b5eb1ef409605eb762598"
+    },
+    "lib/arm64-v8a/libstudio_float_decoder.so": {
+      "size": 1460496,
+      "sha256": "7df448b38306f9ec89c0d5dcfa313bef71731c33b8c92ffff961fcb503d06f68"
+    },
+    "lib/arm64-v8a/libstudio_mp3.so": {
+      "size": 268296,
+      "sha256": "ec5b1869acf948f831c3aa9f5410b3b856c6478afb5cd2d0d7477c569acac051"
+    },
+    "lib/x86_64/libstudio_float_decoder.so": {
+      "size": 1535024,
+      "sha256": "c87b3542622bad247afdc626e78617a0f65c0f7755360fdcbbf68a7047455640"
+    },
+    "lib/x86_64/libstudio_mp3.so": {
+      "size": 287320,
+      "sha256": "dc58c2f38baa09beac7a927924927a2e93e88cf2688315f3736ca817be52c53c"
+    },
+    "res/Ef.xml": {
+      "size": 1068,
+      "sha256": "f811b26e068377d7a52891fb860d3806f241eae54bb0d1cc617ed67885250a28"
+    },
+    "res/d2.xml": {
+      "size": 664,
+      "sha256": "ed518942dc544f90e12a469835a45a04ba01e68b9eaccfa6454699e6a16e986a"
+    },
+    "resources.arsc": {
+      "size": 892,
+      "sha256": "3e1ad538ab1c33733bf6e867bbfe00ef1453aba4db74c06ded5558de2fe6b46a"
+    }
+  }
+}
