@@ -3,7 +3,7 @@ set -euo pipefail
 apk="$1"; evidence="$2"; scope="${3:-both}"; mkdir -p "$evidence"
 [[ "$scope" == both || "$scope" == aar ]]
 sdk="${ANDROID_HOME:?}"; adb="$sdk/platform-tools/adb"; emulator="$sdk/emulator/emulator"; serial=emulator-5554
-app=com.sonicworks.studio.astraflexible
+app=com.sonicworks.studio.research
 [[ -z "$("$adb" devices | awk 'NR>1 && NF>=2 {print $1}')" ]] || exit 2
 test -c /dev/kvm; if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
@@ -316,11 +316,22 @@ import wave,sys
 with wave.open(sys.argv[1],'rb') as w:
  assert (w.getnchannels(),w.getsampwidth(),w.getframerate(),w.getnframes())==(2,3,48000,240000)
 PYWAV2
-command -v ffmpeg >/dev/null
+# Record independently pulled bytes before any optional decoder invocation.
+sha256sum "$work/aar.wav" "$work/aar.flac" | tee "$evidence/aar-pulled-sha.txt"
+python3 - "$evidence/aar-flac-complete.xml" "$work/aar.wav" "$work/aar.flac" <<'PYRECEIPT'
+import xml.etree.ElementTree as X,hashlib,sys
+report='\n'.join(n.get('text','') for n in X.parse(sys.argv[1]).iter('node'))
+for name in sys.argv[2:]:
+ assert hashlib.sha256(open(name,'rb').read()).hexdigest() in report
+assert report.count('Source PCM unchanged after export: PASS.')==2
+PYRECEIPT
+echo 'AAR_APP_RECEIPTS_AND_INDEPENDENT_PULL_SOURCE_PRESERVATION=PASS' | tee "$evidence/aar-stage-result.txt"
+if ! command -v ffmpeg >/dev/null;then echo 'Missing independent host ffmpeg';exit 2;fi
 ffmpeg -v error -i "$work/aar.wav" -f s24le -acodec pcm_s24le "$work/aar-wav.pcm"
 ffmpeg -v error -i "$work/aar.flac" -f s24le -acodec pcm_s24le "$work/aar-flac.pcm"
-test "$(stat -c%s "$work/aar-wav.pcm")" = "$((240000*2*3))"
+test "$(stat -c%s "$work/aar-wav.pcm")" = "$((240000*2*3))" || { echo "Unexpected decoded PCM byte count"; exit 2; }
 cmp "$work/aar-wav.pcm" "$work/aar-flac.pcm"
+test "$(digest "$work/aar-wav.pcm")" = c3b5358d89b9b44d9c97b5b1193a91a9a0140cc95da98a2641725c73c42c11f6
 if a shell run-as "$app" ls cache | grep -E '^refine-original-|^refine-candidate-|^dsr-workbench-private-';then echo 'Research scratch remains';exit 2;fi
 printf 'AAR_PROVIDER_WAV_FLAC_PCM24_SOURCE_PRESERVATION=PASS\nsourceSha=%s\nwavSha=%s\nflacSha=%s\npcmSha=%s\n' "$(digest "$work/SonicWorks-Refinement-Input.wav")" "$(digest "$work/aar.wav")" "$(digest "$work/aar.flac")" "$(digest "$work/aar-wav.pcm")" | tee "$evidence/aar-provider-result.txt"
 rm -rf "$work"

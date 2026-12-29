@@ -2,7 +2,9 @@
 set -euo pipefail
 apk="$1"; evidence="$2"; mkdir -p "$evidence"
 sdk="${ANDROID_HOME:?}"; adb="$sdk/platform-tools/adb"; emulator="$sdk/emulator/emulator"; serial=emulator-5554
-app=com.sonicworks.studio.astraflexible
+app=com.sonicworks.studio.research
+baseline="${3:?existing baseline APK required}"
+old=com.sonicworks.studio.astraflexible
 [[ -z "$("$adb" devices | awk 'NR>1 && NF>=2 {print $1}')" ]] || exit 2
 test -c /dev/kvm; if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
@@ -50,7 +52,26 @@ PYDISPLAY
 )
 [[ "$screen_w" -gt 0 && "$screen_h" -gt 0 ]]
 a shell dumpsys meminfo | head -30 > "$evidence/memory-before-launch.txt" || true
+# Co-install known R8 original-identity baseline, establish private sentinel,
+# and assert both packages remain distinct and independently launchable.
+a install "$baseline"
+a shell run-as "$old" mkdir -p files
+a shell "run-as $old sh -c 'echo original-studio-preserved > files/coinstall-sentinel.txt'"
+a shell am start -W -n "$old/com.sonicworks.studio.MainActivity" | tee "$evidence/baseline-launch.txt"
+grep -F 'Status: ok' "$evidence/baseline-launch.txt"
+a shell am force-stop "$old"
 a install "$apk"
+a shell pm list packages -U | grep -E "^package:($app|$old) uid:" | tee "$evidence/coinstall-packages.txt"
+# Exact package names and distinct UIDs, not matching prefixes.
+python3 - "$evidence/coinstall-packages.txt" "$app" "$old" <<'PYUID'
+import re,sys
+data=dict(re.findall(r'package:(\S+) uid:(\d+)',open(sys.argv[1]).read()))
+assert all(x in data for x in sys.argv[2:])
+assert data[sys.argv[2]]!=data[sys.argv[3]]
+PYUID
+a shell run-as "$old" cat files/coinstall-sentinel.txt | grep -Fx original-studio-preserved
+if a shell run-as "$app" test -e files/coinstall-sentinel.txt;then echo 'Research saw baseline data';exit 2;fi
+echo 'SEPARATE_PACKAGE_UID_PRIVATE_DATA=PASS' | tee "$evidence/coinstall-result.txt"
 # Workbench must not be externally launchable; shell is neither owner UID nor instrumentation.
 (a shell am start -W -n "$app/com.sonicworks.studio.acr.WorkbenchActivity" > "$evidence/direct-launch.txt" 2>&1 || true)
 grep -Ei 'permission denial|not exported' "$evidence/direct-launch.txt"
@@ -214,3 +235,10 @@ a shell input keyevent 4;sleep 2;dump dsr-return
 grep -F 'SonicWorks Studio' "$evidence/dsr-return.xml"
 if a shell run-as "$app" ls cache | grep -E '^dsr-workbench-private-|^dsr-fixture-';then echo 'DSR scratch remains';exit 2;fi
 echo 'DSR_PRIVATE_ENTRY_ALL_FIVE_MATCHED_PLAYBACK_BLIND_WAV_READBACK_CLEANUP=PASS' | tee "$evidence/dsr-result.txt"
+
+# Verify the installed original after the research tests.
+a shell run-as "$old" cat files/coinstall-sentinel.txt | grep -Fx original-studio-preserved
+a shell am force-stop "$app"
+a shell am start -W -n "$old/com.sonicworks.studio.MainActivity" | tee "$evidence/baseline-final-launch.txt"
+grep -F 'Status: ok' "$evidence/baseline-final-launch.txt"
+echo 'ORIGINAL_STUDIO_PRESERVED_AND_LAUNCHABLE=PASS' | tee -a "$evidence/coinstall-result.txt"

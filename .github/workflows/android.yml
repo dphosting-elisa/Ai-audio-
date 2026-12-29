@@ -1,17 +1,18 @@
-name: Studio Android test
+name: SonicWorks Research side-by-side CI
 on:
   push:
-    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability', 'research/astra-flexible-audition', 'research/adaptive-refinement-v0.1']
+    branches: ['research/sonicworks-side-by-side']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: studio-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -19,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Refinement cross-language synthetic parity
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           python3 -m venv /tmp/refinement-python
@@ -30,33 +31,33 @@ jobs:
           java -cp /tmp/refinement-classes com.sonicworks.studio.RefinementBroadSelfTest
           /tmp/refinement-python/bin/python tools/refinement/compare_oracle.py /tmp/refinement-classes
       - name: DSR01 reconstruction-only cross-language reference
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           mkdir -p /tmp/dsr-classes
           javac --release 17 -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01Reconstruction.java tools/dsr/port/Dsr01Cli.java
           OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr01.py /tmp/dsr-classes
       - name: Historical DSR01 C and D cross-language reference
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01Dehiss.java tools/dsr/port/Dsr01DehissCli.java
           OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr01_dehiss.py /tmp/dsr-classes
       - name: DSR01 private scratch candidate session
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01ResearchSession.java tools/dsr/port/Dsr01SessionSmoke.java
           java -Xmx128m -cp /tmp/dsr-classes com.sonicworks.studio.dsr.Dsr01SessionSmoke
       - name: Historical DSR02 G and DSR03 H cross-language reference
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr{02Fingerprint,03MusicalProtection,GhResearchSession}.java tools/dsr/port/DsrGhCli.java tools/dsr/port/DsrGhSessionSmoke.java
           OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr_gh.py /tmp/dsr-classes
           java -Xmx128m -cp /tmp/dsr-classes com.sonicworks.studio.dsr.DsrGhSessionSmoke
       - name: Protected ACR boundary and source identity
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           p=app/src/main/java/com/sonicworks/studio/acr
@@ -99,7 +100,7 @@ jobs:
       - run: gradle --no-daemon testDebugUnitTest --stacktrace
       - run: gradle --no-daemon assembleDebug --stacktrace
       - name: Record research APK identity
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
@@ -107,7 +108,7 @@ jobs:
           sha256sum "$apk" | tee -a refinement-apk-signing.txt
           stat --format='APK size bytes: %s' "$apk" | tee -a refinement-apk-signing.txt
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         with:
           name: refinement-build-identity
           path: refinement-apk-signing.txt
@@ -181,19 +182,56 @@ jobs:
           name: studio-meter-validation
           path: meter-validation.json
           if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        with:
+          name: SonicWorks-Astra-Reconstruction-Research8
+          run-id: 52477665893
+          github-token: ${{ github.token }}
+          path: original-identity-apk
+      - name: Verify original and distinct research package identities
+        run: |
+          echo '6a1aac5585bf2e07bf88d3be93d2d4bc87e2d42d55884b263c48a948ea0ddb67  original-identity-apk/app-debug.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | tee research-package.txt
+          grep -F "package: name='com.sonicworks.studio.research'" research-package.txt
+          grep -F "application-label:'SonicWorks Research'" research-package.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging original-identity-apk/app-debug.apk | grep -F "package: name='com.sonicworks.studio.astraflexible'"
       - name: Validate private ACR and DSR workbenches in actual Studio app
-        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
-        run: bash tools/acr/integration/emulator_studio_entry.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/acr-integrated-evidence"
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
+        run: bash tools/acr/integration/emulator_studio_entry.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/acr-integrated-evidence" original-identity-apk/app-debug.apk
       - uses: actions/upload-artifact@v4
-        if: always() && github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        if: always() && github.ref == 'refs/heads/research/sonicworks-side-by-side'
         with:
           name: acr-integrated-evidence
           path: ${{ runner.temp }}/acr-integrated-evidence/
           if-no-files-found: ignore
+      - name: Verify AAR actual provider export and independent PCM
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          ffmpeg -version
+          bash tools/research/verification/saf_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/side-by-side-saf-evidence" aar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: side-by-side-saf-evidence
+          path: ${{ runner.temp }}/side-by-side-saf-evidence/
+          if-no-files-found: ignore
+      - name: Assemble non-debuggable unsigned research release (not installable)
+        run: |
+          gradle --no-daemon assembleRelease --stacktrace
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" > release-package.txt
+          grep -F "package: name='com.sonicworks.studio.research'" release-package.txt
+          ! grep -F application-debuggable release-package.txt
+          if "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk";then echo 'Unexpected signing'; exit 2;fi
+          sha256sum "$apk" > release-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Reconstruction-Research8' || 'SonicWorks-Astra-Flexible-Audition1' }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SonicWorks-Research9-UNSIGNED-NOT-INSTALLABLE
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            release-package.txt
+            release-sha256.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
