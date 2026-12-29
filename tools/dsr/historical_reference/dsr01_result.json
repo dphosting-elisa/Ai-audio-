@@ -1,0 +1,61 @@
+{
+  "source_sha": "476a3b3b0a99048079aef228efe6ceb944d81bc7cace99879725750bc75127f7",
+  "historical_sha": "bfc0d74cc60eb823a6d85d08ffcde144872457dc6c14be3c527fc4fcc5f7e02e",
+  "replay_wav_sha": "9dcbf20799434acd95dc0556eab3b5be41a337fa817c26fcc6f747df5bfe2cc5",
+  "frames": 13198080,
+  "rate": 48000,
+  "source_format": 65538,
+  "historical_format": 65539,
+  "source_meters": {
+    "input_i": -16.2,
+    "input_tp": -3.8,
+    "input_lra": 5.6
+  },
+  "candidate_C_before_match": {
+    "input_i": -16.38,
+    "input_tp": -3.77,
+    "input_lra": 5.8
+  },
+  "companion_D_before_match": {
+    "input_i": -16.35,
+    "input_tp": -3.96,
+    "input_lra": 5.7
+  },
+  "target_lufs": -16.2,
+  "applied_gain_db": 0.17999999999999972,
+  "replay_meters": {
+    "input_i": -16.2,
+    "input_tp": -3.59,
+    "input_lra": 5.8
+  },
+  "historical_meters": {
+    "input_i": -16.2,
+    "input_tp": -3.59,
+    "input_lra": 5.8
+  },
+  "C_quiet_reduction": [
+    -1.522011637687683,
+    -3.89831280708313,
+    -3.474700689315796,
+    -3.1282119750976562,
+    -2.6094274520874023
+  ],
+  "D_quiet_reduction": [
+    -1.7580479383468628,
+    -4.831772804260254,
+    -4.625096797943115,
+    -4.086565017700195,
+    -3.2587890625
+  ],
+  "exact_pcm_samples": false,
+  "different_samples": 26295234,
+  "relative_residual_db": -64.44267898812004,
+  "fitted_gain_db": 0.005209671468917352,
+  "fitted_residual_db": -123.72698981904631,
+  "max_abs_error": 0.000396728515625,
+  "source_unchanged": true,
+  "historical_unchanged": true,
+  "seconds": 76.96745573699997,
+  "sndfile": "libsndfile-1.2.2",
+  "numpy": "2.3.5"
+}

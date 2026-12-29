@@ -1,0 +1,55 @@
+{
+  "stage": "G",
+  "files": {
+    "Mirage_on_the_Plain_DSR01_E_Reconstruction_Only_24bit.wav": "5c0191e968901465a01da934cca74861a3c7a6223e1e1c9bfe4c420d88ac80f6",
+    "Mirage_on_the_Plain_DSR01_C_Expressive_Clean_24bit.wav": "113952cc50829cda77db0a14c9533558f7d29ef4bb44d329056073962d8bcb60",
+    "Mirage_on_the_Plain_DSR02_G_Fingerprint_24bit.wav": "e762f600f29881334b379763f9f22e509edf1d5415224ed9b26eababaebe531d"
+  },
+  "replay_sha": "3e81116e229b67da0556827cd7fed1e2a7ffe487e9d0e643035a231c20276320",
+  "frames": 16432008,
+  "rate": 48000,
+  "identical_pcm": false,
+  "different_samples": 14996335,
+  "relative_residual_db": -126.3579019524316,
+  "fitted_gain_db": 9.961431068060175e-07,
+  "fitted_residual_db": -126.61213918642238,
+  "maximum_abs_error": 2.384185791015625e-07,
+  "replay_meters": {
+    "input_i": -14.27,
+    "input_tp": -1.15,
+    "input_lra": 9.8
+  },
+  "historic_meters": {
+    "input_i": -14.27,
+    "input_tp": -1.15,
+    "input_lra": 9.8
+  },
+  "additional": {
+    "quiet_frames": 3180,
+    "quiet_band_reduction_db": {
+      "3000-4000": -0.004064246963818644,
+      "4000-6000": -0.00225864093441271,
+      "6000-8000": -0.00039497674132271324,
+      "8000-10000": -0.00038336979815982555,
+      "10000-12000": -0.00023636421089435211,
+      "12000-14000": -0.0001178973700624042,
+      "14000-16000": -0.0001415148813189129,
+      "16000-20000": -1.969400616572689e-05
+    },
+    "pre_match": {
+      "input_i": -14.27,
+      "input_tp": -1.15,
+      "input_lra": 9.8
+    },
+    "reference": {
+      "input_i": -14.27,
+      "input_tp": -1.15,
+      "input_lra": 9.8
+    },
+    "gain_db": 0.0
+  },
+  "unchanged": true,
+  "seconds": 49.68581184300001,
+  "sndfile": "libsndfile-1.2.2",
+  "numpy": "2.3.5"
+}

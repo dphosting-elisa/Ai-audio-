@@ -6,8 +6,8 @@ android {
         applicationId 'com.sonicworks.studio.astraflexible'
         minSdk 29
         targetSdk 34
-        versionCode 75
-        versionName '1.3.0-astra-refinement-research2'
+        versionCode 76
+        versionName '1.3.0-astra-reconstruction-research3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -15,3 +15,30 @@ android {
     }
 }
 dependencies { testImplementation 'junit:junit:4.13.2' }
+
+
+// Research-only integration: reject ANY drift in the validated Workbench and protected port.
+def acrPinned = [
+    AcrReference:'9a6019372f7e520b4dfebb8763f4ac87c34f6e80',
+    AcrCoefficients:'6b894043c3f538e52a1875730d58f1a9780408da',
+    AcrArtHarness:'65ce05c70d48f4639de08f89619510fa895a3923',
+    AcrAuditionSession:'1f367b3817b2a760bccf1327a0735523d068e8d8',
+    AcrTransport:'3ad12b49ed2c7be4e79a4a43e2bee75e30659641',
+    WorkbenchActivity:'379d10b280e976bcf78b9577a2857fb27d587c18',
+    WorkbenchFixtures:'8b8a1a4a2a415dc85410cbc252de83406a5e9d31',
+    WorkbenchIo:'b915c0996f2b532ea309a40ff7742004c453554c'
+]
+tasks.register('verifyProtectedAcrSources') {
+    inputs.files(acrPinned.keySet().collect { file("src/main/java/com/sonicworks/studio/acr/${it}.java") })
+    doLast {
+        acrPinned.each { name, expected ->
+            byte[] bytes = file("src/main/java/com/sonicworks/studio/acr/${name}.java").bytes
+            def md = java.security.MessageDigest.getInstance('SHA-1')
+            md.update(("blob " + bytes.length).getBytes(java.nio.charset.StandardCharsets.UTF_8))
+            md.update((byte)0)
+            md.update(bytes)
+            if (md.digest().encodeHex().toString() != expected) throw new GradleException("Protected ACR source mismatch: " + name)
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn tasks.named('verifyProtectedAcrSources') }
