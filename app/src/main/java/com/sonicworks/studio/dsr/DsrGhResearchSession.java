@@ -48,7 +48,8 @@ public final class DsrGhResearchSession implements AutoCloseable {
             verify(previous.raw());return previous;
         }
         long size=base.frames()*8L;
-        if(Files.getFileStore(dir).getUsableSpace()<size+32L*1024*1024)throw new IOException("G/H scratch space");
+        // Android app-private storage: avoid Files.getFileStore() mount-table access. Zero is fail-closed.
+        if(dir.toFile().getUsableSpace()<size+32L*1024*1024)throw new IOException("G/H scratch space");
         String mode=aligned==null?"G":"H";Path output=dir.resolve(mode+".f32");
         boolean published=false,created=false;
         try{

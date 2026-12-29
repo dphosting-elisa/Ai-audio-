@@ -26,6 +26,23 @@ public class DsrWorkbenchSessionTest {
             try(var children=Files.list(cache)){assertEquals(1,children.count());}
         }finally{DsrWorkbenchSession.remove(cache);}
     }
+    @Test public void blindMappingAndSubjectiveReport(){
+        for(boolean aOriginal:new boolean[]{true,false}){
+            var trial=new DsrBlindTrial(aOriginal);
+            assertEquals(aOriginal?0:1,trial.physical(0));
+            assertEquals(aOriginal?1:0,trial.physical(1));
+            for(int i=0;i<2;i++)assertEquals(i,trial.visible(trial.physical(i)));
+            assertEquals(aOriginal?"Original":"Processed",trial.preferred(DsrBlindTrial.Choice.A));
+            assertEquals(aOriginal?"Processed":"Original",trial.preferred(DsrBlindTrial.Choice.B));
+            assertEquals("No preference",trial.preferred(DsrBlindTrial.Choice.NO_PREFERENCE));
+            assertEquals("Not recorded",trial.preferred(DsrBlindTrial.Choice.REVEAL_ONLY));
+            String report=trial.report(DsrBlindTrial.Choice.A);
+            assertTrue(report.contains("blind.A="+trial.name(0)));
+            assertTrue(report.contains("blind.B="+trial.name(1)));
+            assertTrue(report.contains("blind.choice=A"));
+            assertTrue(report.contains("not technical or production approval"));
+        }
+    }
     @Test public void malformedInputCleanupAndAdmission()throws Exception{
         Path cache=Files.createTempDirectory("dsr-bad-input-");
         try{

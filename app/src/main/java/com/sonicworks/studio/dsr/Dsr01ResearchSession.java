@@ -48,7 +48,8 @@ public final class Dsr01ResearchSession implements AutoCloseable {
         Path output=dir.resolve(mode.name()+".f32"),intermediate=null;
         Candidate e=candidates.get(Mode.E_RECONSTRUCTION);
         long required=bytes*(mode==Mode.C_EXPRESSIVE_CLEAN&&e==null?2:1)+32L*1024*1024;
-        if(Files.getFileStore(dir).getUsableSpace()<required)throw new IOException("Insufficient DSR scratch space");
+        // Android app-private storage: avoid Files.getFileStore() mount-table access. Zero is fail-closed.
+        if(dir.toFile().getUsableSpace()<required)throw new IOException("Insufficient DSR scratch space");
         Dsr01Reconstruction.Report recon=null;Dsr01Dehiss.Report dehiss=null;
         boolean admitted=false;
         try{

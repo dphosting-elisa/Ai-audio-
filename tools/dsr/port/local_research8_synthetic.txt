@@ -1,0 +1,17 @@
+Importing read-only WAV snapshot
+Preparing E • reconstruction
+Matching loudness and independently checking peaks
+profile=E route=Original → E input=1899d5836288867cb8e5a0e6e356c04d4ca77f0f6041656fdf4746396803cd6c candidate=a93d3ea7570ac21d125ae781293506f4a2bebd27580d5d32b82ee16b29679881 frames=192017 matchedLufs=-19.062916398 peak=-13.275730615 gain=-0.039746414 elapsedMs=1409 wav=28ee70e4f6bce27a02008e49263a445b2f7441a2d6f66613f892dbb462ed169e maxQuantisationError=5.96046447754e-08
+Preparing D • historical dehiss
+Matching loudness and independently checking peaks
+profile=D route=Original → D (historical DSR01 dehiss) input=1899d5836288867cb8e5a0e6e356c04d4ca77f0f6041656fdf4746396803cd6c candidate=4370616ae5bbda5d45007312d75f6606bcf480f6d3034b330ba6352e524cc67e frames=192017 matchedLufs=-19.062916404 peak=-13.427047873 gain=-0.108554049 elapsedMs=800 wav=c0fc677f40c555db3a7291f6c900a186b44dcd1fc4d28b5090a135b39e78440f maxQuantisationError=5.96046447754e-08
+Preparing C • reconstruction and historical dehiss
+Matching loudness and independently checking peaks
+profile=C route=Original → E → historical DSR01 dehiss input=1899d5836288867cb8e5a0e6e356c04d4ca77f0f6041656fdf4746396803cd6c candidate=74af2d46b7d6fd59aba5626fe80ffcd3bb9417d6df73862f9f836c659422a8cc frames=192017 matchedLufs=-19.062916422 peak=-13.389832054 gain=-0.010791496 elapsedMs=524 wav=cdda423b8188a51dcf4602326107b6ed8cf3d41b134f862694a2ea2154162a86 maxQuantisationError=5.96046447754e-08
+Preparing G • noise fingerprint
+Matching loudness and independently checking peaks
+profile=G route=Original → E → G (pre-delivery) input=1899d5836288867cb8e5a0e6e356c04d4ca77f0f6041656fdf4746396803cd6c candidate=e5da5ee7e26195bd2c80ce0b2faa1c4f2be03411511a8bad2ee1411fae6c045c frames=192017 matchedLufs=-19.062916393 peak=-13.383961182 gain=-0.030404784 elapsedMs=489 wav=031cd22bc86e34c71fa8b09506fce811053f6ff6a683a3af11efcdf3b3d6b741 maxQuantisationError=5.96046447754e-08
+Preparing H • residual protection
+Matching loudness and independently checking peaks
+profile=H route=Original → E, E → G, H protects E − G (pre-delivery) input=1899d5836288867cb8e5a0e6e356c04d4ca77f0f6041656fdf4746396803cd6c candidate=cd4b2bab0a364c8df7909c8190e3b58698f469ec5637f4e1fb1cb85445e80e54 frames=192017 matchedLufs=-19.062916411 peak=-13.282473082 gain=-0.038465995 elapsedMs=828 wav=6a75b07d860ddd19b89b069af955c32c5deb09856b6eb42924a34e0109722918 maxQuantisationError=5.96046447754e-08
+DSR Workbench workflow: selected profile, exact WAV import, matched comparison, verified PCM24, source preservation and cleanup PASS

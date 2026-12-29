@@ -166,6 +166,30 @@ clocks=[s for s in texts if re.fullmatch(r"\d\d:\d\d / \d\d:\d\d",s)]
 assert clocks and not clocks[0].startswith("00:00 /"),clocks
 print("Float32 media playback advanced across A/B:",clocks)
 PYDSR
+# Blind trial must hide named metrics/slots and export controls until reveal.
+coords="$(find_control dsr-start-blind 'Start blind comparison')";a shell input tap $coords
+sleep 1
+coords="$(find_control dsr-blind 'Finish blind comparison')"
+python - "$evidence/dsr-blind.xml" <<'PYBLIND'
+import sys,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).iter("node"))
+texts=[n.get("text","") for n in nodes]
+assert "▶ A" in texts and "B" in texts,texts
+assert not any(t.startswith("Matched original") or "Matched original " in t for t in texts)
+assert "Original" not in texts and "Processed" not in texts and "▶ Original" not in texts and "▶ Processed" not in texts
+assert not any(n.get("text") in ("Verify 24-bit WAV locally","Export processed 24-bit WAV","Copy validation report") and n.get("enabled")=="true" for n in nodes)
+PYBLIND
+a shell input tap $coords;sleep 1;dump dsr-blind-dialog
+tap dsr-blind-dialog 'No preference'
+wait_dsr dsr-blind-reveal 'blind.choice=NO_PREFERENCE' 'profile=H'
+python - "$evidence/dsr-blind-reveal.txt" <<'PYREVEAL'
+import sys
+kv=dict(l.rstrip().split("=",1) for l in open(sys.argv[1]) if "=" in l)
+assert {kv["blind.A"],kv["blind.B"]}=={"Original","Processed"}
+assert kv["blind.preferred"]=="No preference"
+assert kv["productionApproved"]=="false"
+PYREVEAL
+echo 'DSR_BLIND_MAPPING_REVEAL=PASS' | tee "$evidence/dsr-blind-result.txt"
 coords="$(find_control dsr-verify 'Verify 24-bit WAV locally')";a shell input tap $coords
 wait_dsr dsr-h-wav 'exportVerification=PASS' 'profile=H'
 grep -Fx 'export.localReadback=PASS' "$evidence/dsr-h-wav.txt"
@@ -175,9 +199,18 @@ wait_dsr dsr-c 'comparisonAdmission=PASS' 'profile=C'
 coords="$(find_control dsr-c-verify 'Verify 24-bit WAV locally')";a shell input tap $coords
 wait_dsr dsr-c-wav 'exportVerification=PASS' 'profile=C'
 grep -Fx 'export.localReadback=PASS' "$evidence/dsr-c-wav.txt"
+# Other profiles also pass the actual Android import/render/match/export path.
+for entry in 'E|E — Reconstruction only' 'D|D — Dehiss only' 'G|G — Noise Fingerprint';do
+  code="${entry%%|*}";label="${entry#*|}"
+  coords="$(find_control "dsr-choose-$code" "$label" up)";a shell input tap $coords
+  wait_dsr "dsr-$code" 'comparisonAdmission=PASS' "profile=$code"
+  coords="$(find_control "dsr-verify-$code" 'Verify 24-bit WAV locally')";a shell input tap $coords
+  wait_dsr "dsr-$code-wav" 'exportVerification=PASS' "profile=$code"
+  grep -Fx 'export.localReadback=PASS' "$evidence/dsr-$code-wav.txt"
+done
 coords="$(find_control dsr-close 'Close recording' up)";a shell input tap $coords
 wait_dsr dsr-clean 'scratchCleanup=PASS'
 a shell input keyevent 4;sleep 2;dump dsr-return
 grep -F 'SonicWorks Studio' "$evidence/dsr-return.xml"
 if a shell run-as "$app" ls cache | grep -E '^dsr-workbench-private-|^dsr-fixture-';then echo 'DSR scratch remains';exit 2;fi
-echo 'DSR_PRIVATE_ENTRY_IMPORT_H_C_MATCHED_PLAYBACK_WAV_READBACK_CLEANUP=PASS' | tee "$evidence/dsr-result.txt"
+echo 'DSR_PRIVATE_ENTRY_ALL_FIVE_MATCHED_PLAYBACK_BLIND_WAV_READBACK_CLEANUP=PASS' | tee "$evidence/dsr-result.txt"

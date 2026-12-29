@@ -84,14 +84,15 @@ final class DsrWorkbenchSession implements AutoCloseable {
     }
     static int sample(byte[] bytes,int j,int bits){int v=(bytes[j]&255)|((bytes[j+1]&255)<<8);return bits==16?(short)v:v|(bytes[j+2]<<16);}
     static DsrWorkbenchSession open(InputStream input,Path cache,Progress progress)throws IOException{
-        require(Files.getFileStore(cache).getUsableSpace()>MAX_WAV+RESERVE,"Insufficient private scratch for research import");
+        // Android app-private storage: avoid Files.getFileStore() mount-table access. Zero is fail-closed.
+        require(cache.toFile().getUsableSpace()>MAX_WAV+RESERVE,"Insufficient private scratch for research import");
         Path root=Files.createTempDirectory(cache,"dsr-workbench-private-");boolean ok=false;
         try{
             Path wavFile=root.resolve("source.wav"),raw=root.resolve("source.f32");
             progress.update("Importing read-only WAV snapshot");
             try(OutputStream out=Files.newOutputStream(wavFile,StandardOpenOption.CREATE_NEW)){copy(input,out,MAX_WAV);}
             String sha=hash(wavFile);Wav w=parse(wavFile);
-            require(Files.getFileStore(root).getUsableSpace()>14L*w.frames+RESERVE,"Insufficient scratch for source and one audition");
+            require(root.toFile().getUsableSpace()>14L*w.frames+RESERVE,"Insufficient scratch for source and one audition");
             byte[] in=new byte[8192*6],out=new byte[8192*8];ByteBuffer b=ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN);
             try(RandomAccessFile f=new RandomAccessFile(wavFile.toFile(),"r");OutputStream o=new BufferedOutputStream(Files.newOutputStream(raw,StandardOpenOption.CREATE_NEW))){
                 f.seek(w.offset);int sampleBytes=w.bits/8;
@@ -149,7 +150,7 @@ final class DsrWorkbenchSession implements AutoCloseable {
     Export export24(Pair pair)throws IOException{
         require(pair!=null&&pair==current,"Prepare current comparison first");verifySource();
         var entry=pair.plan.entries().get(1);var in=entry.candidate().input();require(in.equals(DsrGhResearchSession.inspect(in.file(),in.rate())),"Candidate changed");
-        require(Files.getFileStore(root).getUsableSpace()>6L*in.frames()+RESERVE,"Insufficient export scratch");
+        require(root.toFile().getUsableSpace()>6L*in.frames()+RESERVE,"Insufficient export scratch");
         Path out=root.resolve("export-"+UUID.randomUUID()+".wav");boolean done=false;double gain=Math.pow(10,entry.gainDb()/20);
         try{
             byte[] rb=new byte[8192*8],wb=new byte[8192*6];ByteBuffer b=ByteBuffer.wrap(rb).order(ByteOrder.LITTLE_ENDIAN);

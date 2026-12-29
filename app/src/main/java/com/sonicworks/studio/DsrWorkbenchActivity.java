@@ -31,7 +31,10 @@ public final class DsrWorkbenchActivity extends Activity {
     private DsrWorkbenchSession session;private DsrWorkbenchSession.Pair pair;private DsrPlayback playback;
     private String pairReport="";
     private TextView status,metrics,clock,report;
-    private Button choose,fixture,cancel,close,original,processed,play,verify,export,copy;
+    private Button choose,fixture,cancel,close,original,processed,play,blindButton,verify,export,copy;
+    // Main-thread presentation state only. Worker still plays physical slots 0/1.
+    private DsrBlindTrial blind;
+    private String namedMetrics="";
     private final EnumMap<DsrWorkbenchSession.Profile,Button> modes=new EnumMap<>(DsrWorkbenchSession.Profile.class);
     private SeekBar seek;private ScrollView scroll;
     private AudioManager audio;private AudioFocusRequest focus;
@@ -58,7 +61,7 @@ public final class DsrWorkbenchActivity extends Activity {
         fixture=button(root,"Synthetic device check",()->begin("Preparing engineering fixture",this::loadSynthetic,true));
         text(root,"Stereo PCM16/24 WAV • 44.1, 48 or 96 kHz • at least 3 s • up to 15 million frames. Existing Studio processing is not altered.",13);
         cancel=button(root,"Cancel processing",this::requestCancel);
-        close=button(root,"Close recording",()->begin("Cleaning private scratch",()->{clean();ui(()->{loaded=ready=false;status.setText("Choose a recording to prepare a comparison.");metrics.setText("");});publish(metadata()+"scratchCleanup=PASS\n");},false));
+        close=button(root,"Close recording",()->{blind=null;begin("Cleaning private scratch",()->{clean();ui(()->{loaded=ready=false;namedMetrics="";status.setText("Choose a recording to prepare a comparison.");metrics.setText("");});publish(metadata()+"scratchCleanup=PASS\n");},false);});
         text(root,"Prepare one profile",18);
         for(var p:DsrWorkbenchSession.Profile.values())modes.put(p,button(root,p.title,()->prepare(p)));
         text(root,"G and H use E as a prepared base. H protects the same E-derived G residual before any delivery gain. These are optional research routes, not a universal order.",12);
@@ -73,6 +76,7 @@ public final class DsrWorkbenchActivity extends Activity {
             public void onProgressChanged(SeekBar s,int p,boolean user){if(user)clock.setText(time(p,rateUi)+" / "+time(s.getMax(),rateUi));}
         });
         play=button(root,"Play",this::toggle);
+        blindButton=button(root,"Start blind comparison",()->{if(blind==null)startBlind();else finishBlind();});
         verify=button(root,"Verify 24-bit WAV locally",()->verifyOrExport(null));
         export=button(root,"Export processed 24-bit WAV",this::chooseExport);
         copy=button(root,"Copy validation report",()->{((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DSR report",lastReport));Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();});
@@ -82,9 +86,13 @@ public final class DsrWorkbenchActivity extends Activity {
     private void controls(){
         boolean idle=!busy&&!documentPending;choose.setEnabled(idle&&!loaded);fixture.setEnabled(idle&&!loaded);
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelled);close.setEnabled(idle&&loaded);
-        for(Button b:modes.values())b.setEnabled(idle&&loaded);
-        for(View v:new View[]{original,processed,seek,play,verify,export})v.setEnabled(idle&&ready);
-        export.setEnabled(idle&&ready&&!synthetic);copy.setEnabled(!lastReport.isEmpty()&&!busy);
+        boolean named=blind==null;
+        for(Button b:modes.values())b.setEnabled(idle&&loaded&&named);
+        for(View v:new View[]{original,processed,seek,play,blindButton})v.setEnabled(idle&&ready);
+        blindButton.setText(named?"Start blind comparison":"Finish blind comparison");
+        verify.setEnabled(idle&&ready&&named);export.setEnabled(idle&&ready&&!synthetic&&named);
+        copy.setEnabled(!lastReport.isEmpty()&&!busy&&named);
+        metrics.setVisibility(named?View.VISIBLE:View.GONE);report.setVisibility(named?View.VISIBLE:View.GONE);
         if(busy)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     private static synchronized void clearStale(Path cache)throws IOException{
@@ -113,7 +121,7 @@ public final class DsrWorkbenchActivity extends Activity {
         catch(ActivityNotFoundException e){documentPending=false;controls();status.setText("Document picker not available");}
     }
     private void chooseExport(){
-        if(busy||!ready||synthetic||documentPending)return;pauseAndAbandon();documentPending=true;controls();
+        if(busy||!ready||synthetic||documentPending||blind!=null)return;pauseAndAbandon();documentPending=true;controls();
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE);
         i.putExtra(Intent.EXTRA_TITLE,"SonicWorks DSR "+profileUi+" - matched 24bit.wav");
         try{startActivityForResult(i,EXPORT);}catch(ActivityNotFoundException e){documentPending=false;controls();status.setText("Document picker not available");}
@@ -145,7 +153,7 @@ public final class DsrWorkbenchActivity extends Activity {
         ui(()->{loaded=true;ready=false;synthetic=isSynthetic;status.setText(name+" • "+String.format(Locale.US,"%.2f s",w.frames()/(double)w.rate())+" • choose a profile");metrics.setText("");controls();});
     }
     private void prepare(DsrWorkbenchSession.Profile profile){
-        if(!loaded||busy)return;
+        if(!loaded||busy||blind!=null)return;
         ready=false;controls();
         begin("Preparing "+profile.title,()->{
             if(playback!=null){playback.close();playback=null;}pair=null;pair=session.prepare(profile,this::progress);
@@ -153,12 +161,39 @@ public final class DsrWorkbenchActivity extends Activity {
             pairReport=metadata()+"recording="+displayName.replace('\n',' ').replace('\r',' ')+"\nprofile="+profile.name()+"\nroute="+profile.route+"\nsource.wavSha256="+session.wavSha+"\nsource.rawSha256="+session.original.sha256()+"\nresult.rawSha256="+b.candidate().input().sha256()+"\n"+p.dependencies()+"\nrate="+session.wav.rate()+"\nframes="+session.wav.frames()+"\nelapsedMs="+p.elapsedMs()+"\nheapLimitBytes="+Runtime.getRuntime().maxMemory()+"\noriginalLufs="+a.after().lufs()+"\nprocessedLufs="+b.after().lufs()+"\noriginalGainDb="+a.gainDb()+"\nprocessedGainDb="+b.gainDb()+"\ncommonGainDb="+p.plan().commonGainDb()+"\noriginalPeakEstimate="+a.after().peakDbtpEstimate()+"\nprocessedPeakEstimate="+b.after().peakDbtpEstimate()+"\nsourceSnapshot=PASS\ncomparisonAdmission=PASS\nproductionApproved=false\n";
             publish(pairReport);String label=String.format(Locale.US,"%s\nMatched original %.2f LUFS | processed %.2f LUFS\nPeak estimates %.2f / %.2f dBTP\nCommon gain %.2f dB\n%s",profile.title,a.after().lufs(),b.after().lufs(),a.after().peakDbtpEstimate(),b.after().peakDbtpEstimate(),p.plan().commonGainDb(),profile.route);
             int frames=playback.frames(),rate=playback.rate();
-            ui(()->{ready=true;profileUi=profile.name();rateUi=rate;seek.setMax(frames);seek.setProgress(0);clock.setText("00:00 / "+time(frames,rate));original.setText("▶ Original");processed.setText("Processed");play.setText("Play");metrics.setText(label);status.setText("Matched comparison ready");controls();scroll.smoothScrollTo(0,metrics.getTop());});
+            ui(()->{ready=true;profileUi=profile.name();rateUi=rate;seek.setMax(frames);seek.setProgress(0);clock.setText("00:00 / "+time(frames,rate));original.setText("▶ Original");processed.setText("Processed");play.setText("Play");namedMetrics=label;metrics.setText(label);status.setText("Matched comparison ready");controls();scroll.smoothScrollTo(0,metrics.getTop());});
         },true);
     }
     private String profileUi="";private int rateUi=48000;
     private void postAudio(Job job){if(destroyed)return;worker.post(()->{try{job.run();}catch(Exception e){if(playback!=null)playback.pause();ui(()->{abandonFocus();status.setText("Playback stopped: "+e.getMessage());});refreshPlayback();}});}
-    private void select(int slot){if(!ready||busy)return;postAudio(()->{if(playback!=null)playback.select(slot);refreshPlayback();});}
+    private void select(int visibleSlot){
+        if(!ready||busy)return;int slot=blind==null?visibleSlot:blind.physical(visibleSlot);
+        postAudio(()->{if(playback!=null)playback.select(slot);refreshPlayback();});
+    }
+    private void startBlind(){
+        if(!ready||busy||blind!=null)return;
+        pauseAndAbandon();blind=new DsrBlindTrial(new java.security.SecureRandom().nextBoolean());
+        status.setText("Blind comparison • listen to A and B before revealing");
+        original.setText("A");processed.setText("B");play.setText("Play");controls();
+        select(0);
+    }
+    private void finishBlind(){
+        if(blind==null||busy||!ready)return;
+        pauseAndAbandon();
+        new android.app.AlertDialog.Builder(this).setTitle("Which version sounds better?")
+            .setItems(new String[]{"Prefer A","Prefer B","No preference","Reveal without preference"},(d,index)->revealBlind(DsrBlindTrial.Choice.values()[index]))
+            .setNegativeButton("Keep listening",null).show();
+    }
+    private void revealBlind(DsrBlindTrial.Choice choice){
+        DsrBlindTrial trial=blind;if(trial==null||busy||!ready)return;
+        blind=null;metrics.setText(namedMetrics);
+        status.setText("A = "+trial.name(0)+" • B = "+trial.name(1)+" • Preference: "+trial.preferred(choice));
+        // Save only the last single-trial result for this matched comparison.
+        // A new trial replaces its predecessor; nothing is fed into DSP.
+        String evidence=trial.report(choice);
+        postAudio(()->{int at=pairReport.indexOf("\n--- Blind listening trial ---");if(at>=0)pairReport=pairReport.substring(0,at);pairReport+=evidence;publish(pairReport);refreshPlayback();});
+        controls();
+    }
     private void toggle(){
         if(!ready||busy||!foreground)return;
         if(focusHeld){pauseAndAbandon();return;}
@@ -181,11 +216,13 @@ public final class DsrWorkbenchActivity extends Activity {
     }};
     private long lastUi;
     private void refreshPlayback(){if(playback==null)return;int pos=playback.position(),frames=playback.frames(),rate=playback.rate(),slot=playback.selected();boolean playing=playback.playing();
-        ui(()->{if(!ready)return;if(!dragging){seek.setProgress(pos);clock.setText(time(pos,rate)+" / "+time(frames,rate));}original.setText(slot==0?"▶ Original":"Original");processed.setText(slot==1?"▶ Processed":"Processed");play.setText(playing?"Pause":"Play");});
+        ui(()->{if(!ready)return;if(!dragging){seek.setProgress(pos);clock.setText(time(pos,rate)+" / "+time(frames,rate));}int visible=blind==null?slot:blind.visible(slot);
+            String left=blind==null?"Original":"A",right=blind==null?"Processed":"B";
+            original.setText((visible==0?"▶ ":"")+left);processed.setText((visible==1?"▶ ":"")+right);play.setText(playing?"Pause":"Play");});
     }
     private static String time(int f,int rate){int s=f/Math.max(1,rate);return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
     private void verifyOrExport(Uri destination){
-        if(!ready||busy)return;
+        if(!ready||busy||blind!=null)return;
         begin(destination==null?"Verifying local 24-bit WAV":"Preparing verified export",()->{
             DsrWorkbenchSession.Export result=session.export24(pair);
             try{
