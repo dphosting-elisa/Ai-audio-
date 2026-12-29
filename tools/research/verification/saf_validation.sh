@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-apk="$1"; evidence="$2"; mkdir -p "$evidence"
+apk="$1"; evidence="$2"; scope="${3:-both}"; mkdir -p "$evidence"
+[[ "$scope" == both || "$scope" == aar ]]
 sdk="${ANDROID_HOME:?}"; adb="$sdk/platform-tools/adb"; emulator="$sdk/emulator/emulator"; serial=emulator-5554
 app=com.sonicworks.studio.astraflexible
 [[ -z "$("$adb" devices | awk 'NR>1 && NF>=2 {print $1}')" ]] || exit 2
@@ -254,6 +255,7 @@ pull_verify_source(){
  cmp "$work/$name" "$work/returned-$name"
 }
 # DSR: actual picker, no synthetic fixture button; verified local AND provider readback.
+if [[ "$scope" == both ]];then
 sleep 1
 tap_walk dsr-home 'Open DSR Workbench'
 sleep .5;tap_wait dsr-open 'Choose WAV recording'
@@ -280,10 +282,15 @@ printf 'DSR_DESTINATION_READBACK_SOURCE_PRESERVATION=PASS\nsourceSha=%s\noutputS
 tap_walk dsr-close 'Close recording' up
 wait_dsr dsr-clean 'scratchCleanup=PASS'
 a shell input keyevent 4;sleep .5
+fi
 # Studio Adaptive Refinement: select a separate deterministic dense test signal,
 # use existing broad tonal trial, export both formats to actual provider.
 tap_walk aar-home 'Open audio' up
 pick_input SonicWorks-Refinement-Input.wav aar
+# Studio automatically opens the Editor on import. Wait for completion,
+# then explicitly select Studio and only then search its research panel.
+wait_point aar-import-ready 'Ready to edit.' >/dev/null
+tap_wait aar-studio Studio
 tap_walk aar-enter 'Open Adaptive Refinement'
 tap_wait aar-plan 'Choose or edit refinement plan'
 tap_wait aar-broad 'Broad tonal clarity trial'
@@ -293,11 +300,14 @@ wait_point aar-rendered 'Matched audition ready. Listen to Original and Refined.
 tap_walk aar-export-wav 'Export verified 24-bit WAV'
 save_download aar-wav
 walk_control aar-wav-complete 'Verified research export complete.' up >/dev/null
+# Successful status is format-specific in the subsequent report; independent
+# destination pulls below prevent stale UI from admitting a missing delivery.
 tap_walk aar-export-flac 'Export verified 24-bit FLAC'
 save_download aar-flac
 walk_control aar-flac-complete 'Verified research export complete.' up >/dev/null
 # Both exports were separately admitted by the app's verifier.
 tap_walk aar-close 'Close audition'
+wait_point aar-closed 'Refinement session closed; existing Studio source and result unchanged.' >/dev/null
 a pull '/sdcard/Download/SonicWorks-Refinement-Input - Refined research 24bit.wav' "$work/aar.wav"
 a pull '/sdcard/Download/SonicWorks-Refinement-Input - Refined research 24bit.flac' "$work/aar.flac"
 pull_verify_source SonicWorks-Refinement-Input.wav

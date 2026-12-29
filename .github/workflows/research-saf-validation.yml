@@ -34,7 +34,7 @@ jobs:
           "$sdk/build-tools/34.0.0/apksigner" verify --print-certs research-apk/app-debug.apk | tee "$RUNNER_TEMP/research8-apk-identity.txt"
           grep -Fx 'Signer #1 certificate SHA-256 digest: 8dfb63386d69185ef0f630b1b87e3864edcf5313ce8b4806110604a5c1577a10' "$RUNNER_TEMP/research8-apk-identity.txt"
       - name: Actual Android document picker and verified provider deliveries
-        run: bash tools/research/verification/saf_validation.sh research-apk/app-debug.apk "$RUNNER_TEMP/saf-evidence"
+        run: bash tools/research/verification/saf_validation.sh research-apk/app-debug.apk "$RUNNER_TEMP/saf-evidence" aar
       - uses: actions/upload-artifact@v4
         if: always()
         with:
