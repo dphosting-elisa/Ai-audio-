@@ -1,0 +1,47 @@
+{"relative_residual_db": -140.93934188357989, "max_abs_error": 1.1920928955078125e-07, "exact_samples": 10010443, "name": "authorized full recording (raw Float32)", "mode": "D", "frames": 13198080, "rate": 48000, "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406", "band_reduction_python": [-1.7580479383468628, -4.831772804260254, -4.625096797943115, -4.086565017700195, -3.2587890625], "max_band_difference_db": 2.6257324750034172e-06, "java_report": "frames=13198080 stftFrames=12890 quietFrames=1536 maxBlockFrames=288 profileBytes=12589056\nquiet_band_reductions_db=[-1.7580468086073648, -4.831771400105185, -4.6250960407747215, -4.08656484844259, -3.258786436767525]\nmode=D\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=86a029f6a02d773424ca8ed45d9f23f2a82ea030797680410bfe3d45bfff880c\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=27.550623126\nscratch_cleanup=PASS"}
+{"relative_residual_db": -136.2097889037981, "max_abs_error": 2.384185791015625e-07, "exact_samples": 5918248, "name": "authorized full recording (raw Float32)", "mode": "C", "frames": 13198080, "rate": 48000, "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406", "band_reduction_python": [-1.522011637687683, -3.89831280708313, -3.474700689315796, -3.1282119750976562, -2.6094274520874023], "max_band_difference_db": 3.1585359230312804e-06, "java_report": "Report[frames=13198080, stftFrames=12891, sampledFrames=3223, quietFrames=580, quietThreshold=0.0025543234683573245, maxBlockFrames=288, profileBytes=26415708]\nframes=13198080 stftFrames=12890 quietFrames=1536 maxBlockFrames=288 profileBytes=12589056\nquiet_band_reductions_db=[-1.5220102582380615, -3.8983125249487953, -3.47470167399282, -3.128208816561733, -2.60942801221496]\nmode=C\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=b70ee3046282541866397d314e9aacf921c2bf63083eb1043f3049c199c76f48\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=54.051356063\nscratch_cleanup=PASS"}
+{
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "results": [
+    {
+      "relative_residual_db": -140.93934188357989,
+      "max_abs_error": 1.1920928955078125e-07,
+      "exact_samples": 10010443,
+      "name": "authorized full recording (raw Float32)",
+      "mode": "D",
+      "frames": 13198080,
+      "rate": 48000,
+      "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406",
+      "band_reduction_python": [
+        -1.7580479383468628,
+        -4.831772804260254,
+        -4.625096797943115,
+        -4.086565017700195,
+        -3.2587890625
+      ],
+      "max_band_difference_db": 2.6257324750034172e-06,
+      "java_report": "frames=13198080 stftFrames=12890 quietFrames=1536 maxBlockFrames=288 profileBytes=12589056\nquiet_band_reductions_db=[-1.7580468086073648, -4.831771400105185, -4.6250960407747215, -4.08656484844259, -3.258786436767525]\nmode=D\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=86a029f6a02d773424ca8ed45d9f23f2a82ea030797680410bfe3d45bfff880c\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=27.550623126\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -136.2097889037981,
+      "max_abs_error": 2.384185791015625e-07,
+      "exact_samples": 5918248,
+      "name": "authorized full recording (raw Float32)",
+      "mode": "C",
+      "frames": 13198080,
+      "rate": 48000,
+      "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406",
+      "band_reduction_python": [
+        -1.522011637687683,
+        -3.89831280708313,
+        -3.474700689315796,
+        -3.1282119750976562,
+        -2.6094274520874023
+      ],
+      "max_band_difference_db": 3.1585359230312804e-06,
+      "java_report": "Report[frames=13198080, stftFrames=12891, sampledFrames=3223, quietFrames=580, quietThreshold=0.0025543234683573245, maxBlockFrames=288, profileBytes=26415708]\nframes=13198080 stftFrames=12890 quietFrames=1536 maxBlockFrames=288 profileBytes=12589056\nquiet_band_reductions_db=[-1.5220102582380615, -3.8983125249487953, -3.47470167399282, -3.128208816561733, -2.60942801221496]\nmode=C\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=b70ee3046282541866397d314e9aacf921c2bf63083eb1043f3049c199c76f48\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=54.051356063\nscratch_cleanup=PASS"
+    }
+  ]
+}
+DSR01 C/D direct numerical comparisons 2/2 PASS

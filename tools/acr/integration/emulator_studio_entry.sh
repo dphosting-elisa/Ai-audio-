@@ -10,7 +10,18 @@ timeout 240 "$manager" --sdk_root="$sdk" 'platform-tools' 'emulator' 'system-ima
 export ANDROID_USER_HOME="$RUNNER_TEMP/acr-integration-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/acr-integration-avds"
 mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
 echo no | "$(dirname "$manager")/avdmanager" create avd -n acr_integrated -k 'system-images;android-34;default;x86_64' -p "$ANDROID_AVD_HOME/acr_integrated.avd"
-"$emulator" -avd acr_integrated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on -cores 2 -memory 3072 -feature -Vulkan > "$evidence/emulator.log" 2>&1 &
+# Configure screen size before boot, not via a live SurfaceFlinger resize.
+python3 - "$ANDROID_AVD_HOME/acr_integrated.avd/config.ini" <<'PYCFG'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+keys={"hw.lcd.width":"720","hw.lcd.height":"1280","hw.lcd.density":"160","skin.name":"720x1280","skin.dynamic":"yes"}
+ls=p.read_text().splitlines()
+ls=[l for l in ls if l.split("=",1)[0].strip() not in keys]
+p.write_text("\n".join(ls+[f"{k}={v}" for k,v in keys.items()])+"\n")
+PYCFG
+"$emulator" -help-gpu > "$evidence/gpu-help.txt" 2>&1 || true
+"$emulator" -avd acr_integrated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -accel on -cores 2 -memory 3072 -feature -Vulkan > "$evidence/emulator.log" 2>&1 &
 pid=$!
 cleanup(){
   code=$?
@@ -27,13 +38,26 @@ for i in $(seq 1 120); do [[ "$(a shell getprop sys.boot_completed | tr -d '\r')
 [[ "$(a shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
 [[ "$(a shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 a shell input keyevent 82
-a shell wm size 1080x1920
-a shell wm density 240
+a shell wm size | tee "$evidence/display.txt"
+a shell wm density | tee -a "$evidence/display.txt"
+read -r screen_w screen_h < <(python3 - "$evidence/display.txt" <<'PYDISPLAY'
+import re,sys
+s=open(sys.argv[1]).read()
+m=re.findall(r"(?:Physical|Override) size:\s*(\d+)x(\d+)",s)
+assert m
+print(*m[-1])
+PYDISPLAY
+)
+[[ "$screen_w" -gt 0 && "$screen_h" -gt 0 ]]
+a shell dumpsys meminfo | head -30 > "$evidence/memory-before-launch.txt" || true
 a install "$apk"
 # Workbench must not be externally launchable; shell is neither owner UID nor instrumentation.
 (a shell am start -W -n "$app/com.sonicworks.studio.acr.WorkbenchActivity" > "$evidence/direct-launch.txt" 2>&1 || true)
 grep -Ei 'permission denial|not exported' "$evidence/direct-launch.txt"
-a shell am start -W -n "$app/com.sonicworks.studio.MainActivity"
+a shell am start -W -n "$app/com.sonicworks.studio.MainActivity" | tee "$evidence/main-launch.txt"
+grep -F "Status: ok" "$evidence/main-launch.txt"
+a shell pidof "$app" > "$evidence/main-pid.txt"
+a shell logcat -d -t 300 > "$evidence/guest-before-ui.txt" 2>&1 || true
 dump(){
   for i in $(seq 1 8); do
     if ! kill -0 "$pid" 2>/dev/null; then echo "Host emulator exited before UI evidence ($1)" | tee -a "$evidence/result.txt"; return 2; fi
@@ -59,7 +83,7 @@ found=0
 for i in $(seq 1 10);do
  dump studio
  if c="$(point studio 'Open ACR Workbench')";then a shell input tap $c;found=1;break;fi
- a shell input swipe 500 1460 500 620 450;sleep 1
+ a shell input swipe "$((screen_w/2))" "$((screen_h*4/5))" "$((screen_w/2))" "$((screen_h/3))" 450;sleep 1
 done
 [[ "$found" == 1 ]]
 sleep 2;dump workbench

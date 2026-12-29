@@ -1,0 +1,128 @@
+{"relative_residual_db": null, "max_abs_error": 0.0, "exact_samples": 288002, "name": "silence", "mode": "D", "frames": 144001, "rate": 48000, "input_sha": "46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571", "band_reduction_python": [null, null, null, null, null], "max_band_difference_db": 0.0, "java_report": "frames=144001 stftFrames=142 quietFrames=48 maxBlockFrames=142 profileBytes=393408\nquiet_band_reductions_db=[NaN, NaN, NaN, NaN, NaN]\nmode=D\ninput_sha256=46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571\noutput_sha256=46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.208812605\nscratch_cleanup=PASS"}
+{"relative_residual_db": -154.69841620404114, "max_abs_error": 5.391738389093348e-09, "exact_samples": 280818, "name": "edge impulses", "mode": "D", "frames": 144073, "rate": 48000, "input_sha": "3e5498ff8eb03db9badddca5e28025f74c9a387cfed6e3c7d738f4735ef4c078", "band_reduction_python": [null, null, null, null, null], "max_band_difference_db": 0.0, "java_report": "frames=144073 stftFrames=142 quietFrames=48 maxBlockFrames=142 profileBytes=393408\nquiet_band_reductions_db=[NaN, NaN, NaN, NaN, NaN]\nmode=D\ninput_sha256=3e5498ff8eb03db9badddca5e28025f74c9a387cfed6e3c7d738f4735ef4c078\noutput_sha256=c7caef74d653fcf92b7b5fd143b33b20ef1e53c12ef8c0d27db1cf32c08bdc6c\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.952693235\nscratch_cleanup=PASS"}
+{"relative_residual_db": -141.47363608480026, "max_abs_error": 4.470348358154297e-08, "exact_samples": 120873, "name": "nonaligned / block grid", "mode": "D", "frames": 132899, "rate": 44100, "input_sha": "a0484365eb720d1ca23fba5597e60506080560d2560502f2afdac756b2f9cb82", "band_reduction_python": [-5.2021284103393555, -9.151412963867188, -12.91237735748291, -12.895511627197266, -12.963757514953613], "max_band_difference_db": 2.825954968699307e-06, "java_report": "frames=132899 stftFrames=131 quietFrames=6 maxBlockFrames=131 profileBytes=49176\nquiet_band_reductions_db=[-5.202127830938363, -9.151413242505273, -12.912376401707998, -12.895508801242297, -12.963758143330455]\nmode=D\ninput_sha256=a0484365eb720d1ca23fba5597e60506080560d2560502f2afdac756b2f9cb82\noutput_sha256=a86d25db97fc7ff3b2c5a9a1594d1ecdfbc77cdda92b12ee52c666aac37100b5\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.009463315\nscratch_cleanup=PASS"}
+{"relative_residual_db": -140.90587730001738, "max_abs_error": 5.960464477539063e-08, "exact_samples": 286063, "name": "nonaligned / block grid", "mode": "D", "frames": 336017, "rate": 48000, "input_sha": "2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8", "band_reduction_python": [-5.274762153625488, -9.207438468933105, -12.811545372009277, -12.834587097167969, -12.742237091064453], "max_band_difference_db": 2.490394100718163e-06, "java_report": "frames=336017 stftFrames=330 quietFrames=29 maxBlockFrames=272 profileBytes=237684\nquiet_band_reductions_db=[-5.274761172406897, -9.207439053883522, -12.811547065454338, -12.834585508789209, -12.742234600670352]\nmode=D\ninput_sha256=2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8\noutput_sha256=b8b3bc7c78ae5fdf3a3f3d5cf451134658908271e240797ecfe5db9f44f681bd\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.258338297\nscratch_cleanup=PASS"}
+{"relative_residual_db": -136.74767640494227, "max_abs_error": 8.940696716308594e-08, "exact_samples": 166466, "name": "cross-block chain", "mode": "C", "frames": 336017, "rate": 48000, "input_sha": "2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8", "band_reduction_python": [-5.085923194885254, -8.486210823059082, -11.37221908569336, -11.250537872314453, -11.451292991638184], "max_band_difference_db": 3.437315351462189e-06, "java_report": "Report[frames=336017, stftFrames=331, sampledFrames=83, quietFrames=15, quietThreshold=1.1553827382158488E-4, maxBlockFrames=272, profileBytes=680268]\nframes=336017 stftFrames=330 quietFrames=29 maxBlockFrames=272 profileBytes=237684\nquiet_band_reductions_db=[-5.0859215499148505, -8.486209050247734, -11.372217234209767, -11.250541309629805, -11.451292791300434]\nmode=C\ninput_sha256=2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8\noutput_sha256=d5859e1f132b724e9414aa87c581cd27b0306b5e58fe6474c5f174edc13243c2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=3.41243058\nscratch_cleanup=PASS"}
+{"relative_residual_db": -140.74275946530418, "max_abs_error": 4.470348358154297e-08, "exact_samples": 244081, "name": "nonaligned / block grid", "mode": "D", "frames": 288009, "rate": 96000, "input_sha": "ef8f4607c8a2b7cc3b568089d8a0bbea04d18b5b8a6586c333f36df85f9d8bb8", "band_reduction_python": [-5.416501045227051, -8.461637496948242, -12.63902473449707, -12.83768081665039, -12.87232494354248], "max_band_difference_db": 1.4045522984673653e-06, "java_report": "frames=288009 stftFrames=283 quietFrames=12 maxBlockFrames=272 profileBytes=98352\nquiet_band_reductions_db=[-5.416501268605013, -8.46163695981462, -12.639024713832331, -12.837682221202689, -12.8723244016522]\nmode=D\ninput_sha256=ef8f4607c8a2b7cc3b568089d8a0bbea04d18b5b8a6586c333f36df85f9d8bb8\noutput_sha256=4e68dd857eb57dde7e4cc33166424f23de73394fcdcc563e99d5cc1a40ca14ce\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.426292148\nscratch_cleanup=PASS"}
+Synthetic source durations exceed original one-second edge exclusions.
+{
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "results": [
+    {
+      "relative_residual_db": null,
+      "max_abs_error": 0.0,
+      "exact_samples": 288002,
+      "name": "silence",
+      "mode": "D",
+      "frames": 144001,
+      "rate": 48000,
+      "input_sha": "46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571",
+      "band_reduction_python": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "max_band_difference_db": 0.0,
+      "java_report": "frames=144001 stftFrames=142 quietFrames=48 maxBlockFrames=142 profileBytes=393408\nquiet_band_reductions_db=[NaN, NaN, NaN, NaN, NaN]\nmode=D\ninput_sha256=46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571\noutput_sha256=46e70c05e32a1bee0b6629b25c788f59209c9ad37e81c232fa3d3d5eb5bfb571\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.208812605\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -154.69841620404114,
+      "max_abs_error": 5.391738389093348e-09,
+      "exact_samples": 280818,
+      "name": "edge impulses",
+      "mode": "D",
+      "frames": 144073,
+      "rate": 48000,
+      "input_sha": "3e5498ff8eb03db9badddca5e28025f74c9a387cfed6e3c7d738f4735ef4c078",
+      "band_reduction_python": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "max_band_difference_db": 0.0,
+      "java_report": "frames=144073 stftFrames=142 quietFrames=48 maxBlockFrames=142 profileBytes=393408\nquiet_band_reductions_db=[NaN, NaN, NaN, NaN, NaN]\nmode=D\ninput_sha256=3e5498ff8eb03db9badddca5e28025f74c9a387cfed6e3c7d738f4735ef4c078\noutput_sha256=c7caef74d653fcf92b7b5fd143b33b20ef1e53c12ef8c0d27db1cf32c08bdc6c\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.952693235\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -141.47363608480026,
+      "max_abs_error": 4.470348358154297e-08,
+      "exact_samples": 120873,
+      "name": "nonaligned / block grid",
+      "mode": "D",
+      "frames": 132899,
+      "rate": 44100,
+      "input_sha": "a0484365eb720d1ca23fba5597e60506080560d2560502f2afdac756b2f9cb82",
+      "band_reduction_python": [
+        -5.2021284103393555,
+        -9.151412963867188,
+        -12.91237735748291,
+        -12.895511627197266,
+        -12.963757514953613
+      ],
+      "max_band_difference_db": 2.825954968699307e-06,
+      "java_report": "frames=132899 stftFrames=131 quietFrames=6 maxBlockFrames=131 profileBytes=49176\nquiet_band_reductions_db=[-5.202127830938363, -9.151413242505273, -12.912376401707998, -12.895508801242297, -12.963758143330455]\nmode=D\ninput_sha256=a0484365eb720d1ca23fba5597e60506080560d2560502f2afdac756b2f9cb82\noutput_sha256=a86d25db97fc7ff3b2c5a9a1594d1ecdfbc77cdda92b12ee52c666aac37100b5\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.009463315\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -140.90587730001738,
+      "max_abs_error": 5.960464477539063e-08,
+      "exact_samples": 286063,
+      "name": "nonaligned / block grid",
+      "mode": "D",
+      "frames": 336017,
+      "rate": 48000,
+      "input_sha": "2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8",
+      "band_reduction_python": [
+        -5.274762153625488,
+        -9.207438468933105,
+        -12.811545372009277,
+        -12.834587097167969,
+        -12.742237091064453
+      ],
+      "max_band_difference_db": 2.490394100718163e-06,
+      "java_report": "frames=336017 stftFrames=330 quietFrames=29 maxBlockFrames=272 profileBytes=237684\nquiet_band_reductions_db=[-5.274761172406897, -9.207439053883522, -12.811547065454338, -12.834585508789209, -12.742234600670352]\nmode=D\ninput_sha256=2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8\noutput_sha256=b8b3bc7c78ae5fdf3a3f3d5cf451134658908271e240797ecfe5db9f44f681bd\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.258338297\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -136.74767640494227,
+      "max_abs_error": 8.940696716308594e-08,
+      "exact_samples": 166466,
+      "name": "cross-block chain",
+      "mode": "C",
+      "frames": 336017,
+      "rate": 48000,
+      "input_sha": "2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8",
+      "band_reduction_python": [
+        -5.085923194885254,
+        -8.486210823059082,
+        -11.37221908569336,
+        -11.250537872314453,
+        -11.451292991638184
+      ],
+      "max_band_difference_db": 3.437315351462189e-06,
+      "java_report": "Report[frames=336017, stftFrames=331, sampledFrames=83, quietFrames=15, quietThreshold=1.1553827382158488E-4, maxBlockFrames=272, profileBytes=680268]\nframes=336017 stftFrames=330 quietFrames=29 maxBlockFrames=272 profileBytes=237684\nquiet_band_reductions_db=[-5.0859215499148505, -8.486209050247734, -11.372217234209767, -11.250541309629805, -11.451292791300434]\nmode=C\ninput_sha256=2109aa5009ef524499de2cbb6dfefb62be8af95e6d05dad78c2eb95c115931b8\noutput_sha256=d5859e1f132b724e9414aa87c581cd27b0306b5e58fe6474c5f174edc13243c2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=3.41243058\nscratch_cleanup=PASS"
+    },
+    {
+      "relative_residual_db": -140.74275946530418,
+      "max_abs_error": 4.470348358154297e-08,
+      "exact_samples": 244081,
+      "name": "nonaligned / block grid",
+      "mode": "D",
+      "frames": 288009,
+      "rate": 96000,
+      "input_sha": "ef8f4607c8a2b7cc3b568089d8a0bbea04d18b5b8a6586c333f36df85f9d8bb8",
+      "band_reduction_python": [
+        -5.416501045227051,
+        -8.461637496948242,
+        -12.63902473449707,
+        -12.83768081665039,
+        -12.87232494354248
+      ],
+      "max_band_difference_db": 1.4045522984673653e-06,
+      "java_report": "frames=288009 stftFrames=283 quietFrames=12 maxBlockFrames=272 profileBytes=98352\nquiet_band_reductions_db=[-5.416501268605013, -8.46163695981462, -12.639024713832331, -12.837682221202689, -12.8723244016522]\nmode=D\ninput_sha256=ef8f4607c8a2b7cc3b568089d8a0bbea04d18b5b8a6586c333f36df85f9d8bb8\noutput_sha256=4e68dd857eb57dde7e4cc33166424f23de73394fcdcc563e99d5cc1a40ca14ce\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.426292148\nscratch_cleanup=PASS"
+    }
+  ]
+}
+DSR01 C/D direct numerical comparisons 6/6 PASS

@@ -60,6 +60,18 @@ jobs:
           mkdir -p /tmp/dsr-classes
           javac --release 17 -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01Reconstruction.java tools/dsr/port/Dsr01Cli.java
           OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr01.py /tmp/dsr-classes
+      - name: Historical DSR01 C and D cross-language reference
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        shell: bash
+        run: |
+          javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01Dehiss.java tools/dsr/port/Dsr01DehissCli.java
+          OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr01_dehiss.py /tmp/dsr-classes
+      - name: DSR01 private scratch candidate session
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        shell: bash
+        run: |
+          javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01ResearchSession.java tools/dsr/port/Dsr01SessionSmoke.java
+          java -Xmx128m -cp /tmp/dsr-classes com.sonicworks.studio.dsr.Dsr01SessionSmoke
       - name: Protected ACR boundary and source identity
         if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
         shell: bash
@@ -165,7 +177,7 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Reconstruction-Research4' || 'SonicWorks-Astra-Flexible-Audition1' }}
+          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Reconstruction-Research5' || 'SonicWorks-Astra-Flexible-Audition1' }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
