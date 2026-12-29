@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "SAF gate failure, line $LINENO status $rc" >&2' ERR
 apk="$1"; evidence="$2"; scope="${3:-both}"; mkdir -p "$evidence"
 [[ "$scope" == both || "$scope" == aar ]]
 sdk="${ANDROID_HOME:?}"; adb="$sdk/platform-tools/adb"; emulator="$sdk/emulator/emulator"; serial=emulator-5554
 app=com.sonicworks.studio.research
-[[ -z "$("$adb" devices | awk 'NR>1 && NF>=2 {print $1}')" ]] || exit 2
+"$adb" devices | tee "$evidence/initial-adb-devices.txt"
+[[ -z "$("$adb" devices | awk 'NR>1 && NF>=2 {print $1}')" ]] || { echo 'Runner must have no existing Android devices before this dedicated emulator gate' >&2; exit 2; }
 test -c /dev/kvm; if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
 timeout 240 "$manager" --sdk_root="$sdk" 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64'
@@ -311,10 +313,16 @@ wait_point aar-closed 'Refinement session closed; existing Studio source and res
 a pull '/sdcard/Download/SonicWorks-Refinement-Input - Refined research 24bit.wav' "$work/aar.wav"
 a pull '/sdcard/Download/SonicWorks-Refinement-Input - Refined research 24bit.flac' "$work/aar.flac"
 pull_verify_source SonicWorks-Refinement-Input.wav
-python3 - "$work/aar.wav" <<'PYWAV2'
-import wave,sys
+echo "AAR_PROVIDER_SOURCE_BYTE_PRESERVATION=PASS" | tee "$evidence/source-byte-result.txt"
+python3 - "$work/aar.wav" "$work/aar-python.pcm" <<'PYWAV2'
+import wave,sys,hashlib
 with wave.open(sys.argv[1],'rb') as w:
- assert (w.getnchannels(),w.getsampwidth(),w.getframerate(),w.getnframes())==(2,3,48000,240000)
+ actual=(w.getnchannels(),w.getsampwidth(),w.getframerate(),w.getnframes())
+ assert actual==(2,3,48000,240000),f"Unexpected WAV layout {actual}"
+ pcm=w.readframes(w.getnframes())
+ assert len(pcm)==240000*2*3
+ with open(sys.argv[2],"wb") as f:f.write(pcm)
+ print("Independent Python WAV PCM24 SHA256:",hashlib.sha256(pcm).hexdigest())
 PYWAV2
 # Record independently pulled bytes before any optional decoder invocation.
 sha256sum "$work/aar.wav" "$work/aar.flac" | tee "$evidence/aar-pulled-sha.txt"
@@ -327,11 +335,14 @@ assert report.count('Source PCM unchanged after export: PASS.')==2
 PYRECEIPT
 echo 'AAR_APP_RECEIPTS_AND_INDEPENDENT_PULL_SOURCE_PRESERVATION=PASS' | tee "$evidence/aar-stage-result.txt"
 if ! command -v ffmpeg >/dev/null;then echo 'Missing independent host ffmpeg';exit 2;fi
-ffmpeg -v error -i "$work/aar.wav" -f s24le -acodec pcm_s24le "$work/aar-wav.pcm"
-ffmpeg -v error -i "$work/aar.flac" -f s24le -acodec pcm_s24le "$work/aar-flac.pcm"
+ffmpeg -nostdin -v error -y -i "$work/aar.wav" -map 0:a:0 -f s24le -acodec pcm_s24le "$work/aar-wav.pcm"
+ffmpeg -nostdin -v error -y -i "$work/aar.flac" -map 0:a:0 -f s24le -acodec pcm_s24le "$work/aar-flac.pcm"
+sha256sum "$work/aar-python.pcm" "$work/aar-wav.pcm" "$work/aar-flac.pcm" | tee "$evidence/independent-decoded-hashes.txt"
+cmp "$work/aar-python.pcm" "$work/aar-wav.pcm"
 test "$(stat -c%s "$work/aar-wav.pcm")" = "$((240000*2*3))" || { echo "Unexpected decoded PCM byte count"; exit 2; }
 cmp "$work/aar-wav.pcm" "$work/aar-flac.pcm"
-test "$(digest "$work/aar-wav.pcm")" = c3b5358d89b9b44d9c97b5b1193a91a9a0140cc95da98a2641725c73c42c11f6
-if a shell run-as "$app" ls cache | grep -E '^refine-original-|^refine-candidate-|^dsr-workbench-private-';then echo 'Research scratch remains';exit 2;fi
+test "$(digest "$work/aar-wav.pcm")" = c3b5358d89b9b44d9c97b5b1193a91a9a0140cc95da98a2641725c73c42c11f6 || { echo "Independent PCM SHA differs from desktop anchor"; exit 2; }
+a shell run-as "$app" ls cache > "$evidence/final-cache-list.txt"
+if grep -E '^refine-original-|^refine-candidate-|^dsr-workbench-private-' "$evidence/final-cache-list.txt";then echo 'Research scratch remains';exit 2;fi
 printf 'AAR_PROVIDER_WAV_FLAC_PCM24_SOURCE_PRESERVATION=PASS\nsourceSha=%s\nwavSha=%s\nflacSha=%s\npcmSha=%s\n' "$(digest "$work/SonicWorks-Refinement-Input.wav")" "$(digest "$work/aar.wav")" "$(digest "$work/aar.flac")" "$(digest "$work/aar-wav.pcm")" | tee "$evidence/aar-provider-result.txt"
 rm -rf "$work"

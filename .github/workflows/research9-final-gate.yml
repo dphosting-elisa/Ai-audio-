@@ -1,0 +1,93 @@
+name: Research 9 final provider and unsigned packaging gate
+on:
+  push:
+    branches: ['research/research9-final-gate']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: research9-final-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  final-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require the exact app and native build sources from verified Research 9
+        run: |
+          git diff --exit-code 46d521826859a3e3ab3610981e724de0abaadfda HEAD -- app scripts build.gradle settings.gradle gradle.properties tools/acr tools/dsr tools/refinement
+          git log -1 --format=%H
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Install checksum-pinned Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          # Official endpoints only; independently pinned release checksum.
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Build checksum-pinned native MP3 encoder
+        shell: bash
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+          test -n "$manager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018/toolchains" ]]; then
+            "$manager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
+          fi
+          bash scripts/build-native-mp3.sh
+      - name: Build independent floating-point decoder
+        run: bash scripts/build-native-float-decoder.sh
+      - name: Build same Research 9 debug CI candidate
+        run: gradle --no-daemon assembleDebug --stacktrace
+      - name: Verify package, fresh emulator boundary and independent decoder availability
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.sonicworks.studio.research'"
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update && sudo apt-get install -y ffmpeg;fi
+          ffmpeg -version
+          "$ANDROID_HOME/platform-tools/adb" devices
+      - name: Actual provider delivery, independent decoded PCM and cleanup
+        run: bash tools/research/verification/saf_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/research9-final-saf" aar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research9-final-saf-evidence
+          path: ${{ runner.temp }}/research9-final-saf/
+          if-no-files-found: error
+      - name: Assemble non-debuggable unsigned research release (not installable)
+        run: |
+          gradle --no-daemon assembleRelease --stacktrace
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" > release-package.txt
+          grep -F "package: name='com.sonicworks.studio.research'" release-package.txt
+          ! grep -F application-debuggable release-package.txt
+          if "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk";then echo 'Unexpected signing'; exit 2;fi
+          sha256sum "$apk" > release-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SonicWorks-Research9-UNSIGNED-NOT-INSTALLABLE
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            release-package.txt
+            release-sha256.txt
+          if-no-files-found: error
