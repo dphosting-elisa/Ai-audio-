@@ -6,8 +6,8 @@ android {
         applicationId 'com.sonicworks.studio.astraflexible'
         minSdk 29
         targetSdk 34
-        versionCode 76
-        versionName '1.3.0-astra-reconstruction-research3'
+        versionCode 77
+        versionName '1.3.0-astra-reconstruction-research4'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

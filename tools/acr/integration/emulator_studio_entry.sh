@@ -10,9 +10,17 @@ timeout 240 "$manager" --sdk_root="$sdk" 'platform-tools' 'emulator' 'system-ima
 export ANDROID_USER_HOME="$RUNNER_TEMP/acr-integration-android-user" ANDROID_AVD_HOME="$RUNNER_TEMP/acr-integration-avds"
 mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
 echo no | "$(dirname "$manager")/avdmanager" create avd -n acr_integrated -k 'system-images;android-34;default;x86_64' -p "$ANDROID_AVD_HOME/acr_integrated.avd"
-"$emulator" -avd acr_integrated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on -cores 2 -memory 4096 > "$evidence/emulator.log" 2>&1 &
+"$emulator" -avd acr_integrated -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -accel on -cores 2 -memory 3072 -feature -Vulkan > "$evidence/emulator.log" 2>&1 &
 pid=$!
-trap '"$adb" -s "$serial" emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+cleanup(){
+  code=$?
+  set +e
+  timeout 15 "$adb" -s "$serial" logcat -d -t 1500 > "$evidence/guest-logcat.txt" 2>&1
+  timeout 10 "$adb" -s "$serial" emu kill >/dev/null 2>&1
+  kill "$pid" 2>/dev/null
+  exit "$code"
+}
+trap cleanup EXIT
 a(){ "$adb" -s "$serial" "$@"; }
 timeout 180 "$adb" -s "$serial" wait-for-device
 for i in $(seq 1 120); do [[ "$(a shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break; sleep 2; done
@@ -28,10 +36,11 @@ grep -Ei 'permission denial|not exported' "$evidence/direct-launch.txt"
 a shell am start -W -n "$app/com.sonicworks.studio.MainActivity"
 dump(){
   for i in $(seq 1 8); do
-    if a shell uiautomator dump /sdcard/studio-entry.xml >/dev/null 2>&1 && a pull /sdcard/studio-entry.xml "$evidence/$1.xml" >/dev/null 2>&1; then return; fi
+    if ! kill -0 "$pid" 2>/dev/null; then echo "Host emulator exited before UI evidence ($1)" | tee -a "$evidence/result.txt"; return 2; fi
+    if timeout 20 "$adb" -s "$serial" shell uiautomator dump /sdcard/studio-entry.xml >> "$evidence/ui-dump.log" 2>&1 && a pull /sdcard/studio-entry.xml "$evidence/$1.xml" >> "$evidence/ui-dump.log" 2>&1; then return; fi
     sleep 1
   done
-  return 2
+  echo "No UI dump: $1" | tee -a "$evidence/result.txt"; return 2
 }
 point(){
  python - "$evidence/$1.xml" "$2" <<'PY'
