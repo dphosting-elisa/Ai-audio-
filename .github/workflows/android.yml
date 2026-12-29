@@ -49,11 +49,26 @@ jobs:
           python3 -m venv /tmp/refinement-python
           /tmp/refinement-python/bin/pip install numpy==2.3.5 scipy==1.17.0
           mkdir -p /tmp/refinement-classes
-          javac --release 17 -d /tmp/refinement-classes app/src/main/java/com/sonicworks/studio/Refinement{Dsp,Recipes,Advisor}.java app/src/test/java/com/sonicworks/studio/RefinementSelfTest.java
+          javac --release 17 -d /tmp/refinement-classes app/src/main/java/com/sonicworks/studio/Refinement{Dsp,Recipes,Advisor,BroadAdvisor}.java app/src/test/java/com/sonicworks/studio/Refinement{SelfTest,BroadSelfTest}.java
           java -cp /tmp/refinement-classes com.sonicworks.studio.RefinementSelfTest
+          java -cp /tmp/refinement-classes com.sonicworks.studio.RefinementBroadSelfTest
           /tmp/refinement-python/bin/python tools/refinement/compare_oracle.py /tmp/refinement-classes
       - run: gradle --no-daemon testDebugUnitTest --stacktrace
       - run: gradle --no-daemon assembleDebug --stacktrace
+      - name: Record research APK identity
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        shell: bash
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" | tee refinement-apk-signing.txt
+          sha256sum "$apk" | tee -a refinement-apk-signing.txt
+          stat --format='APK size bytes: %s' "$apk" | tee -a refinement-apk-signing.txt
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        with:
+          name: refinement-build-identity
+          path: refinement-apk-signing.txt
+          if-no-files-found: error
       - name: Summarize Astra comparative JVM benchmark
         run: |
           python3 - <<'PY'
@@ -125,7 +140,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Refinement-Research1' || 'SonicWorks-Astra-Flexible-Audition1' }}
+          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Refinement-Research2' || 'SonicWorks-Astra-Flexible-Audition1' }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

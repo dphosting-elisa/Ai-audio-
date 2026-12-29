@@ -7,11 +7,20 @@ import static com.sonicworks.studio.AudioEngine.*;
 /** Application policy is deliberately separate from the exact reference processor. */
 final class RefinementSession {
     static final double CEILING_DB=-.10, MATCH_LU=.20;
-    record Proposal(RefinementDsp.Recipe recipe,boolean anchor,RefinementAdvisor.Advice analysis,String sourcePcm,String sourceFileSha) {
+    record Proposal(RefinementDsp.Recipe recipe,boolean anchor,RefinementAdvisor.Advice analysis,String sourcePcm,String sourceFileSha,
+                    RefinementBroadAdvisor.Advice broad,String selection) {
+        Proposal(RefinementDsp.Recipe recipe,boolean anchor,RefinementAdvisor.Advice analysis,String sourcePcm,String sourceFileSha){
+            this(recipe,anchor,analysis,sourcePcm,sourceFileSha,null,anchor?"Exact source-bound reference":"Research proposal");
+        }
+        Proposal trial(RefinementDsp.Recipe plan,String reason){
+            // Any edited/reference-seeded/creative trial loses anchor status and fixed gain.
+            var fresh=new RefinementDsp.Recipe(plan.name(),plan.eq(),plan.side(),0,0);
+            return new Proposal(fresh,false,analysis,sourcePcm,sourceFileSha,broad,reason);
+        }
         String describe(){
-            StringBuilder b=new StringBuilder("Adaptive Audio Refinement 0.1\nSource file SHA-256: "+sourceFileSha+"\nDecoded source PCM SHA-256: "+sourcePcm+"\n");
-            b.append(anchor?"Exact recording fingerprint matched; historical listening-approved static recipe. Not yet Android full-track parity.\n":"No reference fingerprint match. Advisory only, no automatic mastering decision.\n");
-            b.append(analysis.reason()).append("\nDistributed FFT windows: ").append(analysis.windows());
+            StringBuilder b=new StringBuilder("Adaptive Audio Refinement 0.2\nSource file SHA-256: "+sourceFileSha+"\nDecoded source PCM SHA-256: "+sourcePcm+"\n");
+            b.append(anchor?"Exact recording fingerprint matched; historical listening-approved static recipe. Not yet Android full-track parity.\n":"Not an exact reference route. Experimental plan, no automatic mastering decision.\n");
+            b.append("Plan selected: ").append(selection).append("\nIndependent narrow-band diagnostic (does not override the selected plan): ").append(analysis.reason()).append("\nDistributed FFT windows: ").append(analysis.windows());
             b.append("\nProposed route: ").append(recipe.name()).append("\nOrdered stereo EQ:");
             for(var f:recipe.eq())b.append(String.format(Locale.US,"\n%s %.0f Hz, Q %.8f, %+.2f dB",f.kind(),f.hz(),f.q(),f.db()));
             b.append("\nOrdered side EQ:");
@@ -22,6 +31,7 @@ final class RefinementSession {
                 var e=analysis.stereo().get(i);var s=analysis.spatial().get(i);
                 b.append(String.format(Locale.US,"\n%.0f Hz: stereo %d/%d %+4.1f dB; side %d/%d %+4.1f dB, S/M %+4.1f dB",e.hz(),e.votes(),e.active(),e.contrastDb(),s.votes(),s.active(),s.contrastDb(),s.sideMidDb()));
             }
+            if(broad!=null)b.append("\n\n").append(broad.describe());
             return b.toString();
         }
     }
@@ -32,8 +42,12 @@ final class RefinementSession {
         String pcm=PcmFingerprint.sha256(source);
         var anchor=RefinementRecipes.find(rawHash,source.rate(),source.channels());
         var advice=RefinementAdvisor.analyse(source.pcm(),source.rate());
+        var broad=RefinementBroadAdvisor.analyse(source.pcm(),source.rate());
         if(!pcm.equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM changed during analysis.");
-        return new Proposal(anchor==null?advice.recipe():anchor,anchor!=null,advice,pcm,rawHash);
+        if(anchor!=null)return new Proposal(anchor,true,advice,pcm,rawHash,broad,"Exact source-bound reference");
+        if(!advice.recipe().bypass())return new Proposal(advice.recipe(),false,advice,pcm,rawHash,broad,"Narrow contrast trial; explicit audition required");
+        if(!broad.tonal().bypass())return new Proposal(broad.tonal(),false,advice,pcm,rawHash,broad,"Broad tonal trial; explicit audition required");
+        return new Proposal(advice.recipe(),false,advice,pcm,rawHash,broad,"Bypass — no supported automatic proposal");
     }
     static Result render(Audio source,Proposal p)throws IOException{
         if(!p.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM no longer matches proposal.");

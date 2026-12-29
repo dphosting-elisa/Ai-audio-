@@ -1,0 +1,136 @@
+{
+  "source_lufs": -16.207605779375,
+  "common_attenuation_db": 0.0,
+  "routes": {
+    "O": {
+      "raw_hash": "18c1ce46044d63b0f473d51b032761d75e34326de08b365be30a34b6d1e622b7",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.207605779375,
+      "constant_final_gain_db": 0.0,
+      "matched_peak_ACR_estimate_db": -3.803995868735,
+      "ffmpeg_lra_estimate_LU": 5.5,
+      "ffmpeg_true_peak_estimate_before_match_db": -3.8,
+      "correlation": 0.7607549032636601,
+      "mono_loss_db": -0.5538345458459573,
+      "side_mid_db": -8.664182996172485
+    },
+    "R": {
+      "raw_hash": "86d5bd2003f85c1b095f3fa2784a69dbe60397f3d3cc2593332fc3861ea754c2",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.213285241813,
+      "constant_final_gain_db": 0.0056794624379996606,
+      "matched_peak_ACR_estimate_db": -3.6314394008680004,
+      "ffmpeg_lra_estimate_LU": 5.4,
+      "ffmpeg_true_peak_estimate_before_match_db": -3.6,
+      "correlation": 0.6887493673538704,
+      "mono_loss_db": -0.7353446654702002,
+      "side_mid_db": -7.34007471997236
+    },
+    "I": {
+      "raw_hash": "16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.207605779375,
+      "constant_final_gain_db": 0.0,
+      "matched_peak_ACR_estimate_db": -4.685644681086,
+      "ffmpeg_lra_estimate_LU": 5.4,
+      "ffmpeg_true_peak_estimate_before_match_db": -4.7,
+      "correlation": 0.764221211500574,
+      "mono_loss_db": -0.545250255427785,
+      "side_mid_db": -8.736407276285117
+    },
+    "K": {
+      "raw_hash": "10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.207605779375,
+      "constant_final_gain_db": 0.0,
+      "matched_peak_ACR_estimate_db": -4.950284571365,
+      "ffmpeg_lra_estimate_LU": 5.2,
+      "ffmpeg_true_peak_estimate_before_match_db": -5.0,
+      "correlation": 0.7713751462301675,
+      "mono_loss_db": -0.5276139352648629,
+      "side_mid_db": -8.888203125372208
+    },
+    "R-I": {
+      "raw_hash": "db4ac928728f88813b54574d3516639eeaa51eb878fb14ee4399c4dd4ef62c01",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.213285241813,
+      "constant_final_gain_db": 0.0056794624379996606,
+      "matched_peak_ACR_estimate_db": -4.907535575702,
+      "ffmpeg_lra_estimate_LU": 5.3,
+      "ffmpeg_true_peak_estimate_before_match_db": -4.9,
+      "correlation": 0.6925628218033296,
+      "mono_loss_db": -0.7254829138759962,
+      "side_mid_db": -7.403781321731361
+    },
+    "R-K": {
+      "raw_hash": "4f0d7022f7bdf5cd418afbc10e1e7cb5433347e8f8f345cd4e4d32462d8eaf1e",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.213285241813,
+      "constant_final_gain_db": 0.0056794624379996606,
+      "matched_peak_ACR_estimate_db": -5.577623405645,
+      "ffmpeg_lra_estimate_LU": 5.1,
+      "ffmpeg_true_peak_estimate_before_match_db": -5.6,
+      "correlation": 0.7007770471635495,
+      "mono_loss_db": -0.7043675665701694,
+      "side_mid_db": -7.542906912821973
+    },
+    "I-R": {
+      "raw_hash": "a88906715efc7aa415f639570b1e9f2a54ccc18bb458424ec9f350a0f893dede",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.22332359211,
+      "constant_final_gain_db": 0.01571781273499795,
+      "matched_peak_ACR_estimate_db": -4.8637230396580025,
+      "ffmpeg_lra_estimate_LU": 5.3,
+      "ffmpeg_true_peak_estimate_before_match_db": -4.9,
+      "correlation": 0.6923765217758237,
+      "mono_loss_db": -0.7259723690887464,
+      "side_mid_db": -7.400600752769107
+    },
+    "K-R": {
+      "raw_hash": "1b0633d29fd698dfd2776793aa8412cbd9ccde01198a900ff5b65c63984b11ab",
+      "frames": 13198080,
+      "acr_meter_lufs_before_final_match": -16.239875666151,
+      "constant_final_gain_db": 0.03226988677599962,
+      "matched_peak_ACR_estimate_db": -5.535917633187,
+      "ffmpeg_lra_estimate_LU": 5.1,
+      "ffmpeg_true_peak_estimate_before_match_db": -5.6,
+      "correlation": 0.7005518132708243,
+      "mono_loss_db": -0.7049598329066052,
+      "side_mid_db": -7.538952551248794
+    }
+  },
+  "order_differences": {
+    "Valve I": {
+      "rms_relative_percent": 1.065604972569841,
+      "relative_residual_db": -39.448075231294474,
+      "max_abs_fs": 0.03469036503245754,
+      "matched_waveform_similarity": 0.9999432401075589,
+      "band_relative_residual_db": {
+        "20-100": -50.56002568189383,
+        "100-200": -46.857874262690444,
+        "200-500": -41.64128480291421,
+        "500-1200": -39.43950138291771,
+        "1200-4000": -35.53060083229934,
+        "4000-8000": -34.83322380378433,
+        "8000-16000": -35.927239654416915,
+        "16000-24001": -33.492413514789135
+      }
+    },
+    "Hybrid Tape K": {
+      "rms_relative_percent": 1.2910715029956694,
+      "relative_residual_db": -37.780994093532414,
+      "max_abs_fs": 0.03892814289839286,
+      "matched_waveform_similarity": 0.9999167188850212,
+      "band_relative_residual_db": {
+        "20-100": -52.25616609950981,
+        "100-200": -45.66139072091519,
+        "200-500": -40.60401416945871,
+        "500-1200": -38.09209190759165,
+        "1200-4000": -33.84960336487929,
+        "4000-8000": -32.41700126028516,
+        "8000-16000": -32.8801390210135,
+        "16000-24001": -29.363653990656033
+      }
+    }
+  }
+}

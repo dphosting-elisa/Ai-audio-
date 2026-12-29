@@ -24,11 +24,11 @@ final class RefinementDialog {
     private final AudioEngine.Audio source;
     private final String rawHash,name;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private AlertDialog dialog;
+    private AlertDialog dialog,planDialog;
     private TextView status,report,time;
-    private Button generate,original,refined,play,wav,flac,close;
+    private Button selectPlan,generate,original,refined,play,wav,flac,close;
     private SeekBar seek;
-    private RefinementSession.Proposal proposal;
+    private RefinementSession.Proposal baseProposal,proposal;
     private RefinementSession.Result result;
     private File a,b;
     private MediaPlayer player;
@@ -45,6 +45,7 @@ final class RefinementDialog {
     void show(){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(15),dp(12),dp(15),dp(12));root.setBackground(StudioSkin.backdrop());
         root.addView(label(name+" • recording-specific research",16));status=label("Analysing original…",14);root.addView(status);
+        selectPlan=button(root,"Choose or edit refinement plan",this::choosePlan);
         generate=button(root,"Generate matched audition",this::render);
         original=button(root,"Original",()->select(false));refined=button(root,"Refined",()->select(true));
         seek=new SeekBar(activity);seek.setMax(1000);root.addView(seek);time=label("00:00 / 00:00",13);root.addView(time);
@@ -58,11 +59,11 @@ final class RefinementDialog {
         close=button(root,"Close audition",this::closeRequested);
         report=label("Dynamic EQ off. No changes to your original recording.",13);report.setTextIsSelectable(true);root.addView(report);
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);
-        dialog=new AlertDialog.Builder(activity).setTitle("Adaptive Audio Refinement 0.1").setView(scroll).create();
+        dialog=new AlertDialog.Builder(activity).setTitle("Adaptive Audio Refinement 0.2").setView(scroll).create();
         dialog.setCancelable(false);dialog.setCanceledOnTouchOutside(false);dialog.show();refresh();
         launch("Analysing original…",()->{
             var p=RefinementSession.propose(source,rawHash);
-            ui(()->{proposal=p;report.setText(p.describe());status.setText(p.recipe().bypass()?"No justified correction — original retained.":(p.anchor()?"Reference recipe ready.":"Conservative proposal ready; audition before deciding."));});
+            ui(()->{baseProposal=p;applyPlan(p);});
         });
     }
     private interface Job {void run()throws Exception;}
@@ -80,6 +81,85 @@ final class RefinementDialog {
                 activity.runOnUiThread(()->{working=false;exporting=false;if(stopped){finishClose();}else refresh();});
             }
         });}catch(RuntimeException e){working=false;exporting=false;status.setText("Cannot start refinement.");refresh();}
+    }
+    private void applyPlan(RefinementSession.Proposal p){
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;position=0;refinedSelected=false;
+        proposal=p;report.setText(p.describe());
+        status.setText(p.recipe().bypass()?"Original retained. Choose another research plan if desired.":p.anchor()?"Exact reference ready. Generate a matched audition.":"Experimental plan selected. Generate an audition before deciding.");
+        refresh();
+    }
+    private void choosePlan(){
+        if(stopped||working||picker||baseProposal==null)return;
+        pause();final var base=baseProposal;var options=new java.util.ArrayList<String>();var plans=new java.util.ArrayList<RefinementSession.Proposal>();
+        if(base.anchor()){options.add("Exact listening-approved reference");plans.add(base);}
+        if(!base.analysis().recipe().bypass()){options.add("Narrow corrective trial");plans.add(base.trial(base.analysis().recipe(),"Narrow corrective trial"));}
+        var broad=base.broad();
+        if(broad!=null){
+            if(!broad.tonal().bypass()){options.add("Broad tonal clarity trial");plans.add(base.trial(broad.tonal(),"Broad tonal trial — persistent contrast"));}
+            addSpatial(options,plans,base,broad.openPresence(),"Open presence (creative trial)");
+            addSpatial(options,plans,base,broad.focusPresence(),"Focus presence (creative trial)");
+            addSpatial(options,plans,base,broad.focusBass(),"Center low bass (creative trial)");
+        }
+        options.add("Edit custom EQ and side filters…");plans.add(null);
+        options.add("Original only — bypass");plans.add(base.trial(new RefinementDsp.Recipe("Bypass",java.util.List.of(),java.util.List.of(),0,0),"Explicit bypass"));
+        planDialog=new AlertDialog.Builder(activity).setTitle("Choose refinement plan").setItems(options.toArray(new String[0]),(d,index)->{
+            var chosen=plans.get(index);if(chosen==null)editPlan();else applyPlan(chosen);
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private static void addSpatial(java.util.List<String> labels,java.util.List<RefinementSession.Proposal> plans,
+                                   RefinementSession.Proposal base,RefinementDsp.Filter side,String intent){
+        if(side==null)return;
+        // Explicit creative choice; any available broad tonal reduction is a separate, disclosed option.
+        labels.add(intent+" • side only");
+        plans.add(base.trial(new RefinementDsp.Recipe(intent,java.util.List.of(),java.util.List.of(side),0,0),intent+" — only side EQ"));
+        if(!base.broad().tonal().bypass()){
+            labels.add("Broad tone + "+intent.toLowerCase(Locale.ROOT));plans.add(base.trial(new RefinementDsp.Recipe("Broad tone + "+intent,base.broad().tonal().eq(),java.util.List.of(side),0,0),"Broad tone + "+intent+" — explicit combination"));
+        }
+    }
+    private record FilterEditor(Spinner kind,EditText hz,EditText q,EditText gain) {}
+    private EditText numberField(String hint,String value,boolean signed){
+        EditText field=new EditText(activity);field.setSingleLine(true);field.setHint(hint);field.setText(value);
+        field.setTextColor(0xffedf4ff);field.setHintTextColor(0xffaebed0);field.setTextSize(13);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL|(signed?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));return field;
+    }
+    private FilterEditor filterRow(LinearLayout root,String title,RefinementDsp.Filter existing){
+        root.addView(label(title,13));LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);
+        Spinner kind=new Spinner(activity);String[] types={"Off","Peak","Low shelf"};ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,types);kind.setAdapter(adapter);
+        kind.setSelection(existing==null?0:existing.kind()==RefinementDsp.Kind.PEAK?1:2);
+        kind.setContentDescription(title+" filter type");
+        EditText hz=numberField("Hz",existing==null?"":String.format(Locale.US,"%.2f",existing.hz()),false),q=numberField("Q",existing==null?"":String.format(Locale.US,"%.9f",existing.q()),false),gain=numberField("dB",existing==null?"":String.format(Locale.US,"%.3f",existing.db()),true);
+        hz.setContentDescription(title+" frequency Hz");q.setContentDescription(title+" Q");gain.setContentDescription(title+" gain dB");
+        row.addView(kind,new LinearLayout.LayoutParams(0,dp(48),1.45f));
+        for(EditText f:new EditText[]{hz,q,gain})row.addView(f,new LinearLayout.LayoutParams(0,dp(48),1));
+        root.addView(row);return new FilterEditor(kind,hz,q,gain);
+    }
+    private static double value(EditText field){return Double.parseDouble(field.getText().toString().trim().replace(',','.'));}
+    private java.util.List<RefinementDsp.Filter> readFilters(java.util.List<FilterEditor> editors){
+        var result=new java.util.ArrayList<RefinementDsp.Filter>();
+        for(FilterEditor e:editors){
+            int k=e.kind().getSelectedItemPosition();if(k==0)continue;
+            double hz=value(e.hz()),q=value(e.q()),gain=value(e.gain());
+            if(!Double.isFinite(hz)||hz<20||hz>=source.rate()*.5||!Double.isFinite(q)||q<.1||q>20||!Double.isFinite(gain)||Math.abs(gain)>3)
+                throw new IllegalArgumentException("Use 20 Hz to source Nyquist, Q 0.1–20, gain −3 to +3 dB; disable unused rows.");
+            if(gain!=0)result.add(new RefinementDsp.Filter(k==1?RefinementDsp.Kind.PEAK:RefinementDsp.Kind.LOW,hz,q,gain));
+        }
+        return java.util.List.copyOf(result);
+    }
+    private void editPlan(){
+        if(stopped||working||picker||proposal==null)return;
+        final var seed=proposal.recipe();
+        LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(12),dp(8),dp(12),dp(12));root.setBackground(StudioSkin.backdrop());
+        root.addView(label("Edit an ordered research plan. This is not an exact reference reproduction. Loudness compensation will be remeasured; no limiter.",13));
+        root.addView(label("Type / Frequency (Hz) / Q / Gain (dB)",12));
+        var stereo=new java.util.ArrayList<FilterEditor>();var sides=new java.util.ArrayList<FilterEditor>();
+        for(int i=0;i<4;i++)stereo.add(filterRow(root,"Stereo EQ "+(i+1),i<seed.eq().size()?seed.eq().get(i):null));
+        for(int i=0;i<3;i++)sides.add(filterRow(root,"Side EQ "+(i+1),i<seed.side().size()?seed.side().get(i):null));
+        ScrollView scroll=new ScrollView(activity);scroll.addView(root);
+        AlertDialog d=new AlertDialog.Builder(activity).setTitle("Custom refinement filters").setView(scroll).setPositiveButton("Use plan",null).setNegativeButton("Cancel",null).create();
+        planDialog=d;d.show();d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{var eq=readFilters(stereo);var side=readFilters(sides);var custom=new RefinementDsp.Recipe("Custom recording-specific trial",eq,side,0,0);applyPlan(baseProposal.trial(custom,"Manually edited plan; unvalidated, measured loudness matching"));d.dismiss();}
+            catch(RuntimeException e){Toast.makeText(activity,"Invalid filter: "+(e.getMessage()==null?"check frequency, Q and gain":e.getMessage()),Toast.LENGTH_LONG).show();}
+        });
     }
     private void render(){
         if(working||proposal==null||proposal.recipe().bypass()||result!=null)return;
@@ -143,6 +223,7 @@ final class RefinementDialog {
     private void refresh(){
         if(dialog==null||stopped)return;
         boolean ready=result!=null&&!working&&!picker;
+        selectPlan.setEnabled(!working&&!picker&&baseProposal!=null);
         generate.setEnabled(!working&&!picker&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
         original.setEnabled(ready);refined.setEnabled(ready);play.setEnabled(ready);seek.setEnabled(ready);
         original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ Refined":"Refined");
@@ -160,7 +241,8 @@ final class RefinementDialog {
         else finishClose();
     }
     private void finishClose(){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;proposal=null;
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;proposal=null;baseProposal=null;
+        if(planDialog!=null&&planDialog.isShowing())planDialog.dismiss();planDialog=null;
         if(dialog!=null&&dialog.isShowing())dialog.dismiss();
         if(!destroyed&&!hostClosed){hostClosed=true;host.closed();}
     }

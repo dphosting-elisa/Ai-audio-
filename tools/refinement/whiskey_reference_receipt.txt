@@ -1,0 +1,57 @@
+Exact original WAV SHA-256: 731ac9578db87e8f9fda648ef36188a6d10a96e4c459e78b7db877674dec23e5
+Java F64 SHA-256=7ca3c12ed4d335ea2cfbeaa2dc486d3db26cf66d556df76dd43fb193d4fb9e96
+Java F32 SHA-256=396b984a57cfd14b342294f232cb4efda54f03d6adcaf8bea27e7d71341efea9
+Source Studio PCM SHA-256=f408264ad50d874bba0d443fc044a9401ccd5b175a2a0783a50421a431d5a23f
+frames=11756160 rate=48000 channels=2 sourcePreservation=PASS
+Java streamed DSP + hashing seconds=0.825
+Python F64 SHA-256=7ca3c12ed4d335ea2cfbeaa2dc486d3db26cf66d556df76dd43fb193d4fb9e96
+Python F32 SHA-256=396b984a57cfd14b342294f232cb4efda54f03d6adcaf8bea27e7d71341efea9
+Source unchanged. PASS
+Adaptive Audio Refinement 0.1
+Source file SHA-256: 731ac9578db87e8f9fda648ef36188a6d10a96e4c459e78b7db877674dec23e5
+Decoded source PCM SHA-256: f408264ad50d874bba0d443fc044a9401ccd5b175a2a0783a50421a431d5a23f
+Exact recording fingerprint matched; historical listening-approved static recipe. Not yet Android full-track parity.
+No sufficiently supported local spectral excess. No correction proposed.
+Distributed FFT windows: 128
+Proposed route: Whiskey's My Friend
+Ordered stereo EQ:
+PEAK 500 Hz, Q 0.85000000, -1.40 dB
+PEAK 280 Hz, Q 1.05000000, -0.70 dB
+PEAK 2500 Hz, Q 0.80000000, +0.70 dB
+Ordered side EQ:
+PEAK 1600 Hz, Q 1.00000000, +0.80 dB
+Reference gains: pre +0.000 dB, post +0.500 dB. Dynamic EQ OFF.
+Band evidence (eligible / votes, adjacent contrast, side/mid); not instrument or vocal recognition:
+160 Hz: stereo 7/33 +0.2 dB; side 0/33 +3.4 dB, S/M -8.7 dB
+200 Hz: stereo 20/64 +2.1 dB; side 2/64 +1.1 dB, S/M -10.1 dB
+250 Hz: stereo 13/64 +0.6 dB; side 3/64 -0.3 dB, S/M -9.3 dB
+315 Hz: stereo 21/83 +1.5 dB; side 4/83 +3.1 dB, S/M -6.5 dB
+400 Hz: stereo 8/70 +0.1 dB; side 0/70 -1.7 dB, S/M -9.4 dB
+500 Hz: stereo 15/74 +1.5 dB; side 3/74 +2.2 dB, S/M -8.0 dB
+630 Hz: stereo 21/60 +2.5 dB; side 0/60 +1.7 dB, S/M -8.5 dB
+800 Hz: stereo 7/49 -0.2 dB; side 0/49 -0.5 dB, S/M -9.0 dB
+1000 Hz: stereo 12/37 +2.3 dB; side 1/37 +1.2 dB, S/M -8.8 dB
+1250 Hz: stereo 6/21 +2.4 dB; side 0/21 +1.3 dB, S/M -8.1 dB
+1600 Hz: stereo 3/15 +1.6 dB; side 0/15 +1.6 dB, S/M -5.4 dB
+2000 Hz: stereo 4/11 +2.4 dB; side 1/11 +2.8 dB, S/M -2.5 dB
+2500 Hz: stereo 0/9 +0.4 dB; side 0/9 +0.6 dB, S/M -4.7 dB
+3150 Hz: stereo 1/7 +2.9 dB; side 0/7 +3.0 dB, S/M -9.4 dB
+4000 Hz: stereo 0/6 +1.8 dB; side 0/6 -0.2 dB, S/M -15.3 dB
+5000 Hz: stereo 0/8 -1.6 dB; side 0/8 -2.0 dB, S/M -12.7 dB
+6300 Hz: stereo 0/13 +1.3 dB; side 0/13 +0.8 dB, S/M -12.1 dB
+
+Full-track render: 11756160 frames / 48000 Hz / stereo. Float64 filter and gain → Float32 Studio boundary.
+Source unchanged: PASS. Output PCM SHA-256: b0d1ed7faba752d093936505e6491f22df19868f7c8ce42d5239c7414b1a0676
+Additional measured gain +0.000000 dB
+Integrated loudness source -15.239, refined -15.218 LUFS (delta 0.021 LU)
+Independent 4x peak estimate source -3.860, refined -3.491 dBTP
+Correlation 0.8226 → 0.8210
+Mono fold-down energy -0.429 → -0.432 dB
+L/R balance +1.424 → +1.391 dB
+LRA 4.32 → 4.44 LU (estimate)
+Audition only: original +0.000 dB, refined -0.021 dB (shared headroom +0.000 dB). No limiter.
+Export: eligible for existing verified 24-bit export
+Technical gates are not a listening-quality assessment. No mastering/restoration/ACR/DSR handoff.
+WAV 24-bit readback PASS: 70,537,004 bytes, -15.217925 LUFS, -3.491174 dBTP estimate; decoded PCM SHA-256 5d1853a5ab9836cfd5c481ef8c35281e84bffa0a1d1cd333445da9628481dbad
+FLAC 24-bit readback PASS: 70,672,600 bytes, -15.217925 LUFS, -3.491174 dBTP estimate; decoded PCM SHA-256 5d1853a5ab9836cfd5c481ef8c35281e84bffa0a1d1cd333445da9628481dbad
+Reference actual-source desktop app boundary PASS; render + WAV/FLAC delivery checks 14.680 s, source/candidate identities unchanged; scratch deleted.
