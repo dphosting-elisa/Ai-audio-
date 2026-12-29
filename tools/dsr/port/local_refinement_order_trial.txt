@@ -1,0 +1,28 @@
+progress=Importing read-only WAV snapshot
+sourceWavSha256=476a3b3b0a99048079aef228efe6ceb944d81bc7cace99879725750bc75127f7
+sourceRawSha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406
+frames=13198080
+rate=48000
+recipe=One Step Closer
+progress=R on exact original
+progress=C on exact original
+progress=C after R
+progress=R after C; fixed same recipe, research only
+progress=Common gain-only matched plan for O/R/C/RC/CR
+referenceLufs=-16.1673407422929
+commonGainDb=0.0
+route=O rawSha=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406 beforeLufs=-16.167340742 gainDb=0.000000000 matchedLufs=-16.167340742 peakEstimateDb=-3.804023393 correlation=0.760754903 monoLossDb=-0.553834546 sideMidDb=-8.664182996 crestDb=15.123322529
+route=R rawSha=db3d155503b7cea8cde052bf0cb859b1af4859aa4ff7d5b4516c9347a91a1512 beforeLufs=-16.172552292 gainDb=0.005211549 matchedLufs=-16.167340742 peakEstimateDb=-3.633077655 correlation=0.688749367 monoLossDb=-0.735344665 sideMidDb=-7.340074720 crestDb=15.681049074
+route=C rawSha=b70ee3046282541866397d314e9aacf921c2bf63083eb1043f3049c199c76f48 beforeLufs=-16.345043390 gainDb=0.177702648 matchedLufs=-16.167340742 peakEstimateDb=-3.596523617 correlation=0.764403258 monoLossDb=-0.544829045 sideMidDb=-8.739978543 crestDb=15.250417930
+route=R-C rawSha=ca649a4f52debce5cd627cfb9f39dfc11569de83e456e977bfe82cea7dd68aef beforeLufs=-16.355070428 gainDb=0.187729686 matchedLufs=-16.167340742 peakEstimateDb=-3.473296286 correlation=0.693805346 monoLossDb=-0.722342265 sideMidDb=-7.424236870 crestDb=15.809693786
+route=C-R rawSha=50b60c03bf99164760f0ce00ed89dda0d0a16c98a0a648a422ecd4a37820804a beforeLufs=-16.372923421 gainDb=0.205582679 matchedLufs=-16.167340742 peakEstimateDb=-3.464421385 correlation=0.694247203 monoLossDb=-0.721211502 sideMidDb=-7.431621729 crestDb=15.808396571
+relativeTo=R-C compared=C-R residualDb=-44.911763455 rmsRelativePercent=0.568083045 maxAbsFS=0.009255610 waveformSimilarity=0.999984434065
+relativeTo=O compared=R residualDb=-16.801629662 rmsRelativePercent=14.451686002 maxAbsFS=0.118047923 waveformSimilarity=0.990298226915
+relativeTo=O compared=C residualDb=-26.910721382 rmsRelativePercent=4.512985425 maxAbsFS=0.103994757 waveformSimilarity=0.999033876772
+relativeTo=R compared=R-C residualDb=-26.663525042 rmsRelativePercent=4.643267967 maxAbsFS=0.107419729 waveformSimilarity=0.998969835519
+relativeTo=C compared=C-R residualDb=-16.853526171 rmsRelativePercent=14.365597414 maxAbsFS=0.121507958 waveformSimilarity=0.990406527130
+sourcePreservation=PASS
+matchedPlan=PASS
+subjectiveApproval=false
+productionApproved=false
+scratchCleanup=PASS
