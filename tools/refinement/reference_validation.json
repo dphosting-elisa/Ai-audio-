@@ -1,0 +1,186 @@
+{
+  "Whiskey's My Friend": {
+    "static_reference_relative_residual_dB": -145.4918975830078,
+    "baseline": {
+      "LUFS": -15.2,
+      "LRA": 4.7,
+      "dBTP": -3.5
+    },
+    "dynamic": {
+      "LUFS": -15.2,
+      "LRA": 4.8,
+      "dBTP": -3.4
+    },
+    "baseline_stereo": {
+      "corr": 0.820985928496845,
+      "mono_loss_dB": -0.4321521818637848
+    },
+    "dynamic_stereo": {
+      "corr": 0.8210142097607475,
+      "mono_loss_dB": -0.43190053940705386
+    },
+    "dynamic_control": {
+      "bypassed": false,
+      "frequency_Hz": 800,
+      "q": 1.25,
+      "threshold_ratio_dB": -4.566460132713889,
+      "spread_dB": 5.228505891699793,
+      "peak_control_reduction_dB": 1.4995358449461245,
+      "mean_control_reduction_dB": 0.11913254201584887,
+      "fraction_above_0_25dB": 0.15792724835320376,
+      "fraction_above_0_5dB": 0.09160099896564865,
+      "attack_ms": 30,
+      "release_ms": 140,
+      "cap_dB": 1.5
+    },
+    "makeup_dB": 0.10000000000000142,
+    "dynamic_residual_relative_dB": -32.80584559895397,
+    "checks": {
+      "same_frames": true,
+      "finite": true,
+      "true_peak_below_0": true,
+      "loudness_delta_le_0.2": true,
+      "lra_delta_le_0.5": true,
+      "mono_loss_delta_le_0.15": true,
+      "static_reference_residual_le_minus_55dB": true
+    }
+  },
+  "Still Here": {
+    "static_reference_relative_residual_dB": -142.68142700195312,
+    "baseline": {
+      "LUFS": -15.5,
+      "LRA": 7.9,
+      "dBTP": -3.0
+    },
+    "dynamic": {
+      "LUFS": -15.5,
+      "LRA": 8.0,
+      "dBTP": -3.0
+    },
+    "baseline_stereo": {
+      "corr": 0.8207288692050121,
+      "mono_loss_dB": -0.40801745653152466
+    },
+    "dynamic_stereo": {
+      "corr": 0.8210432339004549,
+      "mono_loss_dB": -0.40726677687551416
+    },
+    "dynamic_control": {
+      "bypassed": false,
+      "frequency_Hz": 400,
+      "q": 1.25,
+      "threshold_ratio_dB": -2.747614051556881,
+      "spread_dB": 4.812151687138893,
+      "peak_control_reduction_dB": 1.1515734830839568,
+      "mean_control_reduction_dB": 0.052355205964519314,
+      "fraction_above_0_25dB": 0.07572776192946058,
+      "fraction_above_0_5dB": 0.023235897055917804,
+      "attack_ms": 30,
+      "release_ms": 140,
+      "cap_dB": 1.5
+    },
+    "makeup_dB": 0.0,
+    "dynamic_residual_relative_dB": -42.30757955565828,
+    "checks": {
+      "same_frames": true,
+      "finite": true,
+      "true_peak_below_0": true,
+      "loudness_delta_le_0.2": true,
+      "lra_delta_le_0.5": true,
+      "mono_loss_delta_le_0.15": true,
+      "static_reference_residual_le_minus_55dB": true
+    }
+  },
+  "Raised on a Hard Road": {
+    "static_reference_relative_residual_dB": -145.90020751953125,
+    "baseline": {
+      "LUFS": -15.6,
+      "LRA": 9.4,
+      "dBTP": -3.5
+    },
+    "dynamic": {
+      "LUFS": -15.6,
+      "LRA": 9.5,
+      "dBTP": -3.5
+    },
+    "baseline_stereo": {
+      "corr": 0.7140091272601046,
+      "mono_loss_dB": -0.6735802888870239
+    },
+    "dynamic_stereo": {
+      "corr": 0.7130734620901904,
+      "mono_loss_dB": -0.6759573580955722
+    },
+    "dynamic_control": {
+      "bypassed": false,
+      "frequency_Hz": 630,
+      "q": 1.25,
+      "threshold_ratio_dB": -4.619896961110708,
+      "spread_dB": 5.174023438592995,
+      "peak_control_reduction_dB": 1.4999946516439917,
+      "mean_control_reduction_dB": 0.10167154225616967,
+      "fraction_above_0_25dB": 0.11481440217391305,
+      "fraction_above_0_5dB": 0.06755416666666667,
+      "attack_ms": 30,
+      "release_ms": 140,
+      "cap_dB": 1.5
+    },
+    "makeup_dB": 0.0,
+    "dynamic_residual_relative_dB": -34.56986779405225,
+    "checks": {
+      "same_frames": true,
+      "finite": true,
+      "true_peak_below_0": true,
+      "loudness_delta_le_0.2": true,
+      "lra_delta_le_0.5": true,
+      "mono_loss_delta_le_0.15": true,
+      "static_reference_residual_le_minus_55dB": true
+    }
+  },
+  "One Step Closer": {
+    "static_reference_relative_residual_dB": -62.955665588378906,
+    "baseline": {
+      "LUFS": -16.2,
+      "LRA": 5.4,
+      "dBTP": -3.6
+    },
+    "dynamic": {
+      "LUFS": -16.2,
+      "LRA": 5.5,
+      "dBTP": -3.7
+    },
+    "baseline_stereo": {
+      "corr": 0.6887218610063692,
+      "mono_loss_dB": -0.7354241013526917
+    },
+    "dynamic_stereo": {
+      "corr": 0.6889572929164974,
+      "mono_loss_dB": -0.7348286875002248
+    },
+    "dynamic_control": {
+      "bypassed": false,
+      "frequency_Hz": 6300,
+      "q": 1.25,
+      "threshold_ratio_dB": -7.148747723946411,
+      "spread_dB": 5.031116279930862,
+      "peak_control_reduction_dB": 1.4991841321343935,
+      "mean_control_reduction_dB": 0.17584854041001025,
+      "fraction_above_0_25dB": 0.22499052892541946,
+      "fraction_above_0_5dB": 0.11839358452138493,
+      "attack_ms": 30,
+      "release_ms": 140,
+      "cap_dB": 1.5
+    },
+    "makeup_dB": 0.0,
+    "dynamic_residual_relative_dB": -36.83450712358011,
+    "checks": {
+      "same_frames": true,
+      "finite": true,
+      "true_peak_below_0": true,
+      "loudness_delta_le_0.2": true,
+      "lra_delta_le_0.5": true,
+      "mono_loss_delta_le_0.15": true,
+      "static_reference_residual_le_minus_55dB": true
+    }
+  }
+}

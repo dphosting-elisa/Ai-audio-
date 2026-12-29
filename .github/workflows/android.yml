@@ -1,7 +1,7 @@
 name: Studio Android test
 on:
   push:
-    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability', 'research/astra-flexible-audition']
+    branches: [main, studio-v0.1-test, 'design/neon-studio-v1.1', 'research/adaptive-hiss-restoration', 'research/astra-reference-restoration', 'research/astra-performance-reliability', 'research/astra-flexible-audition', 'research/adaptive-refinement-v0.1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,7 +42,18 @@ jobs:
           bash scripts/build-native-mp3.sh
       - name: Build independent floating-point decoder
         run: bash scripts/build-native-float-decoder.sh
-      - run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
+      - name: Refinement cross-language synthetic parity
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        shell: bash
+        run: |
+          python3 -m venv /tmp/refinement-python
+          /tmp/refinement-python/bin/pip install numpy==2.3.5 scipy==1.17.0
+          mkdir -p /tmp/refinement-classes
+          javac --release 17 -d /tmp/refinement-classes app/src/main/java/com/sonicworks/studio/Refinement{Dsp,Recipes,Advisor}.java app/src/test/java/com/sonicworks/studio/RefinementSelfTest.java
+          java -cp /tmp/refinement-classes com.sonicworks.studio.RefinementSelfTest
+          /tmp/refinement-python/bin/python tools/refinement/compare_oracle.py /tmp/refinement-classes
+      - run: gradle --no-daemon testDebugUnitTest --stacktrace
+      - run: gradle --no-daemon assembleDebug --stacktrace
       - name: Summarize Astra comparative JVM benchmark
         run: |
           python3 - <<'PY'
@@ -114,7 +125,7 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicWorks-Astra-Flexible-Audition1
+          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Refinement-Research1' || 'SonicWorks-Astra-Flexible-Audition1' }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
