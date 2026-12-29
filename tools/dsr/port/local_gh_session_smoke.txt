@@ -1,0 +1,1 @@
+DSR G/H session: explicit identity, length/rate checks, G/H cache binding, zero residual, no-profile rejection, cancellation and cleanup PASS

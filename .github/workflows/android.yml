@@ -18,30 +18,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Ensure Android SDK 34
-        shell: bash
-        run: |
-          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
-          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
-            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
-            test -n "$manager"
-            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
-          fi
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: Build checksum-pinned native MP3 encoder
-        shell: bash
-        run: |
-          manager="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
-          test -n "$manager"
-          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018/toolchains" ]]; then
-            "$manager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
-          fi
-          bash scripts/build-native-mp3.sh
-      - name: Build independent floating-point decoder
-        run: bash scripts/build-native-float-decoder.sh
       - name: Refinement cross-language synthetic parity
         if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
         shell: bash
@@ -72,6 +48,13 @@ jobs:
         run: |
           javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr01ResearchSession.java tools/dsr/port/Dsr01SessionSmoke.java
           java -Xmx128m -cp /tmp/dsr-classes com.sonicworks.studio.dsr.Dsr01SessionSmoke
+      - name: Historical DSR02 G and DSR03 H cross-language reference
+        if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
+        shell: bash
+        run: |
+          javac --release 17 -cp /tmp/dsr-classes -d /tmp/dsr-classes app/src/main/java/com/sonicworks/studio/dsr/Dsr{02Fingerprint,03MusicalProtection,GhResearchSession}.java tools/dsr/port/DsrGhCli.java tools/dsr/port/DsrGhSessionSmoke.java
+          OPENBLAS_NUM_THREADS=1 /tmp/refinement-python/bin/python tools/dsr/port/compare_dsr_gh.py /tmp/dsr-classes
+          java -Xmx128m -cp /tmp/dsr-classes com.sonicworks.studio.dsr.DsrGhSessionSmoke
       - name: Protected ACR boundary and source identity
         if: github.ref == 'refs/heads/research/adaptive-refinement-v0.1'
         shell: bash
@@ -81,6 +64,38 @@ jobs:
           javac --release 17 -d /tmp/acr-classes "$p"/Acr{Reference,Coefficients,ArtHarness,AuditionSession,Transport}.java "$p"/Workbench{Io,Fixtures}.java tools/acr/integration/WorkbenchTest.java
           java -Xmx256m -cp /tmp/acr-classes com.sonicworks.studio.acr.WorkbenchTest "$RUNNER_TEMP/acr-boundary"
           (cd tools/dsr/historical_reference && sha256sum -c SHA256SUMS)
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Install checksum-pinned Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          # Official endpoints only; independently pinned release checksum.
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Build checksum-pinned native MP3 encoder
+        shell: bash
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+          test -n "$manager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018/toolchains" ]]; then
+            "$manager" --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
+          fi
+          bash scripts/build-native-mp3.sh
+      - name: Build independent floating-point decoder
+        run: bash scripts/build-native-float-decoder.sh
       - run: gradle --no-daemon testDebugUnitTest --stacktrace
       - run: gradle --no-daemon assembleDebug --stacktrace
       - name: Record research APK identity
@@ -177,7 +192,7 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Reconstruction-Research5' || 'SonicWorks-Astra-Flexible-Audition1' }}
+          name: ${{ github.ref == 'refs/heads/research/adaptive-refinement-v0.1' && 'SonicWorks-Astra-Reconstruction-Research6' || 'SonicWorks-Astra-Flexible-Audition1' }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
