@@ -184,7 +184,7 @@ pick_input(){
  grep -Ei 'documentsui' "$evidence/$id-recent.xml" >/dev/null
  if coords="$(ui_point "$id-recent" "$label")";then a shell input tap $coords;return;fi
  open_roots "$id-root-open";dump "$id-roots"
- if coords="$(ui_point "$id-roots" Downloads)";then
+ if coords="$(drawer_downloads "$id-roots")";then
   a shell input tap $coords;sleep 1;dump "$id-downloads"
   if coords="$(ui_point "$id-downloads" "$label")";then a shell input tap $coords;return;fi
  fi
@@ -193,21 +193,52 @@ pick_input(){
  tap_wait "$id-folder" Download
  tap_wait "$id-input" "$label"
 }
+# In CREATE_DOCUMENT, the previously selected Downloads breadcrumb is already
+# the intended location. Opening its drawer unnecessarily leaves duplicate
+# "Downloads" labels (toolbar vs root); do not tap through an overlay.
+in_downloads(){
+ python3 - "$evidence/$1.xml" <<'PYDEST'
+import sys,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).iter('node'))
+assert any(n.get('resource-id','').endswith('/breadcrumb_text') and n.get('text','').casefold()=='downloads' for n in nodes)
+assert not any(n.get('text','').casefold()=='save to' for n in nodes)
+PYDEST
+}
+drawer_downloads(){
+ python3 - "$evidence/$1.xml" <<'PYDRAWER'
+import re,sys,xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter('node'):
+ if n.get('enabled')=='true' and n.get('text','').casefold()=='downloads' and n.get('resource-id','').endswith('/title'):
+  x,y,X,Y=map(int,re.findall(r'\d+',n.get('bounds')))
+  if X>x and Y>y:print((x+X)//2,(y+Y)//2);break
+else:raise SystemExit(1)
+PYDRAWER
+}
 save_download(){
  local id="$1" coords
  sleep 1;dump "$id-save-picker"
  grep -Ei 'documentsui' "$evidence/$id-save-picker.xml" >/dev/null
- open_roots "$id-save-roots-open";dump "$id-save-roots"
- if coords="$(ui_point "$id-save-roots" Downloads)";then a shell input tap $coords
- else
-   coords="$(internal_root "$id-save-roots")";a shell input tap $coords;sleep .5
-   tap_wait "$id-save-folder" Download
+ if ! in_downloads "$id-save-picker" 2>/dev/null;then
+  open_roots "$id-save-roots-open";dump "$id-save-roots"
+  if coords="$(drawer_downloads "$id-save-roots")";then a shell input tap $coords
+  else
+    coords="$(internal_root "$id-save-roots")";a shell input tap $coords;sleep .5
+    tap_wait "$id-save-folder" Download
+  fi
  fi
- tap_wait "$id-save" Save
+ # Verify the actual folder AND that no navigation drawer obscures Save.
+ dump "$id-save"
+ in_downloads "$id-save"
+ coords="$(ui_point "$id-save" Save)";a shell input tap $coords
+ for i in $(seq 1 12);do
+   sleep .5;dump "$id-return"
+   if ! grep -q 'package="com.android.documentsui"' "$evidence/$id-return.xml";then return;fi
+ done
+ echo 'Document picker did not return to Studio after Save' >&2;return 2
 }
 wait_dsr(){
  local name="$1" key="$2" second="${3:-}"
- for i in $(seq 1 150);do
+ for i in $(seq 1 60);do
   if a shell run-as "$app" cat files/dsr-report.txt > "$evidence/$name.txt" 2>/dev/null;then
    if grep -q '^result=FAIL$' "$evidence/$name.txt";then cat "$evidence/$name.txt";return 2;fi
    if grep -Fxq "$key" "$evidence/$name.txt" && { [[ -z "$second" ]] || grep -Fxq "$second" "$evidence/$name.txt"; };then return;fi
