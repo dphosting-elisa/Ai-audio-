@@ -37,7 +37,7 @@ public final class UnifiedAcrBridge {
         }
     }
     /** A fresh process runs the same pinned synthetic gate used by the existing ACR Workbench. */
-    private static synchronized void gate(Path scratch,Progress progress)throws Exception{
+    static synchronized void gate(Path scratch,Progress progress)throws Exception{
         if(deviceGate)return;
         require(Runtime.getRuntime().maxMemory()>=256L*1024*1024,"At least 256 MiB heap required by ACR");
         Path work=Files.createTempDirectory(scratch,"unified-acr-gate-");
