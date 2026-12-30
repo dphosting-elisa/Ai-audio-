@@ -1,6 +1,7 @@
 package com.sonicworks.studio;
 
 import android.app.*;
+import com.sonicworks.studio.acr.OrderAcrBridge;
 import android.content.*;
 import android.media.*;
 import android.net.Uri;
@@ -27,10 +28,10 @@ public final class UnifiedAuditionActivity extends Activity {
     private Uri sourceUri; // main thread; immutable for loaded session, captured by jobs
     private UnifiedAuditionSession.Prepared prepared;
     private String sourceName="",receipt="";
-    private TextView status,details,clock;
+    private TextView status,details,clock,modeNote;
     private Button pick,generate,cancel,play,blindButton,copy,close;
-    private Spinner aar,dsr;
-    private CheckBox acr;
+    private Spinner aar,dsr,orderProfile;
+    private CheckBox acr,orderMode;
     private LinearLayout variants;
     private SeekBar seek;
     private final List<Button> slots=new ArrayList<>();
@@ -66,7 +67,13 @@ public final class UnifiedAuditionActivity extends Activity {
         aar=spinner(root,"Adaptive Audio Refinement",new String[]{"None","Exact reference / guided","Reference-informed clarity"});
         dsr=spinner(root,"Digital Sound Reconstruction",new String[]{"None","E — Reconstruction","D — Historical dehiss","C — Expressive Clean"});
         acr=new CheckBox(this);acr.setText("ACR Valve I + Hybrid Tape K");acr.setTextColor(0xffedf4ff);root.addView(acr,new LinearLayout.LayoutParams(-1,dp(48)));
-        label(root,"ACR and DSR process the whole recording when selected. The comparison is a short, loudness-matched audition only; no export or stacked chain.",12);
+        orderMode=new CheckBox(this);orderMode.setText("Processing order (compare both directions)");orderMode.setTextColor(0xffedf4ff);root.addView(orderMode,new LinearLayout.LayoutParams(-1,dp(48)));
+        // Explicit opt-in: exactly one EQ or DSR route, plus one selected analogue profile.
+        // Both protected ACR renders still process the complete Valve/Tape pair.
+        orderProfile=new Spinner(this);ArrayAdapter<String> profiles=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Valve I — Analogue Valve","Hybrid Tape K"});orderProfile.setAdapter(profiles);
+        orderProfile.setContentDescription("Order analogue profile");root.addView(orderProfile,new LinearLayout.LayoutParams(-1,dp(48)));
+        modeNote=label(root,"",12);
+        orderMode.setOnCheckedChangeListener((b,checked)->refresh());
         generate=button(root,"Prepare matched audition",this::prepare);
         cancel=button(root,"Cancel processing",this::cancel);
         variants=new LinearLayout(this);variants.setOrientation(LinearLayout.VERTICAL);root.addView(variants);
@@ -142,13 +149,17 @@ public final class UnifiedAuditionActivity extends Activity {
     private void prepare(){
         if(!loaded||busy||blind)return;
         var choices=new UnifiedAuditionSession.Choices(UnifiedAuditionSession.AAR.values()[aar.getSelectedItemPosition()],UnifiedAuditionSession.DSR.values()[dsr.getSelectedItemPosition()],acr.isChecked());
-        if(!choices.any()){status.setText("Select a refinement or reconstruction option first.");return;}
+        final boolean compareOrder=orderMode.isChecked();
+        int profileIndex=orderProfile.getSelectedItemPosition();
+        final ProcessingOrderAudition.Choice orderChoice=compareOrder&&profileIndex>=0&&profileIndex<OrderAcrBridge.Profile.values().length?new ProcessingOrderAudition.Choice(choices.aar(),choices.dsr(),OrderAcrBridge.Profile.values()[profileIndex]):null;
+        if(compareOrder&&(orderChoice==null||!orderChoice.valid())){status.setText("Order comparison: select exactly one EQ or DSR route. Set the other to None.");return;}
+        if(!compareOrder&&!choices.any()){status.setText("Select a refinement or reconstruction option first.");return;}
         pause();release();prepared=null;receipt="";slots.clear();variants.removeAllViews();order.clear();position=selected=0;
         final Uri uri=sourceUri;
         begin("Verifying original source",()->{
             if(session==null)throw new IOException("Source session unavailable.");
             verifyProvider(uri,session);
-            var ready=session.prepare(choices,this::progress);
+            var ready=compareOrder?session.prepareOrder(orderChoice,this::progress):session.prepare(choices,this::progress);
             try{verifyProvider(uri,session);DsrWorkbenchSession.check();if(cancelRequested)throw new InterruptedIOException("Cancelled");}
             catch(Exception e){session.clear();throw e;}
             String result=ready.report()+"\nProvider readback SHA-256 unchanged: PASS.";
@@ -222,7 +233,12 @@ public final class UnifiedAuditionActivity extends Activity {
     private static String time(int ms){int s=Math.max(0,ms/1000);return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
     private void refresh(){
         if(status==null||destroyed)return;boolean ready=prepared!=null&&!busy;
-        pick.setEnabled(!loaded&&!picker&&!busy);aar.setEnabled(!busy&&!blind&&loaded);dsr.setEnabled(!busy&&!blind&&loaded);acr.setEnabled(!busy&&!blind&&loaded);
+        pick.setEnabled(!loaded&&!picker&&!busy);aar.setEnabled(!busy&&!blind&&loaded);dsr.setEnabled(!busy&&!blind&&loaded);
+        boolean ordering=orderMode.isChecked(),editable=!busy&&!blind&&loaded;
+        orderMode.setEnabled(editable);orderProfile.setEnabled(editable&&ordering);orderProfile.setVisibility(ordering?View.VISIBLE:View.GONE);
+        acr.setEnabled(editable&&!ordering);acr.setVisibility(ordering?View.GONE:View.VISIBLE);
+        String note=ordering?"Choose exactly one EQ or DSR route and one analogue profile. Both orders render the full recording; may take several minutes. Five matched previews only.":"ACR and DSR process the whole recording when selected. The comparison is a short, loudness-matched audition only; no export or stacked chain.";
+        if(!note.contentEquals(modeNote.getText()))modeNote.setText(note);
         generate.setEnabled(loaded&&!busy&&!blind);cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelRequested);
         for(int i=0;i<slots.size();i++){slots.get(i).setEnabled(ready);if(ready)slots.get(i).setText((i==selected?"▶ ":"")+(blind?String.valueOf((char)('A'+i)):prepared.plan().clips().get(order.get(i)).name()));}
         play.setEnabled(ready);play.setText(resumeRequested||playing()?"Pause":"Play");seek.setEnabled(ready);
