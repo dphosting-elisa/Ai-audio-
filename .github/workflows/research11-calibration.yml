@@ -22,7 +22,7 @@ jobs:
           import subprocess
           base='6c1a6f7de4e90960679310bc1b57a23b26453173'
           actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
-          allowed={'app/build.gradle','.github/workflows/research11-calibration.yml','docs/research11-calibration-preview.md','tools/refinement/Research11CalibrationTest.java','tools/refinement/research11-calibration-local.txt','tools/refinement/Research11MusicProbe.java','tools/refinement/research11-music-metrics.py','app/src/test/java/com/sonicworks/studio/RefinementPreviewTest.java'}
+          allowed={'app/build.gradle','.github/workflows/research11-calibration.yml','docs/research11-calibration-preview.md','tools/refinement/Research11CalibrationTest.java','tools/refinement/research11-calibration-local.txt','tools/refinement/Research11MusicProbe.java','tools/refinement/research11-music-metrics.py','app/src/test/java/com/sonicworks/studio/RefinementPreviewTest.java','docs/dsr-aar-order-trial02.md','tools/dsr/port/Research11DsrOrder.java','tools/dsr/port/research11-order-metrics.py','tools/dsr/port/research11-order-receipt.txt'}
           allowed|={'app/src/main/java/com/sonicworks/studio/'+s+'.java' for s in ['RefinementCalibratedAdvisor','RefinementExcerpt','RefinementSession','RefinementDialog']}
           assert actual <= allowed, actual-allowed
           assert len(actual)>0

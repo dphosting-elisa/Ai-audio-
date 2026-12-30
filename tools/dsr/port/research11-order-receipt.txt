@@ -1,0 +1,19 @@
+R 396b984a57cfd14b342294f232cb4efda54f03d6adcaf8bea27e7d71341efea9
+Render C on original
+C 98239c029505ec2ce2486eae89c4aa6e6a4c36d1501d93e36b12dca2e258867c
+Render C after R
+RC 0c0a8436adad791a24989cc89bed215e875494eb273fa34b64a0ab3191180294
+CR 0d261b6f6d3255c3b2a76b43923d827cbbae8f97bd44452e1bb4f79428143643
+O a87015e1c8ebf764b9b3dc19cc1a7fba637dc78744bfe90d087ad86cabee8eb6; input preservation PASS
+Session scratch cleanup PASS; matched monitoring readback pending.
+O lufs=-15.29 gain=+0.00 matchedPeakCalculated=-3.86 LRA=4.40 correlation=0.8226197 monoLoss=-0.42947 crest=13.61742
+R lufs=-15.27 gain=-0.02 matchedPeakCalculated=-3.51 LRA=4.60 correlation=0.8209859 monoLoss=-0.43215 crest=14.00919
+C lufs=-15.34 gain=+0.05 matchedPeakCalculated=-3.60 LRA=4.40 correlation=0.8234004 monoLoss=-0.42683 crest=13.87449
+RC lufs=-15.32 gain=+0.03 matchedPeakCalculated=-3.21 LRA=4.70 correlation=0.8220084 monoLoss=-0.42891 crest=14.29929
+CR lufs=-15.32 gain=+0.03 matchedPeakCalculated=-3.21 LRA=4.70 correlation=0.8219695 monoLoss=-0.42901 crest=14.29993
+Shared headroom 0 matched target (from independent rounded input meter) -15.29
+RC vs CR relativeResidualDb=-67.57273356 RMS%=0.04181801 similarity=0.999999913267 maxAbsFS=0.000703286
+O vs R relativeResidualDb=-19.46102549 RMS%=10.64017389 similarity=0.994323472376 maxAbsFS=0.110180822
+O vs C relativeResidualDb=-33.57162329 RMS%=2.09613300 similarity=0.999780615118 maxAbsFS=0.040620645
+R vs RC relativeResidualDb=-33.47598891 RMS%=2.11933961 similarity=0.999776093637 maxAbsFS=0.042514111
+C vs CR relativeResidualDb=-19.49809162 RMS%=10.59486480 similarity=0.994372167442 maxAbsFS=0.110386730
