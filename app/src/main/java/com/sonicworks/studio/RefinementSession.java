@@ -48,6 +48,38 @@ final class RefinementSession {
         var guidance=RefinementGuidance.choose(advice,broad);
         return new Proposal(guidance.recipe(),false,advice,pcm,rawHash,broad,guidance.reason());
     }
+    /** Preview has no exportable Result and cannot enter verified delivery. */
+    record Preview(Audio original,Audio refined,RefinementExcerpt.Range range,double originalGain,double refinedGain,
+                   String sourcePcm,String report) {}
+    static Preview preview(Audio source,Proposal p)throws IOException{
+        if(!p.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM no longer matches proposal.");
+        if(p.recipe().bypass())throw new IOException("Original retained without processing.");
+        var range=RefinementExcerpt.select(source.pcm(),source.rate());
+        checkRender(4L*range.frames());
+        var samples=RefinementExcerpt.render(source.pcm(),source.rate(),p.recipe(),range);
+        Audio original=new Audio(samples.original(),source.rate(),2),refined=new Audio(samples.refined(),source.rate(),2);
+        var before=analyse(original,false);var after=analyse(refined,false);
+        double delta=before.lufs()-after.lufs();
+        if(!Double.isFinite(before.lufs())||!Double.isFinite(after.lufs())||before.lufs()<=-70||after.lufs()<=-70||
+            !Double.isFinite(delta)||Math.abs(delta)>3)throw new IOException("Excerpt loudness not suitable for comparison.");
+        double mono0=mono(original),mono1=mono(refined),balance0=balance(original),balance1=balance(refined);
+        if(!Double.isFinite(mono0)||!Double.isFinite(mono1)||mono1<mono0-.50||
+            Math.abs(balance1-balance0)>.35||after.correlation()<before.correlation()-.20)
+            throw new IOException("Excerpt preservation check rejected the candidate.");
+        double srcPeak=ExportGuard.peak(original),outPeak=ExportGuard.peak(refined);
+        double target=Math.min(before.lufs(),after.lufs()),ag=target-before.lufs(),bg=target-after.lufs();
+        double headroom=Math.min(0,-.25-Math.max(srcPeak+ag,outPeak+bg));
+        if(!Double.isFinite(headroom))throw new IOException("Excerpt peak estimate unavailable.");
+        if(!p.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM changed during preview.");
+        String text=p.describe()+String.format(Locale.US,
+            "\n\nQUICK AUDITION ONLY: %.2f–%.2f seconds; %d frames. Selected by sampled active energy, not song structure. Full-source filter state computed from frame zero.\nSource unchanged: PASS. Excerpt integrated loudness before match %.3f / %.3f LUFS; shared playback target %.3f LUFS after headroom. Gain only, no limiter.\nEstimated 4x peaks after playback gain %.3f / %.3f dBTP. Mono energy %.3f → %.3f dB; correlation %.4f → %.4f.\nNo excerpt export. Full-track analysis, loudness and delivery verification still required.",
+            range.start()/(double)source.rate(),(range.start()+range.frames())/(double)source.rate(),range.frames(),
+            before.lufs(),after.lufs(),target+headroom,srcPeak+ag+headroom,outPeak+bg+headroom,mono0,mono1,before.correlation(),after.correlation());
+        return new Preview(original,refined,range,RefinementDsp.amp(ag+headroom),RefinementDsp.amp(bg+headroom),p.sourcePcm(),text);
+    }
+    static void verifyPreviewIdentity(Audio source,Preview preview)throws IOException{
+        if(!preview.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Stale preview source.");
+    }
     static Result render(Audio source,Proposal p)throws IOException{
         if(!p.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM no longer matches proposal.");
         if(p.recipe().bypass())throw new IOException("No justified correction. Original retained without processing.");

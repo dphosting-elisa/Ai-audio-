@@ -6,8 +6,8 @@ android {
         applicationId 'com.sonicworks.studio.research'
         minSdk 29
         targetSdk 34
-        versionCode 83
-        versionName '1.3.0-research10'
+        versionCode 84
+        versionName '1.3.0-research11'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

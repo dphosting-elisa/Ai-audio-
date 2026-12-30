@@ -26,12 +26,14 @@ final class RefinementDialog {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private AlertDialog dialog,planDialog;
     private TextView status,report,time;
-    private Button selectPlan,generate,original,refined,play,wav,flac,close,blindButton,copyReport;
+    private Button selectPlan,generate,original,refined,play,wav,flac,close,blindButton,copyReport,quick;
     private RefinementBlindTrial blind;
     private String visibleReport="";
     private SeekBar seek;
     private RefinementSession.Proposal baseProposal,proposal;
     private RefinementSession.Result result;
+    private int previewDuration; // zero means there is no preview; PCM lives only in worker scratch
+    private String previewPreference="";
     private File a,b;
     private MediaPlayer player;
     private boolean working,picker,exporting,refinedSelected,visible=true,seekDragging,hostClosed;
@@ -48,12 +50,13 @@ final class RefinementDialog {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(15),dp(12),dp(15),dp(12));root.setBackground(StudioSkin.backdrop());
         root.addView(label(name+" • recording-specific research",16));status=label("Analysing original…",14);root.addView(status);
         selectPlan=button(root,"Choose or edit refinement plan",this::choosePlan);
+        quick=button(root,"Quick 20-second matched A/B",this::preview);
         generate=button(root,"Generate matched audition",this::render);
         original=button(root,"Original",()->select(blind!=null?blind.isRefined(false):false));refined=button(root,"Refined",()->select(blind!=null?blind.isRefined(true):true));
         seek=new SeekBar(activity);seek.setMax(1000);root.addView(seek);time=label("00:00 / 00:00",13);root.addView(time);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){seekDragging=true;}
-            public void onProgressChanged(SeekBar v,int p,boolean user){if(user)position=(int)(source.seconds()*1000*p/1000.0);}
+            public void onProgressChanged(SeekBar v,int p,boolean user){if(user)position=(int)(auditionMillis()*p/1000.0);}
             public void onStopTrackingTouch(SeekBar v){seekDragging=false;if(player!=null)player.seekTo(position);}
         });
         play=button(root,"Play",this::toggle);blindButton=button(root,"Start blind A/B",this::blindAction);wav=button(root,"Export verified 24-bit WAV",()->choose(false));flac=button(root,"Export verified 24-bit FLAC",()->choose(true));
@@ -85,7 +88,7 @@ final class RefinementDialog {
         });}catch(RuntimeException e){working=false;exporting=false;status.setText("Cannot start refinement.");refresh();}
     }
     private void applyPlan(RefinementSession.Proposal p){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;position=0;refinedSelected=false;blind=null;visibleReport="";
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;previewDuration=0;previewPreference="";position=0;refinedSelected=false;blind=null;visibleReport="";
         proposal=p;report.setText(p.describe());
         status.setText(p.recipe().bypass()?"Original retained. Choose another research plan if desired.":p.anchor()?"Exact reference ready. Generate a matched audition.":"Experimental plan selected. Generate an audition before deciding.");
         refresh();
@@ -97,6 +100,12 @@ final class RefinementDialog {
         if(!base.analysis().recipe().bypass()){options.add("Narrow corrective trial");plans.add(base.trial(base.analysis().recipe(),"Narrow corrective trial"));}
         var broad=base.broad();
         if(broad!=null){
+            var clarity=RefinementCalibratedAdvisor.clarity(broad,source.rate());
+            if(!clarity.recipe().bypass()){
+                options.add("Reference-informed clarity trial");plans.add(base.trial(clarity.recipe(),clarity.explanation()));
+                addClaritySpatial(options,plans,base,clarity,broad.openPresence(),"open presence");
+                addClaritySpatial(options,plans,base,clarity,broad.focusPresence(),"focus presence");
+            }
             if(!broad.tonal().bypass()){options.add("Broad tonal clarity trial");plans.add(base.trial(broad.tonal(),"Broad tonal trial — persistent contrast"));}
             addSpatial(options,plans,base,broad.openPresence(),"Open presence (creative trial)");
             addSpatial(options,plans,base,broad.focusPresence(),"Focus presence (creative trial)");
@@ -107,6 +116,14 @@ final class RefinementDialog {
         planDialog=new AlertDialog.Builder(activity).setTitle("Choose refinement plan").setItems(options.toArray(new String[0]),(d,index)->{
             var chosen=plans.get(index);if(chosen==null)editPlan();else applyPlan(chosen);
         }).setNegativeButton("Cancel",null).show();
+    }
+    private static void addClaritySpatial(java.util.List<String> labels,java.util.List<RefinementSession.Proposal> plans,
+                                           RefinementSession.Proposal base,RefinementCalibratedAdvisor.Trial clarity,
+                                           RefinementDsp.Filter side,String intent){
+        if(side==null)return;
+        String title="Clarity + "+intent;
+        labels.add(title);plans.add(base.trial(new RefinementDsp.Recipe(title,clarity.recipe().eq(),java.util.List.of(side),0,0),
+            clarity.explanation()+" Explicit creative side EQ: "+intent+"."));
     }
     private static void addSpatial(java.util.List<String> labels,java.util.List<RefinementSession.Proposal> plans,
                                    RefinementSession.Proposal base,RefinementDsp.Filter side,String intent){
@@ -163,8 +180,36 @@ final class RefinementDialog {
             catch(RuntimeException e){Toast.makeText(activity,"Invalid filter: "+(e.getMessage()==null?"check frequency, Q and gain":e.getMessage()),Toast.LENGTH_LONG).show();}
         });
     }
+    private boolean hasAudition(){return result!=null||previewDuration>0;}
+    private int auditionMillis(){return previewDuration>0?previewDuration:(int)(source.seconds()*1000);}
+    private void clearAuditionFiles(){
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;
+    }
+    private void preview(){
+        if(working||picker||proposal==null||proposal.recipe().bypass()||hasAudition()||blind!=null)return;
+        final var p=proposal;
+        launch("Selecting and verifying a quick audition…",()->{
+            var r=RefinementSession.preview(source,p);
+            long bytes=44+3L*r.original().pcm().length;
+            if(activity.getCacheDir().getUsableSpace()<2*bytes+16L*1024*1024)throw new IOException("Insufficient cache space for audition files.");
+            File x=null,y=null;
+            try{
+                x=File.createTempFile("refine-original-",".wav",activity.getCacheDir());
+                y=File.createTempFile("refine-candidate-",".wav",activity.getCacheDir());
+                try(OutputStream o=new FileOutputStream(x)){AudioEngine.writeWav(o,r.original(),24,r.originalGain(),false);}
+                try(OutputStream o=new FileOutputStream(y)){AudioEngine.writeWav(o,r.refined(),24,r.refinedGain(),false);}
+                RefinementSession.verifyPreviewIdentity(source,r);RefinementDsp.interrupt();
+                final File xx=x,yy=y;
+                activity.runOnUiThread(()->{if(stopped||destroyed){xx.delete();yy.delete();return;}
+                    clearAuditionFiles();a=xx;b=yy;previewDuration=(int)(r.original().seconds()*1000);position=0;refinedSelected=false;
+                    report.setText(r.report());status.setText("Quick matched audition ready. Full-track generation required for export.");refresh();});
+                x=null;y=null;
+            }finally{if(x!=null)x.delete();if(y!=null)y.delete();}
+        });
+    }
     private void render(){
-        if(working||proposal==null||proposal.recipe().bypass()||result!=null)return;
+        if(working||picker||proposal==null||proposal.recipe().bypass()||result!=null||blind!=null)return;
+        pause();
         final RefinementSession.Proposal p=proposal;
         launch("Rendering Float64 refinement and verifying…",()->{
             RefinementSession.Result r=RefinementSession.render(source,p);
@@ -179,13 +224,13 @@ final class RefinementDialog {
                 RefinementSession.verifyIdentity(source,r);RefinementDsp.interrupt();
                 final File xx=x,yy=y;
                 // Install or remove both on the UI thread even if the user closed meanwhile.
-                activity.runOnUiThread(()->{if(stopped||destroyed){xx.delete();yy.delete();return;}a=xx;b=yy;result=r;report.setText(r.report());status.setText("Matched audition ready. Listen to Original and Refined.");refresh();});
+                activity.runOnUiThread(()->{if(stopped||destroyed){xx.delete();yy.delete();return;}clearAuditionFiles();a=xx;b=yy;result=r;previewDuration=0;position=0;refinedSelected=false;report.setText(r.report()+(previewPreference.isEmpty()?"":"\n\nQuick audition preference: "+previewPreference));status.setText("Matched audition ready. Listen to Original and Refined.");refresh();});
                 x=null;y=null;
             }finally{if(x!=null)x.delete();if(y!=null)y.delete();}
         });
     }
     private void blindAction(){
-        if(result==null||working||picker||stopped)return;
+        if(!hasAudition()||working||picker||stopped)return;
         if(blind==null){
             pause();
             visibleReport=report.getText().toString();
@@ -204,6 +249,7 @@ final class RefinementDialog {
             .setItems(labels,(d,index)->{
                 if(stopped||blind!=activeTrial)return;
                 String outcome=activeTrial.result(RefinementBlindTrial.Preference.values()[index]);
+                if(previewDuration>0)previewPreference=outcome;
                 blind=null;report.setText(visibleReport+"\n\n"+outcome);visibleReport="";
                 status.setText(outcome);refresh();
             }).setNegativeButton("Keep listening",null).show();
@@ -228,11 +274,11 @@ final class RefinementDialog {
         });
     }
     private void select(boolean useRefined){
-        if(result==null||working||picker)return;
+        if(!hasAudition()||working||picker)return;
         boolean wasPlaying=player!=null&&player.isPlaying();savePosition();refinedSelected=useRefined;release();
         if(wasPlaying)start();refresh();
     }
-    private void toggle(){if(result==null||working||picker)return;if(player!=null&&player.isPlaying())pause();else start();refresh();}
+    private void toggle(){if(!hasAudition()||working||picker)return;if(player!=null&&player.isPlaying())pause();else start();refresh();}
     private void start(){
         if(!visible||stopped)return;
         try{
@@ -248,9 +294,11 @@ final class RefinementDialog {
     private static String clock(int ms){int sec=ms/1000;return String.format(Locale.US,"%02d:%02d",sec/60,sec%60);}
     private void refresh(){
         if(dialog==null||stopped)return;
-        boolean ready=result!=null&&!working&&!picker;
+        boolean ready=hasAudition()&&!working&&!picker;
         selectPlan.setEnabled(!working&&!picker&&baseProposal!=null&&blind==null);
-        generate.setEnabled(!working&&!picker&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
+        generate.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
+        generate.setText(previewDuration>0?"Generate full-track matched audition":"Generate matched audition");
+        quick.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&!hasAudition());
         original.setEnabled(ready);refined.setEnabled(ready);play.setEnabled(ready);seek.setEnabled(ready);
         if(blind==null){
             original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ Refined":"Refined");
@@ -261,9 +309,9 @@ final class RefinementDialog {
         blindButton.setEnabled(ready);blindButton.setText(blind==null?"Start blind A/B":"Reveal / record preference");
         copyReport.setEnabled(blind==null);
         play.setText(player!=null&&player.isPlaying()?"Pause":"Play");
-        if(!seekDragging&&source.seconds()>0)seek.setProgress((int)(position/(source.seconds()*1000)*1000));
-        time.setText(clock(position)+" / "+clock((int)(source.seconds()*1000)));
-        wav.setEnabled(ready&&blind==null&&result.exportable());flac.setEnabled(ready&&blind==null&&result.exportable());
+        if(!seekDragging&&auditionMillis()>0)seek.setProgress((int)((long)position*1000/auditionMillis()));
+        time.setText((previewDuration>0?"Excerpt • ":"")+clock(position)+" / "+clock(auditionMillis()));
+        wav.setEnabled(ready&&blind==null&&result!=null&&result.exportable());flac.setEnabled(ready&&blind==null&&result!=null&&result.exportable());
         close.setText(working?"Cancel and close":"Close audition");close.setEnabled(!picker&&!exporting);
     }
     void suspendUi(){visible=false;pause();}
@@ -274,7 +322,7 @@ final class RefinementDialog {
         else finishClose();
     }
     private void finishClose(){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;proposal=null;baseProposal=null;blind=null;visibleReport="";
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;previewDuration=0;previewPreference="";proposal=null;baseProposal=null;blind=null;visibleReport="";
         if(planDialog!=null&&planDialog.isShowing())planDialog.dismiss();planDialog=null;
         if(dialog!=null&&dialog.isShowing())dialog.dismiss();
         if(!destroyed&&!hostClosed){hostClosed=true;host.closed();}

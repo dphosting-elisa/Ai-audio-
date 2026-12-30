@@ -1,0 +1,28 @@
+PASS distinct whole-recording centers from two measured fixtures
+PASS conditional presence intent uses measured band ratio
+PASS no inferred spatial processing or historical gain
+PASS insufficient persistence bypass
+PASS insufficient distributed coverage bypass
+PASS bounded strength
+PASS weak presence activity cannot lift
+PASS low-mid relatively small cannot lift
+PASS low-rate presence guard
+PASS active section chosen 44100
+PASS original crop exact 44100
+PASS continuous state crop Float32 bit parity 44100
+PASS source unchanged 44100
+PASS non-block-aligned crop parity 44100
+PASS short valid source whole-range audition 44100
+PASS silence rejected 44100
+PASS out-of-range rejected 44100
+PASS interrupt propagated 44100
+PASS active section chosen 48000
+PASS original crop exact 48000
+PASS continuous state crop Float32 bit parity 48000
+PASS source unchanged 48000
+PASS non-block-aligned crop parity 48000
+PASS short valid source whole-range audition 48000
+PASS silence rejected 48000
+PASS out-of-range rejected 48000
+PASS interrupt propagated 48000
+PASS 27 checks; routing controls and exact excerpt samples, no subjective claim.
