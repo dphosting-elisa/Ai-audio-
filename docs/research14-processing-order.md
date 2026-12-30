@@ -17,3 +17,20 @@ In the existing Research Audition screen, import one 48 kHz stereo PCM16/PCM24 W
 ## Verification planned
 
 Pinned synthetic fixture through new raw boundary reproduced original F64 source, Valve and Tape hashes exactly in local desktop JVM; selected excerpt exactly matched downstream F32 readback; pair scratch cleanup passed. GitHub source gate will compile Android, rerun prior refinement and full debug JVM regression suite, exercise precise fixed-EQ and DSR C order routes, invalid selection, cancellation, source identity, same-source independent re-preparation and protected fixture raw boundary. Fresh Android emulator gate will choose real provider WAV, reject both-stage selection, compare five AAR/Tape order alternatives, independently measure actual WAVs and gain-only Original, switch playback, verify blind reveal and report, check source and scratch cleanup. Runner-only debug APK; no APK upload or signing arrangement changes. Results recorded on completion.
+
+
+## Recorded validation outcome — PASS
+
+GitHub Actions [run 52689506797](https://github.com/dphosting-elisa/Ai-audio-/actions/runs/52689506797), source commit `3718abc19ce4618d703be01dddf88e8ced9c1fd4`: SUCCESS. Exact source change allowlist passed (11 files); all other code remains equal to verified Research 13. Earlier guidance 31/31 and calibration 27/27 passed. Android build successful. Complete JVM suite: 344 tests, 343 passed, 1 skipped, 0 failures/errors; all 3 new order test methods passed (two in ProcessingOrderAuditionTest and one in OrderAcrBridgeTest). Source fingerprint, exact protected fixture F64 hashes, selected Float32 boundary, fixed EQ state, DSR C order, invalid selection, cancellation and scratch cleanup passed.
+
+Fresh Android 34 x86_64 emulator, actual DocumentsUI provider import of 12-second nonmusical synthetic stereo PCM16 WAV; invalid both-stage selection rejected; AAR guided + Tape K selected and both directions completed. All 5 distinct aligned PCM24 playback files independently remeasured using FFmpeg:
+
+| Candidate | LUFS | dBTP estimate |
+|---|---:|---:|
+| Original | -16.25 | -9.53 |
+| AAR | -16.25 | -9.44 |
+| Hybrid Tape K | -16.25 | -10.99 |
+| AAR → Tape K | -16.25 | -10.84 |
+| Tape K → AAR | -16.25 | -10.95 |
+
+Independent spread 0.000 LU at 0.01-LU reporting precision; Original gain-only fit -0.488879 dB, maximum 0.50257 PCM24 LSB residual. Playback advanced and switched to reverse order, paused at 3 seconds. Blind reveal and no-preference test, exact PCM24 readback, fixed EQ plan, order residual, provider SHA, ACR gate, source preservation and scratch cleanup passed. Explicit direct launch of private activity denied as expected. Runner-only debug PCM audition build; no APK released/uploaded, no production signing change or physical Samsung test. Native export codecs were not rebuilt for this PCM-only gate; no subjective quality claim or order/export approval. Next recommendation: consolidate the selected-route full-length verified research export and a single full-device candidate (no automatic processing order), rather than another intermediate phone installation.
