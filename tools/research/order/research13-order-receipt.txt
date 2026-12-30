@@ -1,0 +1,37 @@
+Exact WAV and independent PCM16 widening identity PASS
+R inputSha=a87015e1c8ebf764b9b3dc19cc1a7fba637dc78744bfe90d087ad86cabee8eb6 outputSha=396b984a57cfd14b342294f232cb4efda54f03d6adcaf8bea27e7d71341efea9 PASS
+C inputSha=a87015e1c8ebf764b9b3dc19cc1a7fba637dc78744bfe90d087ad86cabee8eb6 outputSha=98239c029505ec2ce2486eae89c4aa6e6a4c36d1501d93e36b12dca2e258867c PASS
+Protected capture admission PASS: source=53994bb61d9d9358b21ba0c4b6e8b77c18529559becfdc340f35cc18fb98d35c valve=7092d777d308e7a2a7a390df945860aba64a2cbd1843e18553e6acbceb2cb418 tape=7239de9aa1f6046a981a2f23c8764dee96e3d4aa7e183d704bf6d054200221e7 shared gain=0.0 dB, Measurements[originalLufs=-15.25814889230592, valveLufs=-15.258148892305934, tapeLufs=-15.25814889230592, originalPeakDb=-3.491146384168928, valvePeakDb=-3.9285264618187195, tapePeakDb=-4.511938940446684]
+R protected gain: Valve 0.33285721008230595 dB, Tape 0.7505292589385189 dB, common 0.0 dB
+Protected capture admission PASS: source=ea7a24dbfb8c9018295e83454eaeeedc6317fe6353e6a9e692116e2e4615b495 valve=47e8958664a0c7d82b877ee93dc6ea945061c2c2a160e893aaed5e11d134deec tape=fb46c816a558ed13c5443e58407ac99704d2f9e439d811aab1f7abcfaa9534a5 shared gain=0.0 dB, Measurements[originalLufs=-15.279626264884538, valveLufs=-15.279626264884538, tapeLufs=-15.279626264884541, originalPeakDb=-3.8596233318645226, valvePeakDb=-4.240877524854472, tapePeakDb=-4.876905628445417]
+O protected gain: Valve 0.35708629094076016 dB, Tape 0.7902563163827594 dB, common 0.0 dB
+Protected capture admission PASS: source=b9d1d3dfaebc5f9e33de27fed530fa1f9a960075916c3c3f6969973c383cbd38 valve=0cb2c78a96ae4eb75a6cc6ff97910a9c21b7ae5a537b71904b5188790bdee9db tape=ca3116aa47b96e4f286ff5cf06422af0e449a9337fd14ab902466b7cbd3d8949 shared gain=0.0 dB, Measurements[originalLufs=-15.33070249867315, valveLufs=-15.330702498673146, tapeLufs=-15.330702498673153, originalPeakDb=-3.6474295106018992, valvePeakDb=-4.236280589362511, tapePeakDb=-4.895004651153342]
+C protected gain: Valve 0.3520421858141276 dB, Tape 0.778033650557747 dB, common 0.0 dB
+R inputSha=64531f884df93a57eaa84eb34f65b97715ffa7734f974e0926b5af72ef2e0723 outputSha=684af1cabb10d21a96e48d7587235787958d12af5b6f845fad8ceb385bdaf955 PASS
+R inputSha=23fd471a4ca2c233d129efb3becd2dd85fb0d81f76fe05ed64f28530f6cb3868 outputSha=3192deb6c76eac191b68f544111ccf5121ccf6381bd9dc2aab1d5d22fa5b0816 PASS
+C inputSha=64531f884df93a57eaa84eb34f65b97715ffa7734f974e0926b5af72ef2e0723 outputSha=8504f0938954cbb5a86dd98557f669d965c8be9f78577110a0c15d3c2f709e2f PASS
+C inputSha=23fd471a4ca2c233d129efb3becd2dd85fb0d81f76fe05ed64f28530f6cb3868 outputSha=f50b2a8f1800998b250aea1f4d7dd3b3119e87da47bc78c68b5f8a7b7c95d5d3 PASS
+All candidate rendering, source preservation and DSR scratch cleanup PASS
+Gain-only full-track independent remeasurement PASS; common target -15.34 LUFS, shared extra headroom 0.00 dB
+O: rawLUFS -15.29, gain -0.05, matchedLUFS -15.34, matchedTP -3.91, LRA 4.40, corr 0.8226197, mono -0.42947, crest 13.61742, SHA a87015e1c8ebf764b9b3dc19cc1a7fba637dc78744bfe90d087ad86cabee8eb6
+R: rawLUFS -15.27, gain -0.07, matchedLUFS -15.34, matchedTP -3.56, LRA 4.50, corr 0.8209859, mono -0.43215, crest 14.00919, SHA 396b984a57cfd14b342294f232cb4efda54f03d6adcaf8bea27e7d71341efea9
+C: rawLUFS -15.34, gain +0.00, matchedLUFS -15.34, matchedTP -3.65, LRA 4.40, corr 0.8234004, mono -0.42683, crest 13.87449, SHA 98239c029505ec2ce2486eae89c4aa6e6a4c36d1501d93e36b12dca2e258867c
+I: rawLUFS -15.29, gain -0.05, matchedLUFS -15.34, matchedTP -4.29, LRA 4.40, corr 0.8225859, mono -0.42847, crest 13.18006, SHA 47e8958664a0c7d82b877ee93dc6ea945061c2c2a160e893aaed5e11d134deec
+K: rawLUFS -15.29, gain -0.05, matchedLUFS -15.34, matchedTP -4.93, LRA 4.50, corr 0.8261307, mono -0.41865, crest 12.47317, SHA fb46c816a558ed13c5443e58407ac99704d2f9e439d811aab1f7abcfaa9534a5
+RI: rawLUFS -15.27, gain -0.07, matchedLUFS -15.34, matchedTP -4.00, LRA 4.60, corr 0.8216715, mono -0.42968, crest 13.51346, SHA 7092d777d308e7a2a7a390df945860aba64a2cbd1843e18553e6acbceb2cb418
+IR: rawLUFS -15.26, gain -0.08, matchedLUFS -15.34, matchedTP -3.93, LRA 4.60, corr 0.8215337, mono -0.42985, crest 13.58007, SHA 684af1cabb10d21a96e48d7587235787958d12af5b6f845fad8ceb385bdaf955
+RK: rawLUFS -15.27, gain -0.07, matchedLUFS -15.34, matchedTP -4.58, LRA 4.60, corr 0.8256501, mono -0.41914, crest 12.84966, SHA 7239de9aa1f6046a981a2f23c8764dee96e3d4aa7e183d704bf6d054200221e7
+KR: rawLUFS -15.25, gain -0.09, matchedLUFS -15.34, matchedTP -4.47, LRA 4.60, corr 0.8256703, mono -0.41879, crest 12.96042, SHA 3192deb6c76eac191b68f544111ccf5121ccf6381bd9dc2aab1d5d22fa5b0816
+CI: rawLUFS -15.34, gain +0.00, matchedLUFS -15.34, matchedTP -4.24, LRA 4.40, corr 0.8233193, mono -0.42609, crest 13.22944, SHA 0cb2c78a96ae4eb75a6cc6ff97910a9c21b7ae5a537b71904b5188790bdee9db
+IC: rawLUFS -15.34, gain +0.00, matchedLUFS -15.34, matchedTP -4.23, LRA 4.40, corr 0.8234473, mono -0.42570, crest 13.23840, SHA 8504f0938954cbb5a86dd98557f669d965c8be9f78577110a0c15d3c2f709e2f
+CK: rawLUFS -15.34, gain +0.00, matchedLUFS -15.34, matchedTP -4.90, LRA 4.50, corr 0.8267983, mono -0.41659, crest 12.50143, SHA ca3116aa47b96e4f286ff5cf06422af0e449a9337fd14ab902466b7cbd3d8949
+KC: rawLUFS -15.34, gain +0.00, matchedLUFS -15.34, matchedTP -4.89, LRA 4.50, corr 0.8270621, mono -0.41581, crest 12.50157, SHA f50b2a8f1800998b250aea1f4d7dd3b3119e87da47bc78c68b5f8a7b7c95d5d3
+RI vs IR: relativeResidualDb -38.942882, RMS% 1.129421, similarity 0.999936266444, maxAbsFS 0.028536306
+RK vs KR: relativeResidualDb -36.949747, RMS% 1.420734, similarity 0.999899089940, maxAbsFS 0.033075493
+CI vs IC: relativeResidualDb -50.028401, RMS% 0.315195, similarity 0.999995036630, maxAbsFS 0.010365305
+CK vs KC: relativeResidualDb -47.113398, RMS% 0.440890, similarity 0.999990360039, maxAbsFS 0.015800068
+O vs I: relativeResidualDb -24.336112, RMS% 6.070079, similarity 0.998190430500, maxAbsFS 0.183384369
+O vs K: relativeResidualDb -21.553216, RMS% 8.362559, similarity 0.996660974841, maxAbsFS 0.232135977
+R vs RK: relativeResidualDb -21.844060, RMS% 8.087178, similarity 0.996909256213, maxAbsFS 0.249055455
+C vs CK: relativeResidualDb -21.647940, RMS% 8.271857, similarity 0.996732257118, maxAbsFS 0.244575826
+Final readback hashes, immutable source and length PASS; no subjective result.
