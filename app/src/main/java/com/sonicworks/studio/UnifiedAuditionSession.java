@@ -135,5 +135,21 @@ final class UnifiedAuditionSession implements AutoCloseable {
             ok=true;return result;
         }finally{if(!ok)clear();}
     }
+    OrderDelivery.Verified exportOrder(ProcessingOrderAudition.Choice choice,Prepared admitted,int slot,DsrWorkbenchSession.Progress progress)throws Exception{
+        if(choice==null||!choice.valid()||admitted==null||slot<0||slot>=5||admitted.plan().clips().size()!=5)
+            throw new IOException("Prepare the current order audition before exporting");
+        verify();
+        Path scratch=Files.createTempDirectory(root,"order-export-private-");
+        try{
+            var raw=ProcessingOrderAudition.renderSelected(source.original,source.wavSha,choice,slot,scratch,progress);
+            ProcessingOrderAudition.verifyAgainstAudition(raw,admitted.range(),admitted.plan().clips().get(slot));
+            var result=OrderDelivery.verify(source.original,raw,source.originalWav,source.wavSha,scratch);
+            // Keep only the verified local WAV until destination readback. The caller
+            // deletes it, and closing this research session also clears everything.
+            Path saved=root.resolve("verified-order-export-"+java.util.UUID.randomUUID()+".wav");
+            try{Files.move(result.path(),saved,StandardCopyOption.ATOMIC_MOVE);}catch(IOException e){Files.deleteIfExists(result.path());throw e;}
+            verify();return new OrderDelivery.Verified(saved,result.sha(),result.pcmSha(),result.bytes(),result.frames(),result.lufs(),result.peakDb(),result.maxError(),result.sourceSha(),result.candidateSha());
+        }finally{DsrWorkbenchSession.remove(scratch);}
+    }
     @Override public void close()throws IOException{if(closed)return;closed=true;try{source.close();}finally{DsrWorkbenchSession.remove(root);}}
 }
