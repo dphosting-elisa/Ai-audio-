@@ -33,7 +33,7 @@ final class UnifiedAuditionSession implements AutoCloseable {
     private void verify()throws IOException{if(closed)throw new IOException("Research session closed");source.verifySource();}
     String sha(){return source.wavSha;}
     int frames(){return source.wav.frames();}
-    private static float[] read(DsrGhResearchSession.Input input,int start,int frames)throws IOException{
+    static float[] read(DsrGhResearchSession.Input input,int start,int frames)throws IOException{
         DsrWorkbenchSession.require(start>=0&&frames>0&&(long)start+frames<=input.frames(),"Invalid excerpt range");
         checkRender(2L*frames);float[] out=new float[2*frames];byte[] bytes=new byte[8192*8];
         ByteBuffer buffer=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -77,8 +77,8 @@ final class UnifiedAuditionSession implements AutoCloseable {
         return new UnifiedAuditionMatch.Candidate(p.anchor()?"AAR exact reference":selected==AAR.CLARITY?"AAR clarity trial":"AAR guided trial",excerpt.refined(),
             p.describe()+"\nContinuous AAR filter state from source start; audition only.");
     }
-    private static double mono(float[] a){double m=0,t=0;for(int j=0;j<a.length;j+=2){double l=a[j],r=a[j+1],mid=(l+r)*.5;m+=mid*mid;t+=(l*l+r*r)*.5;}return 10*Math.log10(Math.max(1e-30,m)/Math.max(1e-30,t));}
-    private static double balance(float[] a){double l=0,r=0;for(int j=0;j<a.length;j+=2){l+=(double)a[j]*a[j];r+=(double)a[j+1]*a[j+1];}return 10*Math.log10(Math.max(1e-30,l)/Math.max(1e-30,r));}
+    static double mono(float[] a){double m=0,t=0;for(int j=0;j<a.length;j+=2){double l=a[j],r=a[j+1],mid=(l+r)*.5;m+=mid*mid;t+=(l*l+r*r)*.5;}return 10*Math.log10(Math.max(1e-30,m)/Math.max(1e-30,t));}
+    static double balance(float[] a){double l=0,r=0;for(int j=0;j<a.length;j+=2){l+=(double)a[j]*a[j];r+=(double)a[j+1]*a[j+1];}return 10*Math.log10(Math.max(1e-30,l)/Math.max(1e-30,r));}
     private UnifiedAuditionMatch.Candidate digital(DSR mode,RefinementExcerpt.Range section)throws IOException{
         var selected=switch(mode){case RECONSTRUCTION->Dsr01ResearchSession.Mode.E_RECONSTRUCTION;case DEHISS->Dsr01ResearchSession.Mode.D_DEHISS;case EXPRESSIVE_CLEAN->Dsr01ResearchSession.Mode.C_EXPRESSIVE_CLEAN;default->throw new IllegalArgumentException("DSR selection");};
         try(var session=new Dsr01ResearchSession(source.original.file(),48000,root)){
@@ -114,6 +114,24 @@ final class UnifiedAuditionSession implements AutoCloseable {
             var plan=UnifiedAuditionMatch.prepare(candidates,48000,output);
             verify();DsrWorkbenchSession.check();
             var result=new Prepared(plan,section,String.format(Locale.US,"Source WAV SHA-256: %s\nSource frames %d, 48 kHz stereo PCM%d\nCommon passage %.2f–%.2f s; active-energy selection (not song-structure recognition).\nAll alternatives derived from Original, not stacked.\n%s%s\nSource snapshot unchanged: PASS.",source.wavSha,frames(),source.wav.bits(),section.start()/48000.,(section.start()+section.frames())/48000.,notes,plan.report()));
+            ok=true;return result;
+        }finally{if(!ok)clear();}
+    }
+    /** Explicit order experiment, separately admitted from the independent route comparison. */
+    Prepared prepareOrder(ProcessingOrderAudition.Choice choice,DsrWorkbenchSession.Progress progress)throws Exception{
+        if(choice==null||!choice.valid())throw new IOException("Select exactly one EQ or DSR route and one analogue profile.");
+        verify();clear();progress.update("Selecting a common active passage for order comparison");
+        var section=range(source.original);ProcessingOrderAudition.Candidates candidates;
+        Path work=Files.createTempDirectory(root,"processing-order-private-");
+        try{candidates=ProcessingOrderAudition.render(source.original,source.wavSha,choice,section,work,progress);}
+        finally{DsrWorkbenchSession.remove(work);}
+        verify();output=Files.createTempDirectory(root,"matched-order-excerpt-");boolean ok=false;
+        try{
+            progress.update("Matching five order excerpts and verifying actual playback WAVs");
+            var matched=UnifiedAuditionMatch.prepare(candidates.clips(),48000,output);
+            String residual=ProcessingOrderAudition.orderResidual(matched);
+            verify();DsrWorkbenchSession.check();
+            var result=new Prepared(matched,section,String.format(Locale.US,"Source WAV SHA-256: %s\nSource frames %d, 48 kHz stereo PCM%d\nCommon passage %.2f–%.2f s; active-energy selection.\n%s%s\n%s\nSource snapshot unchanged: PASS. Order scratch cleanup: PASS.",source.wavSha,frames(),source.wav.bits(),section.start()/48000.,(section.start()+section.frames())/48000.,candidates.notes(),matched.report(),residual));
             ok=true;return result;
         }finally{if(!ok)clear();}
     }
