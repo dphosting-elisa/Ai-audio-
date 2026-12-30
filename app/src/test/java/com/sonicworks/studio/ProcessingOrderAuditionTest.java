@@ -84,4 +84,27 @@ public class ProcessingOrderAuditionTest {
             try(var files=Files.list(cache)){assertEquals(List.of(wav),files.collect(java.util.stream.Collectors.toList()));}
         }finally{DsrWorkbenchSession.remove(cache);}
     }
+    @Test public void fullLengthChosenOrderReproducesAuditionAndVerifiesDelivery()throws Exception{
+        Path cache=Files.createTempDirectory("order-export-"),wav=cache.resolve("source.wav");
+        try{
+            dense(wav);String sourceSha=DsrWorkbenchSession.hash(wav);
+            try(var in=Files.newInputStream(wav);var session=UnifiedAuditionSession.open(in,cache,x->{})){
+                var selection=new ProcessingOrderAudition.Choice(UnifiedAuditionSession.AAR.APPROVED_OR_GUIDED,UnifiedAuditionSession.DSR.NONE,OrderAcrBridge.Profile.HYBRID_K);
+                var admitted=session.prepareOrder(selection,x->{});
+                for(int slot:new int[]{3,4}){
+                    var delivery=session.exportOrder(selection,admitted,slot,x->{});
+                    assertEquals(sourceSha,delivery.sourceSha());assertEquals(delivery.sha(),DsrWorkbenchSession.hash(delivery.path()));
+                    assertEquals(session.frames(),delivery.frames());assertEquals(24,DsrWorkbenchSession.parse(delivery.path()).bits());
+                    assertTrue(delivery.peakDb()<=-1.0);assertTrue(delivery.maxError()<=.5/8388608.0+1e-15);
+                    assertTrue(Files.exists(admitted.plan().clips().get(slot).path()));
+                    Files.delete(delivery.path());assertEquals(sourceSha,DsrWorkbenchSession.hash(wav));
+                }
+                noOrderScratch(cache);
+                try{session.exportOrder(selection,admitted,5,x->fail("invalid export started"));fail("invalid slot accepted");}
+                catch(IOException expected){}
+            }
+            try(var entries=Files.list(cache)){assertEquals(List.of(wav),entries.collect(java.util.stream.Collectors.toList()));}
+        }finally{DsrWorkbenchSession.remove(cache);}
+    }
+
 }
