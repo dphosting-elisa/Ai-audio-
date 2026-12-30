@@ -350,6 +350,11 @@ for key in [sys.argv[2],'Provider readback SHA-256 unchanged: PASS','Source/cand
  assert key in text,key
 print('Application receipt: source/provider checks, exact PCM24 verification, fixed EQ plan, order residual, ACR gate and blind reveal PASS')
 PYRECEIPT
+# Blind reveal can change the current selection. Explicitly choose the reverse
+# order again before invoking ACTION_CREATE_DOCUMENT.
+tap_walk export-select 'ACR Hybrid Tape K → AAR' up
+dump export-selected
+ui_point export-selected '▶ ACR Hybrid Tape K → AAR' >/dev/null
 # Export the selected reverse order through Android DocumentsUI. This is a new
 # provider document and must independently match app-local WAV SHA readback.
 tap_walk export-order 'Export selected order route • 24-bit WAV' up
@@ -369,7 +374,7 @@ walk_control export-success 'Verified full recording saved. Original unchanged.'
 # ACTION_CREATE_DOCUMENT controls the provider directory; do not assume it
 # writes beside the imported recording. Find the one newly named document.
 export_name='SonicWorks-Refinement-Input - ACR Hybrid Tape K _ AAR - research 24bit.wav'
-a shell find /sdcard -type f 2>/dev/null | tr -d '\r' | tee "$evidence/device-files.txt" >/dev/null
+a shell find /storage/emulated/0/ -type f 2>/dev/null | tr -d '\r' | tee "$evidence/device-files.txt" >/dev/null
 mapfile -t matches < <(grep -F "/$export_name" "$evidence/device-files.txt" || true)
 [[ ${#matches[@]} == 1 ]] || { echo "Expected exactly one saved export, found ${#matches[@]}" >&2; grep -F 'research 24bit' "$evidence/device-files.txt" >&2 || true; exit 2; }
 a pull "${matches[0]}" "$work/export-order.wav" >/dev/null
