@@ -147,7 +147,10 @@ public final class UnifiedAuditionActivity extends Activity {
                 opened=UnifiedAuditionSession.open(in,getCacheDir().toPath(),this::progress);
                 verifyProvider(uri,opened);DsrWorkbenchSession.check();if(cancelRequested)throw new InterruptedIOException("Cancelled");
                 session=opened;keep=true;int frames=opened.frames();String sha=opened.sha();
-                ui(()->{loaded=true;status.setText(sourceName+" • "+String.format(Locale.US,"%.2f s",frames/48000.0));details.setText("Source SHA-256: "+sha+"\nSelect one or more options. All alternatives start from Original.");refresh();});
+                ui(()->{loaded=true;status.setText(sourceName+" • "+String.format(Locale.US,"%.2f s",frames/48000.0));
+                    var anchor=RefinementRecipes.find(sha,48000,2);
+                    String identity=anchor==null?"No exact AAR listening-reference file match. Guided EQ remains an experimental trial.":"Exact AAR listening-reference file match: "+anchor.name()+".";
+                    details.setText("Source SHA-256: "+sha+"\n"+identity+"\nSelect one or more options. All alternatives start from Original.");refresh();});
             }finally{if(!keep&&opened!=null)opened.close();}
         });
     }
