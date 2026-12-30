@@ -144,6 +144,41 @@ final class ProcessingOrderAudition {
             (choice.refinement()?"Fixed EQ settings for both directions; re-analysis of derivatives forbidden.\n"+p.describe()+"\n":"Protected DSR route "+digitalMode(choice.dsr())+" in both directions.\n");
         return new Candidates(List.copyOf(clips),notes);
     }
+    /** Recompute one user-chosen full route. Audition admission is checked by the caller. */
+    static DsrGhResearchSession.Input renderSelected(DsrGhResearchSession.Input original,String wavSha,Choice choice,int slot,
+                                                     Path work,DsrWorkbenchSession.Progress progress)throws Exception{
+        require(choice!=null&&choice.valid()&&slot>=0&&slot<5,"Select a previously auditioned order route");
+        unchanged(original);
+        require(work.toFile().getUsableSpace()>=72L*original.frames()+128L*1024*1024,"Insufficient private delivery scratch");
+        Path finalRaw=work.resolve("selected-full-track.f32");require(!Files.exists(finalRaw),"Delivery scratch already occupied");
+        RefinementSession.Proposal p=choice.refinement()?plan(original,wavSha,choice.aar()):null;
+        if(slot==0){progress.update("Verifying Original for full-length delivery");Files.copy(original.file(),finalRaw);}
+        else if(slot==1){progress.update("Rendering selected EQ or DSR route");try(var first=stage(choice,original,p,work)){Files.copy(first.raw().file(),finalRaw);unchanged(first.raw());}}
+        else if(slot==2){progress.update("Rendering protected analogue-only route");
+            var capture=OrderAcrBridge.render(original.file(),original.sha256(),original.frames(),choice.profile(),work,0,1,finalRaw,progress::update);
+            require(capture.downstreamF32Sha()!=null,"Protected analogue capture missing");}
+        else if(slot==3){progress.update("Rendering EQ or DSR before analogue");try(var first=stage(choice,original,p,work)){
+            OrderAcrBridge.render(first.raw().file(),first.raw().sha256(),original.frames(),choice.profile(),work,0,1,finalRaw,progress::update);
+            unchanged(first.raw());}}
+        else {progress.update("Rendering analogue before EQ or DSR");Path intermediate=work.resolve("analogue-intermediate.f32");
+            try{var capture=OrderAcrBridge.render(original.file(),original.sha256(),original.frames(),choice.profile(),work,0,1,intermediate,progress::update);
+                var input=identity(intermediate,original.frames(),capture.downstreamF32Sha());
+                try(var second=stage(choice,input,p,work)){Files.copy(second.raw().file(),finalRaw);unchanged(second.raw());}unchanged(input);
+            }finally{Files.deleteIfExists(intermediate);}}
+        unchanged(original);return identity(finalRaw,original.frames(),null);
+    }
+    /** Ensure a regenerated full route reproduces the audition's exact source samples. */
+    static void verifyAgainstAudition(DsrGhResearchSession.Input raw,RefinementExcerpt.Range range,UnifiedAuditionMatch.Clip clip)throws IOException{
+        var section=UnifiedAuditionSession.read(raw,range.start(),range.frames());
+        var wav=AudioEngine.readWav(clip.path().toFile()).pcm();
+        require(wav.length==section.length&&DsrWorkbenchSession.hash(clip.path()).equals(clip.sha()),"Audition playback identity changed");
+        double gain=Math.pow(10,clip.gainDb()/20);
+        for(int j=0;j<section.length;j++){
+            if((j&65535)==0)DsrWorkbenchSession.check();
+            double q=Math.rint(section[j]*gain*8388608.0);
+            require(Double.isFinite(q)&&q>=-8388608&&q<=8388607&&wav[j]==(float)(q/8388608.0),"Full route differs from admitted audition at sample "+j);
+        }
+    }
     /** Actual PCM24 matched playback readback residual; not an audibility/quality score. */
     static String orderResidual(UnifiedAuditionMatch.Plan matched)throws IOException{
         require(matched.clips().size()==5,"Incomplete order audition");
