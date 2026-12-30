@@ -84,6 +84,6 @@ jobs:
         if: always()
         with:
           name: research16-export-synthetic-evidence
-          path: ${{ runner.temp }}/research14-order/
+          path: ${{ runner.temp }}/research16-export/
           if-no-files-found: warn
           retention-days: 5
