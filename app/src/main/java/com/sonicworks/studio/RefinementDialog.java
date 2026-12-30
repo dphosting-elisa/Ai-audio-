@@ -26,7 +26,9 @@ final class RefinementDialog {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private AlertDialog dialog,planDialog;
     private TextView status,report,time;
-    private Button selectPlan,generate,original,refined,play,wav,flac,close;
+    private Button selectPlan,generate,original,refined,play,wav,flac,close,blindButton,copyReport;
+    private RefinementBlindTrial blind;
+    private String visibleReport="";
     private SeekBar seek;
     private RefinementSession.Proposal baseProposal,proposal;
     private RefinementSession.Result result;
@@ -47,15 +49,15 @@ final class RefinementDialog {
         root.addView(label(name+" • recording-specific research",16));status=label("Analysing original…",14);root.addView(status);
         selectPlan=button(root,"Choose or edit refinement plan",this::choosePlan);
         generate=button(root,"Generate matched audition",this::render);
-        original=button(root,"Original",()->select(false));refined=button(root,"Refined",()->select(true));
+        original=button(root,"Original",()->select(blind!=null?blind.isRefined(false):false));refined=button(root,"Refined",()->select(blind!=null?blind.isRefined(true):true));
         seek=new SeekBar(activity);seek.setMax(1000);root.addView(seek);time=label("00:00 / 00:00",13);root.addView(time);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){seekDragging=true;}
             public void onProgressChanged(SeekBar v,int p,boolean user){if(user)position=(int)(source.seconds()*1000*p/1000.0);}
             public void onStopTrackingTouch(SeekBar v){seekDragging=false;if(player!=null)player.seekTo(position);}
         });
-        play=button(root,"Play",this::toggle);wav=button(root,"Export verified 24-bit WAV",()->choose(false));flac=button(root,"Export verified 24-bit FLAC",()->choose(true));
-        button(root,"Copy refinement report",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("SonicWorks refinement",report.getText()));});
+        play=button(root,"Play",this::toggle);blindButton=button(root,"Start blind A/B",this::blindAction);wav=button(root,"Export verified 24-bit WAV",()->choose(false));flac=button(root,"Export verified 24-bit FLAC",()->choose(true));
+        copyReport=button(root,"Copy refinement report",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("SonicWorks refinement",report.getText()));});
         close=button(root,"Close audition",this::closeRequested);
         report=label("Dynamic EQ off. No changes to your original recording.",13);report.setTextIsSelectable(true);root.addView(report);
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);
@@ -83,7 +85,7 @@ final class RefinementDialog {
         });}catch(RuntimeException e){working=false;exporting=false;status.setText("Cannot start refinement.");refresh();}
     }
     private void applyPlan(RefinementSession.Proposal p){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;position=0;refinedSelected=false;
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;position=0;refinedSelected=false;blind=null;visibleReport="";
         proposal=p;report.setText(p.describe());
         status.setText(p.recipe().bypass()?"Original retained. Choose another research plan if desired.":p.anchor()?"Exact reference ready. Generate a matched audition.":"Experimental plan selected. Generate an audition before deciding.");
         refresh();
@@ -182,8 +184,32 @@ final class RefinementDialog {
             }finally{if(x!=null)x.delete();if(y!=null)y.delete();}
         });
     }
+    private void blindAction(){
+        if(result==null||working||picker||stopped)return;
+        if(blind==null){
+            pause();
+            visibleReport=report.getText().toString();
+            blind=new RefinementBlindTrial(new java.security.SecureRandom().nextBoolean());
+            // Always restart on A; pause stops identifying cues in the prior playback.
+            select(blind.isRefined(false));
+            report.setText("Labels hidden. Compare A and B at the same position and loudness. Choose a preference or reveal without voting.");
+            status.setText("Blind A/B ready.");
+            refresh();
+            return;
+        }
+        pause();
+        String[] labels={"Prefer A","Prefer B","No preference","Reveal without voting"};
+        final RefinementBlindTrial activeTrial=blind;
+        planDialog=new AlertDialog.Builder(activity).setTitle("Blind comparison result")
+            .setItems(labels,(d,index)->{
+                if(stopped||blind!=activeTrial)return;
+                String outcome=activeTrial.result(RefinementBlindTrial.Preference.values()[index]);
+                blind=null;report.setText(visibleReport+"\n\n"+outcome);visibleReport="";
+                status.setText(outcome);refresh();
+            }).setNegativeButton("Keep listening",null).show();
+    }
     private void choose(boolean isFlac){
-        if(working||picker||result==null||!result.exportable()||stopped)return;
+        if(working||picker||result==null||!result.exportable()||stopped||blind!=null)return;
         pause();picker=true;refresh();
         try{host.chooseExport(isFlac);}catch(RuntimeException e){picker=false;status.setText("Unable to open destination picker.");refresh();}
     }
@@ -223,14 +249,21 @@ final class RefinementDialog {
     private void refresh(){
         if(dialog==null||stopped)return;
         boolean ready=result!=null&&!working&&!picker;
-        selectPlan.setEnabled(!working&&!picker&&baseProposal!=null);
+        selectPlan.setEnabled(!working&&!picker&&baseProposal!=null&&blind==null);
         generate.setEnabled(!working&&!picker&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
         original.setEnabled(ready);refined.setEnabled(ready);play.setEnabled(ready);seek.setEnabled(ready);
-        original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ Refined":"Refined");
+        if(blind==null){
+            original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ Refined":"Refined");
+        }else{
+            boolean aSelected=refinedSelected==blind.isRefined(false);
+            original.setText(aSelected?"▶ A":"A");refined.setText(aSelected?"B":"▶ B");
+        }
+        blindButton.setEnabled(ready);blindButton.setText(blind==null?"Start blind A/B":"Reveal / record preference");
+        copyReport.setEnabled(blind==null);
         play.setText(player!=null&&player.isPlaying()?"Pause":"Play");
         if(!seekDragging&&source.seconds()>0)seek.setProgress((int)(position/(source.seconds()*1000)*1000));
         time.setText(clock(position)+" / "+clock((int)(source.seconds()*1000)));
-        wav.setEnabled(ready&&result.exportable());flac.setEnabled(ready&&result.exportable());
+        wav.setEnabled(ready&&blind==null&&result.exportable());flac.setEnabled(ready&&blind==null&&result.exportable());
         close.setText(working?"Cancel and close":"Close audition");close.setEnabled(!picker&&!exporting);
     }
     void suspendUi(){visible=false;pause();}
@@ -241,7 +274,7 @@ final class RefinementDialog {
         else finishClose();
     }
     private void finishClose(){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;proposal=null;baseProposal=null;
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;proposal=null;baseProposal=null;blind=null;visibleReport="";
         if(planDialog!=null&&planDialog.isShowing())planDialog.dismiss();planDialog=null;
         if(dialog!=null&&dialog.isShowing())dialog.dismiss();
         if(!destroyed&&!hostClosed){hostClosed=true;host.closed();}
@@ -252,3 +285,4 @@ final class RefinementDialog {
     }
     void destroy(){destroyed=true;stopped=true;Thread t=active;if(t!=null)t.interrupt();finishClose();}
 }
+

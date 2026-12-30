@@ -1,0 +1,32 @@
+PASS well-separated stronger broad support gets first audition
+PASS overlap retains single narrow corrective route
+PASS ambiguous evidence retains single narrow route
+PASS side and stereo evidence not treated as same process
+PASS two-filter plan does not hide weaker second bell
+PASS blind mapping bijective true
+PASS blind preference attribution true
+PASS blind neutral and reveal-only true
+PASS blind mapping bijective false
+PASS blind preference attribution false
+PASS blind neutral and reveal-only false
+PASS neutral correlated broadband control 44100
+PASS silence bypass 44100
+PASS short source bypass 44100
+PASS persistent broad contrast detected 44100
+PASS bounded no-widening guided route 44100
+PASS injected contrast reduced 44100 (3.566 -> 3.008 dB)
+PASS channel-swap plan symmetry 44100
+PASS first-quarter-only broad excess bypass 44100
+PASS dual mono cannot suggest spatial widening/focusing 44100
+PASS isolated tone not judged a defect 44100
+PASS neutral correlated broadband control 48000
+PASS silence bypass 48000
+PASS short source bypass 48000
+PASS persistent broad contrast detected 48000
+PASS bounded no-widening guided route 48000
+PASS injected contrast reduced 48000 (3.729 -> 3.172 dB)
+PASS channel-swap plan symmetry 48000
+PASS first-quarter-only broad excess bypass 48000
+PASS dual mono cannot suggest spatial widening/focusing 48000
+PASS isolated tone not judged a defect 48000
+PASS 31 checks; synthetic and routing evidence only, not subjective quality.

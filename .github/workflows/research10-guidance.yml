@@ -1,0 +1,61 @@
+name: Research 10 source and guidance gate
+on:
+  push:
+    branches: ['research/research10-guided-refinement']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research10-guidance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check exact change allowlist against accepted Research 9
+        run: |
+          python - <<'PY'
+          import subprocess
+          base='f3c1d6692d4851fe20869d64917b7fb232b85b8f'
+          actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          allowed={'app/build.gradle','.github/workflows/research10-guidance.yml','docs/research10-guided-refinement.md','tools/refinement/Research10GuidanceTest.java','tools/refinement/research10-guidance-local.txt'}
+          allowed|={'app/src/main/java/com/sonicworks/studio/'+s+'.java' for s in ['RefinementGuidance','RefinementBlindTrial','RefinementSession','RefinementDialog']}
+          assert actual <= allowed, actual-allowed
+          assert len(actual)>0
+          print('Exact change allowlist PASS; all other sources equal accepted Research 9')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Reproduce guided refinement controls
+        run: |
+          mkdir -p /tmp/r10
+          javac --release 17 -d /tmp/r10 app/src/main/java/com/sonicworks/studio/Refinement{Dsp,Advisor,BroadAdvisor,Guidance,BlindTrial}.java tools/refinement/Research10GuidanceTest.java
+          java -cp /tmp/r10 com.sonicworks.studio.Research10GuidanceTest
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Install checksum-pinned Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Compile Android and run JVM regression suite (no APK delivery)
+        run: gradle --no-daemon :app:compileDebugJavaWithJavac :app:testDebugUnitTest --stacktrace

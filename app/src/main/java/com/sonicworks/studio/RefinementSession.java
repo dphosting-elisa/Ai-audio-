@@ -45,9 +45,8 @@ final class RefinementSession {
         var broad=RefinementBroadAdvisor.analyse(source.pcm(),source.rate());
         if(!pcm.equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM changed during analysis.");
         if(anchor!=null)return new Proposal(anchor,true,advice,pcm,rawHash,broad,"Exact source-bound reference");
-        if(!advice.recipe().bypass())return new Proposal(advice.recipe(),false,advice,pcm,rawHash,broad,"Narrow contrast trial; explicit audition required");
-        if(!broad.tonal().bypass())return new Proposal(broad.tonal(),false,advice,pcm,rawHash,broad,"Broad tonal trial; explicit audition required");
-        return new Proposal(advice.recipe(),false,advice,pcm,rawHash,broad,"Bypass — no supported automatic proposal");
+        var guidance=RefinementGuidance.choose(advice,broad);
+        return new Proposal(guidance.recipe(),false,advice,pcm,rawHash,broad,guidance.reason());
     }
     static Result render(Audio source,Proposal p)throws IOException{
         if(!p.sourcePcm().equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM no longer matches proposal.");
@@ -105,3 +104,4 @@ final class RefinementSession {
         return 10*Math.log10(Math.max(1e-30,left)/Math.max(1e-30,right));
     }
 }
+
