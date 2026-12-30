@@ -1,0 +1,69 @@
+name: Research 17 consolidated candidate source gate
+on:
+  push:
+    branches: ['research/research17-candidate-readiness']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research17-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check exact change allowlist against verified Research 16
+        run: |
+          python - <<'PY'
+          import subprocess
+          base='80c86b00d7f0ab3c468f938937a7a2c7d51f7cf0'
+          actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          allowed={'app/build.gradle','app/src/main/java/com/sonicworks/studio/UnifiedAuditionActivity.java','docs/research17-candidate-readiness.md','.github/workflows/research17-candidate.yml'}
+          assert actual == allowed, (actual-allowed,allowed-actual)
+          print('Exact allowlist PASS; protected DSP, order render and export unchanged')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Install checksum-pinned Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Compile candidate and run JVM regressions
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - name: Record complete test totals and runner-only package identity
+        run: |
+          python - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          totals={k:0 for k in ('tests','failures','errors','skipped')}
+          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'):
+              s=ET.parse(p).getroot()
+              for k in totals:totals[k]+=int(s.attrib.get(k,0))
+          print('Complete JVM test totals',totals)
+          assert totals['tests']>=346 and totals['failures']==totals['errors']==0
+          PY
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.sonicworks.studio.research' versionCode='88' versionName='1.3.0-research17'"
+          sha256sum "$apk"
+          wc -c "$apk"
