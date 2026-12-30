@@ -366,8 +366,13 @@ for i in $(seq 1 100);do
 done
 walk_control export-success 'Verified full recording saved. Original unchanged.' up >/dev/null
 # Pull actual provider destination; never rely on success UI alone.
+# ACTION_CREATE_DOCUMENT controls the provider directory; do not assume it
+# writes beside the imported recording. Find the one newly named document.
 export_name='SonicWorks-Refinement-Input - ACR Hybrid Tape K _ AAR - research 24bit.wav'
-a pull "/sdcard/Download/$export_name" "$work/export-order.wav" >/dev/null
+a shell find /sdcard -type f 2>/dev/null | tr -d '\r' | tee "$evidence/device-files.txt" >/dev/null
+mapfile -t matches < <(grep -F "/$export_name" "$evidence/device-files.txt" || true)
+[[ ${#matches[@]} == 1 ]] || { echo "Expected exactly one saved export, found ${#matches[@]}" >&2; grep -F 'research 24bit' "$evidence/device-files.txt" >&2 || true; exit 2; }
+a pull "${matches[0]}" "$work/export-order.wav" >/dev/null
 python3 - "$work/export-order.wav" <<'PYEXPORT'
 import wave,sys,hashlib
 p=sys.argv[1]
