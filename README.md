@@ -4,8 +4,8 @@
 
 The Studio landing view now leads with Song-specific EQ. The long-standing mastering,
 restoration and research controls remain reachable under Advanced Studio tools.
-EQ has its own matched Original/EQ audition and verified WAV or FLAC export; it
-does not enter the mastering or restoration chain.
+EQ has its own matched Original/EQ audition and verified WAV or FLAC export.
+An optional streaming level/peak finish is now offered after the same EQ.
 
 Five exact 48 kHz stereo source fingerprints can recall the previously rendered
 song-specific listening trials. They remain **provisional** and receive newly
@@ -18,8 +18,21 @@ retained if no correction is supported or a safety check fails.
 
 Implementation check: source-bound trial filters were compared against the
 saved float64 reference on five source PCM excerpts (8 s each), with identical
-float32 outputs at the Studio boundary. Physical Android UI and full-length
-export acceptance remain to be checked before promotion.
+float32 outputs at the Studio boundary. A synthetic Android emulator input
+passed EQ audition, full-song WAV export and provider readback. Physical
+device listening is still required before promotion.
+
+## Streaming finish research increment (unreleased)
+
+The simple EQ dialog offers **Prepare EQ version** and **Prepare streaming
+finish**. The latter renders the chosen stereo/side EQ once, then feeds its
+verified PCM to the existing neutral Natural Master level and peak stage. It
+does not apply a second tonal EQ, automatic dynamics, dehiss or reconstruction.
+The default goal is −14 integrated LUFS with an independent −1 dBTP peak
+ceiling. If peak headroom prevents that loudness, the result reports the
+actual LUFS instead of forcing more limiting. Original and final are compared
+at matched playback loudness; the exported PCM retains its measured level.
+EQ-only export remains available independently.
 
 Offline Android audio mastering, restoration, editing and delivery verification. This private, sideloaded release freezes the tested v0.51.0 RC audio engine and fresh-session workflow. No new DSP, memory thresholds, checkpoint formats, native libraries, verification algorithms or Android permissions are introduced by the release promotion.
 

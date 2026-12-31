@@ -14,7 +14,7 @@ import java.util.Locale;
 /** Explicit research audition; no result is admitted to Studio's mastering/restoration chain. */
 final class RefinementDialog {
     interface Host {
-        void chooseExport(boolean flac);
+        void chooseExport(boolean flac,boolean streaming);
         String verifyExport(Uri uri,AudioEngine.Audio audio,boolean flac,double peak,double ceiling)throws Exception;
         void closed();
     }
@@ -26,7 +26,7 @@ final class RefinementDialog {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private AlertDialog dialog,planDialog;
     private TextView status,report,time;
-    private Button selectPlan,generate,original,refined,play,wav,flac,close,blindButton,copyReport,quick;
+    private Button selectPlan,generate,finish,original,refined,play,wav,flac,close,blindButton,copyReport,quick;
     private RefinementBlindTrial blind;
     private String visibleReport="";
     private SeekBar seek;
@@ -36,7 +36,7 @@ final class RefinementDialog {
     private String previewPreference="";
     private File a,b;
     private MediaPlayer player;
-    private boolean working,picker,exporting,refinedSelected,visible=true,seekDragging,hostClosed;
+    private boolean working,picker,exporting,refinedSelected,streamingResult,visible=true,seekDragging,hostClosed;
     private volatile boolean stopped,destroyed;
     private volatile Thread active;
     private int position;
@@ -50,7 +50,9 @@ final class RefinementDialog {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(15),dp(12),dp(15),dp(12));root.setBackground(StudioSkin.backdrop());
         root.addView(label(name+" • song-specific EQ",16));status=label("Analysing original…",14);root.addView(status);
         quick=button(root,"Listen to a 20-second comparison",this::preview);
-        generate=button(root,"Prepare full song for export",this::render);
+        generate=button(root,"Prepare EQ version",()->render(false));
+        finish=button(root,"Prepare streaming finish",()->render(true));
+        root.addView(label("Streaming finish: EQ first, then level toward −14 LUFS with a −1 dBTP peak ceiling. No dehiss or reconstruction.",12));
         selectPlan=button(root,"Adjust EQ settings",this::choosePlan);
         original=button(root,"Original",()->select(blind!=null?blind.isRefined(false):false));refined=button(root,"EQ version",()->select(blind!=null?blind.isRefined(true):true));
         seek=new SeekBar(activity);seek.setMax(1000);root.addView(seek);time=label("00:00 / 00:00",13);root.addView(time);
@@ -67,7 +69,7 @@ final class RefinementDialog {
         root.addView(advanced);
         blindButton=button(advanced,"Start blind A/B",this::blindAction);flac=button(advanced,"Export EQ version as FLAC",()->choose(true));
         copyReport=button(advanced,"Copy EQ report",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("SonicWorks EQ",report.getText()));});
-        report=label("Static stereo and side EQ only. Dynamic EQ, mastering and restoration off. Original unchanged.",13);report.setTextIsSelectable(true);advanced.addView(report);
+        report=label("Choose EQ only or a separate streaming level/peak finish. Original unchanged.",13);report.setTextIsSelectable(true);advanced.addView(report);
         advanced.setVisibility(View.GONE);
         close=button(root,"Close audition",this::closeRequested);
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);
@@ -95,7 +97,7 @@ final class RefinementDialog {
         });}catch(RuntimeException e){working=false;exporting=false;status.setText("Cannot start refinement.");refresh();}
     }
     private void applyPlan(RefinementSession.Proposal p){
-        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;previewDuration=0;previewPreference="";position=0;refinedSelected=false;blind=null;visibleReport="";
+        release();if(a!=null)a.delete();if(b!=null)b.delete();a=null;b=null;result=null;previewDuration=0;previewPreference="";position=0;refinedSelected=false;streamingResult=false;blind=null;visibleReport="";
         proposal=p;report.setText(p.describe());
         status.setText(p.recipe().bypass()?"Original retained. Choose another research plan if desired.":p.anchor()?"Exact reference ready. Generate a matched audition.":"Experimental plan selected. Generate an audition before deciding.");
         refresh();
@@ -217,12 +219,14 @@ final class RefinementDialog {
             }finally{if(x!=null)x.delete();if(y!=null)y.delete();}
         });
     }
-    private void render(){
-        if(working||picker||proposal==null||proposal.recipe().bypass()||result!=null||blind!=null)return;
+    private void render(boolean streaming){
+        if(working||picker||proposal==null||proposal.recipe().bypass()||blind!=null||
+            (result!=null&&(!streaming||streamingResult)))return;
         pause();
         final RefinementSession.Proposal p=proposal;
-        launch("Rendering Float64 refinement and verifying…",()->{
-            RefinementSession.Result r=RefinementSession.render(source,p);
+        launch(streaming?"Preparing EQ and streaming finish…":"Preparing song-specific EQ…",()->{
+            RefinementSession.Result eq=result!=null?result:RefinementSession.render(source,p);
+            RefinementSession.Result r=streaming?StreamingFinish.render(source,eq,StreamingFinish.DEFAULT_TARGET,StreamingFinish.DEFAULT_CEILING):eq;
             long bytes=44+3L*source.pcm().length;
             if(activity.getCacheDir().getUsableSpace()<2*bytes+16L*1024*1024)throw new IOException("Insufficient cache space for the two audition files.");
             File x=null,y=null;
@@ -234,7 +238,7 @@ final class RefinementDialog {
                 RefinementSession.verifyIdentity(source,r);RefinementDsp.interrupt();
                 final File xx=x,yy=y;
                 // Install or remove both on the UI thread even if the user closed meanwhile.
-                activity.runOnUiThread(()->{if(stopped||destroyed){xx.delete();yy.delete();return;}clearAuditionFiles();a=xx;b=yy;result=r;previewDuration=0;position=0;refinedSelected=false;report.setText(r.report()+(previewPreference.isEmpty()?"":"\n\nQuick audition preference: "+previewPreference));status.setText("Matched audition ready. Listen to Original and Refined.");refresh();});
+                activity.runOnUiThread(()->{if(stopped||destroyed){xx.delete();yy.delete();return;}clearAuditionFiles();a=xx;b=yy;result=r;streamingResult=streaming;previewDuration=0;position=0;refinedSelected=false;report.setText(r.report()+(previewPreference.isEmpty()?"":"\n\nQuick audition preference: "+previewPreference));status.setText(streaming?"Streaming finish ready. Compare at matched loudness.":"Matched audition ready. Listen to Original and Refined.");refresh();});
                 x=null;y=null;
             }finally{if(x!=null)x.delete();if(y!=null)y.delete();}
         });
@@ -267,7 +271,7 @@ final class RefinementDialog {
     private void choose(boolean isFlac){
         if(working||picker||result==null||!result.exportable()||stopped||blind!=null)return;
         pause();picker=true;refresh();
-        try{host.chooseExport(isFlac);}catch(RuntimeException e){picker=false;status.setText("Unable to open destination picker.");refresh();}
+        try{host.chooseExport(isFlac,streamingResult);}catch(RuntimeException e){picker=false;status.setText("Unable to open destination picker.");refresh();}
     }
     void exportResult(Uri uri,boolean isFlac){
         if(!picker||stopped)return;picker=false;
@@ -277,10 +281,10 @@ final class RefinementDialog {
         exporting=true;
         launch("Writing and verifying delivery…",()->{
             RefinementSession.verifyIdentity(source,r);
-            double peak=ExportGuard.verify(r.audio(),RefinementSession.CEILING_DB);
-            String receipt=host.verifyExport(uri,r.audio(),isFlac,peak,RefinementSession.CEILING_DB);
+            double peak=ExportGuard.verify(r.audio(),r.ceilingDb());
+            String receipt=host.verifyExport(uri,r.audio(),isFlac,peak,r.ceilingDb());
             RefinementSession.verifyIdentity(source,r);
-            ui(()->{report.append("\n\n"+receipt+"\nSource PCM unchanged after export: PASS.");status.setText("Verified research export complete.");});
+            ui(()->{report.append("\n\n"+receipt+"\nSource PCM unchanged after export: PASS.");status.setText("Verified audio export complete.");});
         });
     }
     private void select(boolean useRefined){
@@ -307,11 +311,11 @@ final class RefinementDialog {
         boolean ready=hasAudition()&&!working&&!picker;
         selectPlan.setEnabled(!working&&!picker&&baseProposal!=null&&blind==null);
         generate.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
-        generate.setText("Prepare full song for export");
+        finish.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&!streamingResult);
         quick.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&!hasAudition());
         original.setEnabled(ready);refined.setEnabled(ready);play.setEnabled(ready);seek.setEnabled(ready);
         if(blind==null){
-            original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ EQ version":"EQ version");
+            original.setText(refinedSelected?"Original":"▶ Original");String label=streamingResult?"Streaming version":"EQ version";refined.setText(refinedSelected?"▶ "+label:label);
         }else{
             boolean aSelected=refinedSelected==blind.isRefined(false);
             original.setText(aSelected?"▶ A":"A");refined.setText(aSelected?"B":"▶ B");
@@ -321,6 +325,8 @@ final class RefinementDialog {
         play.setText(player!=null&&player.isPlaying()?"Pause":"Play");
         if(!seekDragging&&auditionMillis()>0)seek.setProgress((int)((long)position*1000/auditionMillis()));
         time.setText((previewDuration>0?"Excerpt • ":"")+clock(position)+" / "+clock(auditionMillis()));
+        wav.setText(streamingResult?"Export streaming WAV":"Export EQ version as WAV");
+        flac.setText(streamingResult?"Export streaming FLAC":"Export EQ version as FLAC");
         wav.setEnabled(ready&&blind==null&&result!=null&&result.exportable());flac.setEnabled(ready&&blind==null&&result!=null&&result.exportable());
         close.setText(working?"Cancel and close":"Close audition");close.setEnabled(!picker&&!exporting);
     }

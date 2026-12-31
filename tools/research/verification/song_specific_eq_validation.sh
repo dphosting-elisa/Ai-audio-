@@ -226,7 +226,7 @@ tap_walk open-source 'Open audio'
 pick_input "$name" eq-source
 wait_point source-ready 'Ready to edit.' >/dev/null
 tap_walk eq-home 'Start song-specific EQ'
-wait_point eq-proposal 'Prepare full song for export' >/dev/null
+wait_point eq-proposal 'Prepare EQ version' >/dev/null
 for i in $(seq 1 45);do
   dump eq-analysis
   if ui_point eq-analysis 'Listen to a 20-second comparison' >/dev/null 2>&1;then break;fi
@@ -241,7 +241,7 @@ for i in $(seq 1 90);do
   sleep 2
 done
 grep -q 'Quick matched audition ready.' "$evidence/eq-preview-progress.xml"
-tap_walk eq-full 'Prepare full song for export' up
+tap_walk eq-full 'Prepare EQ version' up
 for i in $(seq 1 110);do
   dump eq-full-progress
   if grep -q 'Matched audition ready. Listen to Original and Refined.' "$evidence/eq-full-progress.xml";then break;fi
@@ -262,11 +262,11 @@ done
 tap_wait eq-save Save
 for i in $(seq 1 110);do
   dump eq-export-progress
-  if grep -q 'Verified research export complete.' "$evidence/eq-export-progress.xml";then break;fi
+  if grep -q 'Verified audio export complete.' "$evidence/eq-export-progress.xml";then break;fi
   if grep -q 'Not completed:' "$evidence/eq-export-progress.xml";then cat "$evidence/eq-export-progress.xml";exit 2;fi
   sleep 2
 done
-grep -q 'Verified research export complete.' "$evidence/eq-export-progress.xml"
+grep -q 'Verified audio export complete.' "$evidence/eq-export-progress.xml"
 export_name='SonicWorks-Refinement-Input - Song-specific EQ 24bit.wav'
 a shell find /storage/emulated/0/ -type f 2>/dev/null | tr -d '\r' > "$evidence/device-files.txt"
 mapfile -t matches < <(grep -F "/$export_name" "$evidence/device-files.txt" || true)
@@ -282,4 +282,43 @@ with wave.open(sys.argv[1],'rb') as source,wave.open(sys.argv[2],'rb') as delive
     assert source.readframes(source.getnframes())!=delivery.readframes(delivery.getnframes())
 print('EQ WAV provider readback',hashlib.sha256(open(sys.argv[2],'rb').read()).hexdigest())
 PYVERIFY
-printf 'SONG_SPECIFIC_EQ_ANDROID_EXPORT=PASS\nSynthetic fixture only; no physical-device or listening claim.\n' | tee "$evidence/result.txt"
+tap_walk finish-prepare 'Prepare streaming finish' up
+for i in $(seq 1 110);do
+  dump finish-progress
+  if grep -q 'Streaming finish ready. Compare at matched loudness.' "$evidence/finish-progress.xml";then break;fi
+  if grep -q 'Not completed:' "$evidence/finish-progress.xml";then cat "$evidence/finish-progress.xml";exit 2;fi
+  sleep 2
+done
+grep -q 'Streaming finish ready. Compare at matched loudness.' "$evidence/finish-progress.xml"
+tap_walk finish-export 'Export streaming WAV'
+for i in $(seq 1 40);do
+  dump finish-picker
+  if ui_point finish-picker Save >/dev/null 2>&1;then break;fi
+  sleep 1
+done
+tap_wait finish-save Save
+for i in $(seq 1 110);do
+  dump finish-export-progress
+  if grep -q 'Verified audio export complete.' "$evidence/finish-export-progress.xml";then break;fi
+  if grep -q 'Not completed:' "$evidence/finish-export-progress.xml";then cat "$evidence/finish-export-progress.xml";exit 2;fi
+  sleep 2
+done
+grep -q 'Verified audio export complete.' "$evidence/finish-export-progress.xml"
+finish_name='SonicWorks-Refinement-Input - EQ Streaming Finish 24bit.wav'
+a shell find /storage/emulated/0/ -type f 2>/dev/null | tr -d '\r' > "$evidence/device-files-after-finish.txt"
+mapfile -t finish_matches < <(grep -F "/$finish_name" "$evidence/device-files-after-finish.txt" || true)
+[[ ${#finish_matches[@]} == 1 ]] || { echo "Expected one streaming WAV, found ${#finish_matches[@]}" >&2;exit 2; }
+a pull "${finish_matches[0]}" "$work/streaming-export.wav" >/dev/null
+a pull "/sdcard/Download/$name" "$work/source-after-finish.wav" >/dev/null
+[[ "$(sha256sum "$work/source-after-finish.wav" | awk '{print $1}')" == "$source_hash" ]]
+python3 - "$work/eq-export.wav" "$work/streaming-export.wav" <<'PYFINISH'
+import math,struct,sys,wave
+with wave.open(sys.argv[1],'rb') as eq,wave.open(sys.argv[2],'rb') as finished:
+    assert (finished.getnchannels(),finished.getsampwidth(),finished.getframerate(),finished.getnframes())==(2,3,48000,576000)
+    data=finished.readframes(finished.getnframes())
+    peak=max(abs(int.from_bytes(data[i:i+3],'little',signed=True)) for i in range(0,len(data),3))/8388608
+    assert 20*math.log10(peak)<=-1,peak
+    assert eq.readframes(eq.getnframes())!=data
+print('Streaming finish WAV provider readback and peak PASS')
+PYFINISH
+printf 'EQ_AND_STREAMING_FINISH_ANDROID_EXPORT=PASS\nSynthetic fixture only; no physical-device or listening claim.\n' | tee "$evidence/result.txt"

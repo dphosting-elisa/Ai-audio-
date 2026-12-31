@@ -36,7 +36,7 @@ final class RefinementSession {
         }
     }
     record Result(Audio audio,String sourcePcm,String outputPcm,double srcLufs,double outLufs,double srcPeak,double outPeak,
-                  double originalAuditionGain,double refinedAuditionGain,boolean exportable,String report) {}
+                  double originalAuditionGain,double refinedAuditionGain,boolean exportable,double ceilingDb,String report) {}
     static Proposal propose(Audio source,String rawHash)throws IOException{
         if(source.channels()!=2||source.frames()<1)throw new IOException("Refinement trial requires stereo audio.");
         String pcm=PcmFingerprint.sha256(source);
@@ -128,7 +128,7 @@ final class RefinementSession {
             source.frames(),source.rate(),output,additionalDb,before.lufs(),after.lufs(),match,srcPeak,outPeak,before.correlation(),after.correlation(),
             mono0,mono1,balance0,balance1,lraKnown?String.format(Locale.US,"%.2f → %.2f LU (estimate)",srcHistory.lra(),outHistory.lra()):"insufficient windows",
             ag+headroom,bg+headroom,headroom,exportable?"eligible for existing verified 24-bit export":"blocked: peak/clip guard; audition only");
-        return new Result(out,p.sourcePcm(),output,before.lufs(),after.lufs(),srcPeak,outPeak,RefinementDsp.amp(ag+headroom),RefinementDsp.amp(bg+headroom),exportable,report);
+        return new Result(out,p.sourcePcm(),output,before.lufs(),after.lufs(),srcPeak,outPeak,RefinementDsp.amp(ag+headroom),RefinementDsp.amp(bg+headroom),exportable,CEILING_DB,report);
     }
     static void verifyIdentity(Audio source,Result result)throws IOException{
         if(!result.sourcePcm().equals(PcmFingerprint.sha256(source))||!result.outputPcm().equals(PcmFingerprint.sha256(result.audio())))throw new IOException("Stale or modified refinement PCM.");

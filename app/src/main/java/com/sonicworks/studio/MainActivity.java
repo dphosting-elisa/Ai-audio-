@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
         LinearLayout tr=row();time=text("00:00 / 00:00",13,MUTED,true);tr.addView(time,new LinearLayout.LayoutParams(0,-2,1));abLabel=text("SOURCE",12,ACCENT,true);tr.addView(abLabel);add(p,tr,-2);gap(p,7);
         LinearLayout transport=row();weight(transport,button("Restart",false,()->seekFraction(0)));play=button("Play",true,this::togglePlayback);weight(transport,play);ab=button("A / B",false,this::switchAB);weight(transport,ab);add(p,transport,-2);gap(p,8);
         LinearLayout eqOnly=panel(studio,"SONG-SPECIFIC EQ");
-        add(eqOnly,text("One recording, its own EQ settings. Compare with Original at matched loudness, then export the chosen EQ version. No mastering or restoration.",12,MUTED,false),-2);
+        add(eqOnly,text("One recording, its own EQ settings. Compare at matched loudness, then save EQ only or add a streaming level/peak finish. Restoration stays separate.",12,MUTED,false),-2);
         add(eqOnly,button("Start song-specific EQ",true,this::openRefinement),50);
         LinearLayout advancedStudio=column();
         Button advancedToggle=button("Show advanced Studio tools",false,()->{});controls.remove(advancedToggle);
@@ -607,9 +607,9 @@ public class MainActivity extends Activity {
         setBusy(true,"Song-specific EQ session open");releasePlayer();
         final Uri originalUri=sourceUri;
         refinementDialog=new RefinementDialog(this,worker,new RefinementDialog.Host(){
-            public void chooseExport(boolean flac){
+            public void chooseExport(boolean flac,boolean streaming){
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(flac?"audio/flac":"audio/wav");
-                i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("[.][^.]+$","")+" - Song-specific EQ 24bit."+(flac?"flac":"wav"));startActivityForResult(i,flac?13:12);
+                i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("[.][^.]+$","")+(streaming?" - EQ Streaming Finish 24bit.":" - Song-specific EQ 24bit.")+(flac?"flac":"wav"));startActivityForResult(i,flac?13:12);
             }
             public String verifyExport(Uri uri,AudioEngine.Audio audio,boolean flac,double peak,double ceiling)throws Exception{
                 if(uri==null||originalUri==null||uri.equals(originalUri))throw new IOException("Choose a new destination, not the source.");
@@ -618,7 +618,7 @@ public class MainActivity extends Activity {
                 if(canonicalSource!=null&&canonicalSource.equals(canonicalTarget))throw new IOException("Destination aliases the source.");
                 VerifiedExport v=writeVerified(uri,audio,flac,true,peak,ceiling);
                 if(!deliveryLoudnessAgrees(v.renderLufs(),v.decoded().meter().lufs()))throw new IOException("Delivery loudness differs from candidate; export not admitted.");
-                return String.format(Locale.US,"Verified research %s • 24-bit • exact decoded PCM • %.3f LUFS • %.3f dBTP\nFile SHA-256: %s\nDecoded PCM SHA-256: %s",flac?"FLAC":"WAV",v.decoded().meter().lufs(),v.decoded().meter().truePeakDb(),v.sha(),v.decoded().pcmSha256());
+                return String.format(Locale.US,"Verified %s • 24-bit • exact decoded PCM • %.3f LUFS • %.3f dBTP\nFile SHA-256: %s\nDecoded PCM SHA-256: %s",flac?"FLAC":"WAV",v.decoded().meter().lufs(),v.decoded().meter().truePeakDb(),v.sha(),v.decoded().pcmSha256());
             }
             public void closed(){refinementDialog=null;if(!closed){setBusy(false,"Refinement session closed; existing Studio source and result unchanged.");preparePlayer(0,false);}}
         },source,sourceHash,fileName);

@@ -1,7 +1,7 @@
 name: Song-specific EQ source gate
 on:
   push:
-    branches: ['feature/song-specific-eq']
+    branches: ['feature/song-specific-eq', 'feature/streaming-finish']
 permissions:
   contents: read
 concurrency:
@@ -51,6 +51,10 @@ jobs:
           tests=[s for s in suites if s.attrib['name'].endswith('RefinementTrialRecipesTest')]
           assert len(tests)==1 and int(tests[0].attrib['tests'])>=2, 'Song-specific suite absent'
           print('JVM suites:',len(suites),'song-specific tests:',tests[0].attrib['tests'])
+          if Path('app/src/test/java/com/sonicworks/studio/StreamingFinishTest.java').exists():
+              finish=[s for s in suites if s.attrib['name'].endswith('StreamingFinishTest')]
+              assert len(finish)==1 and int(finish[0].attrib['tests'])>=3, 'Streaming finish suite absent'
+              print('Streaming finish tests:',finish[0].attrib['tests'])
           PY
       - name: Verify EQ audition and WAV export in Android emulator
         run: bash tools/research/verification/song_specific_eq_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/song-specific-eq"
