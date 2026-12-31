@@ -1,5 +1,26 @@
 # SonicWorks Studio — 1.0.0 Private Release
 
+## Song-specific EQ research increment (unreleased)
+
+The Studio landing view now leads with Song-specific EQ. The long-standing mastering,
+restoration and research controls remain reachable under Advanced Studio tools.
+EQ has its own matched Original/EQ audition and verified WAV or FLAC export; it
+does not enter the mastering or restoration chain.
+
+Five exact 48 kHz stereo source fingerprints can recall the previously rendered
+song-specific listening trials. They remain **provisional** and receive newly
+measured loudness matching; no fixed gain or approval status is inherited.
+Other sources receive an evidence-qualified clarity proposal when possible, then
+the existing conservative advisory. The optional side EQ and custom filter
+editor remain listening choices. These heuristics do not reproduce a human
+mixing decision or promise improvement on arbitrary music. The original is
+retained if no correction is supported or a safety check fails.
+
+Implementation check: source-bound trial filters were compared against the
+saved float64 reference on five source PCM excerpts (8 s each), with identical
+float32 outputs at the Studio boundary. Physical Android UI and full-length
+export acceptance remain to be checked before promotion.
+
 Offline Android audio mastering, restoration, editing and delivery verification. This private, sideloaded release freezes the tested v0.51.0 RC audio engine and fresh-session workflow. No new DSP, memory thresholds, checkpoint formats, native libraries, verification algorithms or Android permissions are introduced by the release promotion.
 
 ## Recommended workflow

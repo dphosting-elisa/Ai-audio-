@@ -48,23 +48,30 @@ final class RefinementDialog {
     private Button button(LinearLayout root,String text,Runnable action){Button v=new Button(activity);v.setText(text);v.setAllCaps(false);v.setBackground(StudioSkin.button(activity,false));v.setTextColor(0xffedf4ff);v.setOnClickListener(w->action.run());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(46));p.setMargins(0,dp(3),0,dp(3));root.addView(v,p);return v;}
     void show(){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(15),dp(12),dp(15),dp(12));root.setBackground(StudioSkin.backdrop());
-        root.addView(label(name+" • recording-specific research",16));status=label("Analysing original…",14);root.addView(status);
-        selectPlan=button(root,"Choose or edit refinement plan",this::choosePlan);
-        quick=button(root,"Quick 20-second matched A/B",this::preview);
-        generate=button(root,"Generate matched audition",this::render);
-        original=button(root,"Original",()->select(blind!=null?blind.isRefined(false):false));refined=button(root,"Refined",()->select(blind!=null?blind.isRefined(true):true));
+        root.addView(label(name+" • song-specific EQ",16));status=label("Analysing original…",14);root.addView(status);
+        quick=button(root,"Listen to a 20-second comparison",this::preview);
+        generate=button(root,"Prepare full song for export",this::render);
+        selectPlan=button(root,"Adjust EQ settings",this::choosePlan);
+        original=button(root,"Original",()->select(blind!=null?blind.isRefined(false):false));refined=button(root,"EQ version",()->select(blind!=null?blind.isRefined(true):true));
         seek=new SeekBar(activity);seek.setMax(1000);root.addView(seek);time=label("00:00 / 00:00",13);root.addView(time);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar v){seekDragging=true;}
             public void onProgressChanged(SeekBar v,int p,boolean user){if(user)position=(int)(auditionMillis()*p/1000.0);}
             public void onStopTrackingTouch(SeekBar v){seekDragging=false;if(player!=null)player.seekTo(position);}
         });
-        play=button(root,"Play",this::toggle);blindButton=button(root,"Start blind A/B",this::blindAction);wav=button(root,"Export verified 24-bit WAV",()->choose(false));flac=button(root,"Export verified 24-bit FLAC",()->choose(true));
-        copyReport=button(root,"Copy refinement report",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("SonicWorks refinement",report.getText()));});
+        play=button(root,"Play",this::toggle);wav=button(root,"Export EQ version as WAV",()->choose(false));
+        LinearLayout advanced=new LinearLayout(activity);advanced.setOrientation(LinearLayout.VERTICAL);
+        Button more=button(root,"More options and measurements",()->{});
+        more.setOnClickListener(v->{boolean show=advanced.getVisibility()!=View.VISIBLE;
+            advanced.setVisibility(show?View.VISIBLE:View.GONE);more.setText(show?"Hide options and measurements":"More options and measurements");});
+        root.addView(advanced);
+        blindButton=button(advanced,"Start blind A/B",this::blindAction);flac=button(advanced,"Export EQ version as FLAC",()->choose(true));
+        copyReport=button(advanced,"Copy EQ report",()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("SonicWorks EQ",report.getText()));});
+        report=label("Static stereo and side EQ only. Dynamic EQ, mastering and restoration off. Original unchanged.",13);report.setTextIsSelectable(true);advanced.addView(report);
+        advanced.setVisibility(View.GONE);
         close=button(root,"Close audition",this::closeRequested);
-        report=label("Dynamic EQ off. No changes to your original recording.",13);report.setTextIsSelectable(true);root.addView(report);
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);
-        dialog=new AlertDialog.Builder(activity).setTitle("Adaptive Audio Refinement 0.2").setView(scroll).create();
+        dialog=new AlertDialog.Builder(activity).setTitle("Song-specific EQ").setView(scroll).create();
         dialog.setCancelable(false);dialog.setCanceledOnTouchOutside(false);dialog.show();refresh();
         launch("Analysing original…",()->{
             var p=RefinementSession.propose(source,rawHash);
@@ -97,6 +104,9 @@ final class RefinementDialog {
         if(stopped||working||picker||baseProposal==null)return;
         pause();final var base=baseProposal;var options=new java.util.ArrayList<String>();var plans=new java.util.ArrayList<RefinementSession.Proposal>();
         if(base.anchor()){options.add("Exact listening-approved reference");plans.add(base);}
+        else if(RefinementTrialRecipes.find(rawHash,source.rate(),source.channels())!=null){
+            options.add("This recording's provisional EQ trial");plans.add(base);
+        }
         if(!base.analysis().recipe().bypass()){options.add("Narrow corrective trial");plans.add(base.trial(base.analysis().recipe(),"Narrow corrective trial"));}
         var broad=base.broad();
         if(broad!=null){
@@ -297,11 +307,11 @@ final class RefinementDialog {
         boolean ready=hasAudition()&&!working&&!picker;
         selectPlan.setEnabled(!working&&!picker&&baseProposal!=null&&blind==null);
         generate.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&result==null);
-        generate.setText(previewDuration>0?"Generate full-track matched audition":"Generate matched audition");
+        generate.setText("Prepare full song for export");
         quick.setEnabled(!working&&!picker&&blind==null&&proposal!=null&&!proposal.recipe().bypass()&&!hasAudition());
         original.setEnabled(ready);refined.setEnabled(ready);play.setEnabled(ready);seek.setEnabled(ready);
         if(blind==null){
-            original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ Refined":"Refined");
+            original.setText(refinedSelected?"Original":"▶ Original");refined.setText(refinedSelected?"▶ EQ version":"EQ version");
         }else{
             boolean aSelected=refinedSelected==blind.isRefined(false);
             original.setText(aSelected?"▶ A":"A");refined.setText(aSelected?"B":"▶ B");

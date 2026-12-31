@@ -45,6 +45,12 @@ final class RefinementSession {
         var broad=RefinementBroadAdvisor.analyse(source.pcm(),source.rate());
         if(!pcm.equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM changed during analysis.");
         if(anchor!=null)return new Proposal(anchor,true,advice,pcm,rawHash,broad,"Exact source-bound reference");
+        var trial=RefinementTrialRecipes.find(rawHash,source.rate(),source.channels());
+        if(trial!=null)return new Proposal(trial,false,advice,pcm,rawHash,broad,
+            "Exact recording matched a provisional song-specific listening trial. Gain will be measured; compare against Original.");
+        var clarity=RefinementCalibratedAdvisor.clarity(broad,source.rate());
+        if(!clarity.recipe().bypass())return new Proposal(clarity.recipe(),false,advice,pcm,rawHash,broad,
+            clarity.explanation()+" Optional side EQ remains a listening choice, not an automatic width correction.");
         var guidance=RefinementGuidance.choose(advice,broad);
         return new Proposal(guidance.recipe(),false,advice,pcm,rawHash,broad,guidance.reason());
     }

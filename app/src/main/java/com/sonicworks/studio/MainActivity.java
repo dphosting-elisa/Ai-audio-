@@ -89,25 +89,31 @@ public class MainActivity extends Activity {
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(user)seekFraction(v/10000.0);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
         LinearLayout tr=row();time=text("00:00 / 00:00",13,MUTED,true);tr.addView(time,new LinearLayout.LayoutParams(0,-2,1));abLabel=text("SOURCE",12,ACCENT,true);tr.addView(abLabel);add(p,tr,-2);gap(p,7);
         LinearLayout transport=row();weight(transport,button("Restart",false,()->seekFraction(0)));play=button("Play",true,this::togglePlayback);weight(transport,play);ab=button("A / B",false,this::switchAB);weight(transport,ab);add(p,transport,-2);gap(p,8);
-        buildDashboard(studio);
-        LinearLayout hiss=panel(studio,"PRE-MASTER RESTORATION");
+        LinearLayout eqOnly=panel(studio,"SONG-SPECIFIC EQ");
+        add(eqOnly,text("One recording, its own EQ settings. Compare with Original at matched loudness, then export the chosen EQ version. No mastering or restoration.",12,MUTED,false),-2);
+        add(eqOnly,button("Start song-specific EQ",true,this::openRefinement),50);
+        LinearLayout advancedStudio=column();
+        Button advancedToggle=button("Show advanced Studio tools",false,()->{});controls.remove(advancedToggle);
+        advancedToggle.setOnClickListener(v->{boolean show=advancedStudio.getVisibility()!=View.VISIBLE;
+            advancedStudio.setVisibility(show?View.VISIBLE:View.GONE);
+            advancedToggle.setText(show?"Hide advanced Studio tools":"Show advanced Studio tools");});
+        add(studio,advancedToggle,46);add(studio,advancedStudio,-2);advancedStudio.setVisibility(View.GONE);
+        buildDashboard(advancedStudio);
+        LinearLayout hiss=panel(advancedStudio,"PRE-MASTER RESTORATION");
         add(hiss,text("Broadband hiss • choose strength, compare, approve, then master. Experimental and separate from the current Studio result.",12,MUTED,false),-2);
         add(hiss,button("Open hiss restoration",true,this::openHissRestoration),50);
-        LinearLayout unified=panel(studio,"RESEARCH AUDITION");
+        LinearLayout unified=panel(advancedStudio,"RESEARCH AUDITION");
         add(unified,text("One WAV • compare refinement, digital reconstruction and analogue character in a matched passage.",12,MUTED,false),-2);
         unifiedAuditionButton=button("Open Research Audition",true,this::openUnifiedAudition);add(unified,unifiedAuditionButton,50);
-        LinearLayout refinement=panel(studio,"ADAPTIVE AUDIO REFINEMENT");
-        add(refinement,text("Recording-specific EQ and frequency-selective stereo • matched audition • separate research export.",12,MUTED,false),-2);
-        add(refinement,button("Open Adaptive Refinement",true,this::openRefinement),50);
-        LinearLayout acr=panel(studio,"ANALOGUE CHARACTER RECONSTRUCTION");
+        LinearLayout acr=panel(advancedStudio,"ANALOGUE CHARACTER RECONSTRUCTION");
         add(acr,text("Original Valve I and Hybrid Tape K • offline matched audition • isolated research session.",12,MUTED,false),-2);
         acrWorkbenchButton=button("Open ACR Workbench",true,this::openAcrWorkbench);add(acr,acrWorkbenchButton,50);
-        LinearLayout dsr=panel(studio,"DIGITAL SOUND RECONSTRUCTION");
+        LinearLayout dsr=panel(advancedStudio,"DIGITAL SOUND RECONSTRUCTION");
         add(dsr,text("Recovered E, C, D, G and H • matched original/processed audition • verified PCM24 WAV.",12,MUTED,false),-2);
         dsrWorkbenchButton=button("Open DSR Workbench",true,this::openDsrWorkbench);add(dsr,dsrWorkbenchButton,50);
         LinearLayout m=panel(analysis,"AUDIO DIAGNOSTICS");metrics=text("Import audio to measure loudness, peaks and stereo integrity.",14,TEXT,false);metrics.setLineSpacing(dp(4),1);analysisSummary=text("Open audio to begin.",15,ACCENT,true);add(m,analysisSummary,-2);gap(m,8);add(m,metrics,-2);gap(m,12);detailScan=text("Detailed measurements appear after import.",13,MUTED,false);Button showDetails=button("Show detailed diagnostics",false,()->{});showDetails.setOnClickListener(v->{boolean visible=detailScan.getVisibility()!=View.VISIBLE;detailScan.setVisibility(visible?View.VISIBLE:View.GONE);showDetails.setText(visible?"Hide detailed diagnostics":"Show detailed diagnostics");});add(m,showDetails,46);detailScan.setVisibility(View.GONE);add(m,detailScan,-2);gap(m,8);spectrum=new SpectrumView();add(m,spectrum,180);add(m,text("Green: source • blue: rendered | Relative band energy (dB, −45 to 0) | labels are lower band edges in Hz",11,MUTED,false),-2);gap(m,10);sectionView=new SectionView();add(m,sectionView,110);add(m,text("3-second RMS timeline • green source / blue output • −60 to 0 dBFS • horizontal scale is relative duration",11,MUTED,false),-2);
         LinearLayout compare=panel(analysis,"MASTER COMPARISON");comparisonSummary=text("Render multiple modes on the same source and range to compare metrics.",12,TEXT,false);comparisonSummary.setLineSpacing(dp(3),1);add(compare,comparisonSummary,-2);gap(compare,8);preferRender=button("Prefer selected master",false,this::recordPreference);add(compare,preferRender,46);gap(compare,8);preferredMode=button("Suggest preferred mode",false,this::suggestPreferredMode);add(compare,preferredMode,46);add(compare,text("Explicit local choices can suggest a mode after confirmation. No automatic DSP changes or sound-quality ranking.",11,MUTED,false),-2);add(compare,button("Clear saved preferences",false,()->new AlertDialog.Builder(this).setTitle("Clear listening preferences?").setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,w)->{getPreferences(0).edit().remove("listeningPreferences").apply();refreshComparison();}).show()),46);
-        LinearLayout auto=panel(studio,"");auto.setBackground(StudioSkin.glass(this,true));add(auto,new StudioSkin.Hero(this),94);TextView heroTitle=text("Integrated Auto Studio",22,TEXT,true);heroTitle.setGravity(Gravity.CENTER);add(auto,heroTitle,-2);TextView heroSub=text("EVIDENCE-DRIVEN MASTERING",10,MUTED,true);heroSub.setLetterSpacing(.12f);heroSub.setGravity(Gravity.CENTER);add(auto,heroSub,-2);gap(auto,9);TextView stages=text("Restore   ·   Analyse   ·   Correct   ·   Verify",12,ACCENT,true);stages.setGravity(Gravity.CENTER);add(auto,stages,-2);gap(auto,10);add(auto,button("Run Integrated Auto Studio",true,()->renderMode("Integrated Auto Studio")),52);gap(auto,10);
+        LinearLayout auto=panel(advancedStudio,"");auto.setBackground(StudioSkin.glass(this,true));add(auto,new StudioSkin.Hero(this),94);TextView heroTitle=text("Integrated Auto Studio",22,TEXT,true);heroTitle.setGravity(Gravity.CENTER);add(auto,heroTitle,-2);TextView heroSub=text("EVIDENCE-DRIVEN MASTERING",10,MUTED,true);heroSub.setLetterSpacing(.12f);heroSub.setGravity(Gravity.CENTER);add(auto,heroSub,-2);gap(auto,9);TextView stages=text("Restore   ·   Analyse   ·   Correct   ·   Verify",12,ACCENT,true);stages.setGravity(Gravity.CENTER);add(auto,stages,-2);gap(auto,10);add(auto,button("Run Integrated Auto Studio",true,()->renderMode("Integrated Auto Studio")),52);gap(auto,10);
         modeLabel=text("Auto Studio • no render yet",13,MUTED,false);add(auto,modeLabel,-2);gap(auto,9);
         modePicker=spinner(auto,"Processing mode",new String[]{"Auto Studio","Integrated Auto Studio","Intelligent Correction","Correction Arbitration","Normalized Arbitration","Adaptive Arbitration","Adaptive Spectral Correction","Verified High-Frequency Correction","Preservation Master","Restoration Lab","Verified Noise Repair","Impulse Repair Audition","Auto Producer","Auto Producer Pro","Auto Producer Pro v2","Auto Producer Pro v3","Auto Producer Pro v4","Auto Producer Pro v5","Auto Producer Pro v6","Auto Producer Pro v7","Auto Producer Pro v8","Verified Multiband","Oversampled Harmonics","Micro-Impulse Repair","Verified Sections","Verified Resonance","Verified Restore","Spectral Stereo","Reference Master","Auto Master","Natural Master","Enhanced Master","Section Master","Adaptive Sections","Creative Clarity","Creative Warmth","Creative Depth","Presence Focus","Studio Polish","Stereo Precision","Transient Detail","Dynamic Presence","Harshness Control","Bass Focus","Intelligent De-Esser","Dynamic Bass","Multiband Control","Harmonic Detail","Profile Acoustic","Profile Rock","Profile Pop","Profile Vintage","Restore & Master","Smart Restore","Adaptive Preview","Clarity Preview","Auto Repair","Click Repair","Whistle Repair","Noise Repair","Rumble Repair","Hum Repair 50 Hz","Hum Repair 60 Hz","Manual"},0);
         modeHelp=text("Balanced automatic analysis and correction.",12,MUTED,false);add(auto,modeHelp,-2);gap(auto,8);
@@ -119,16 +125,16 @@ public class MainActivity extends Activity {
         ceiling=spinner(auto,"Estimated peak ceiling",new String[]{"-1","-1.5","-2","-3"},0);
         add(auto,text("Loudness is a goal, not a requirement. Peak safety takes priority. Auto modes compare conservative and adaptive DSP when justified; no neural model.",12,MUTED,false),-2);
         buildDeliveryDashboard(studio);
-        LinearLayout projectTools=foldout(studio,"Recording & project recovery");
+        LinearLayout projectTools=foldout(advancedStudio,"Recording & project recovery");
         closeRecording=button("Save & close recording",false,this::confirmCloseRecording);add(projectTools,closeRecording,46);gap(projectTools,8);freshSession=button("Fresh Studio session",false,this::confirmFreshSession);add(projectTools,freshSession,46);gap(projectTools,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(projectTools,project,48);gap(projectTools,6);resumeProjectRender=button("Re-render recovered project",false,this::resumeProjectRender);add(projectTools,resumeProjectRender,46);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(projectTools,checkpointLabel,-2);gap(projectTools,12);
-        LinearLayout listeningTools=foldout(studio,"Advanced listening & correction timeline");
+        LinearLayout listeningTools=foldout(advancedStudio,"Advanced listening & correction timeline");
         alternateButton=button("Audition alternate candidate",false,this::switchAlternate);add(listeningTools,alternateButton,46);gap(listeningTools,8);monitorPicker=spinner(listeningTools,"Monitor",new String[]{"Full range","Mono","Small speaker","Phone","Delta (master - source)","Delta (master - restored)"},0);monitorButton=button("Apply preview monitor",false,this::applyMonitor);add(listeningTools,monitorButton,46);deltaGainPicker=spinner(listeningTools,"Delta listening gain",new String[]{"0 dB","+6 dB","+12 dB","+18 dB","+24 dB"},0);add(listeningTools,text("Delta gain applies when preparing the monitor; peak capped. Start at 0 dB and keep device volume comfortable.",11,MUTED,false),-2);add(listeningTools,text("Monitor affects listening only. Delta subtracts gain-aligned selected source from current master; select master or alternate first. Export never uses delta.",11,MUTED,false),-2);gap(listeningTools,8);timelineStudio=button("Correction timeline / audition",false,this::openTimeline);add(listeningTools,timelineStudio,46);loopButton=button("Target loop: off",false,()->{clearTargetLoop();status.setText("Target loop disabled.");});add(listeningTools,loopButton,46);add(listeningTools,text("Amber waveform marks show accepted local control targets, not every changed sample.",11,MUTED,false),-2);
 
         LinearLayout visuals=panel(analysis,"SPECTROGRAM & STEREO VECTORSCOPE");
         add(visuals,text("Sampled offline visual analysis. Logarithmic frequency axis; fixed absolute level scale. Stereo mid/side density uses original sample amplitudes, not playback gain.",12,MUTED,false),-2);
         add(visuals,button("Analyse selected source visually",false,()->visualAnalysis(false)),46);
         add(visuals,button("Analyse rendered audio visually",false,()->visualAnalysis(true)),46);
-        LinearLayout repairPanel=panel(studio,"RESTORATION LAB");
+        LinearLayout repairPanel=panel(advancedStudio,"RESTORATION LAB");
         add(repairPanel,text("Repair the selected original audio without automatic mastering. Strength and peak ceiling apply; target loudness does not. Keep manual EQ, gain and fades neutral. For one-step repair and mastering use Integrated Auto Studio. Separate restoration mode still supports repaired-copy export.",12,MUTED,false),-2);gap(repairPanel,8);
         add(repairPanel,button("Inspect potential defects (no changes)",false,this::inspectRestoration),46);
         restorationControls=button("Run synthetic restoration tests",false,this::runRestorationControls);add(repairPanel,restorationControls,46);
@@ -136,7 +142,7 @@ public class MainActivity extends Activity {
         add(repairPanel,button("Run verified restoration",false,()->renderMode("Restoration Lab")),46);
         add(repairPanel,button("Audition ambiguous impulse repairs",false,()->new AlertDialog.Builder(this).setTitle("Experimental impulse audition").setMessage("This mode may change natural musical transients. Use A/B and delta audition; conservative Restoration Lab is preferred for automatic repair.").setNegativeButton("Cancel",null).setPositiveButton("Audition",(d,w)->renderMode("Impulse Repair Audition")).show()),46);
         add(repairPanel,button("Run verified noise repair",false,()->renderMode("Verified Noise Repair")),46);
-        LinearLayout refPanel=panel(studio,"REFERENCE MATCHING");
+        LinearLayout refPanel=panel(advancedStudio,"REFERENCE MATCHING");
         referenceLabel=text("Optional: choose a comparable reference recording. Suggestions are broad, capped EQ adjustments.",13,MUTED,false);add(refPanel,referenceLabel,-2);gap(refPanel,8);
         add(refPanel,button("Load reference audio",false,()->pickAudio(4,false)),46);gap(refPanel,8);
         referenceApply=button("Apply suggested shelves to editor",false,this::applyReference);add(refPanel,referenceApply,46);gap(refPanel,8);referenceAdvanced=button("Fit 5-band reference EQ",false,this::applyAdvancedReference);add(refPanel,referenceAdvanced,46);gap(refPanel,8);add(refPanel,button("Run verified reference master",false,()->{if(source==null||referenceScan==null||busy){status.setText("Load a source and reference first.");return;}renderMode("Reference Master");}),46);add(refPanel,button("Clear loaded reference",false,()->{if(!busy){referenceScan=null;referenceRate=0;referenceLabel.setText("No reference loaded.");enable();}}),46);add(refPanel,text("Manual fit replaces current EQ only after confirmation. Verified Reference Master uses the selected range and loaded reference; reference is session-only, reload it after recovery. Avoid applying manual reference EQ twice.",11,MUTED,false),-2);
@@ -598,12 +604,12 @@ public class MainActivity extends Activity {
     private void openRefinement(){
         if(source==null||busy||closed||refinementDialog!=null||hissDialog!=null)return;
         if(source.channels()!=2){new AlertDialog.Builder(this).setTitle("Stereo research only").setMessage("Adaptive Refinement currently requires stereo audio. Ordinary Studio processing remains available.").setPositiveButton("OK",null).show();return;}
-        setBusy(true,"Adaptive refinement research session open");releasePlayer();
+        setBusy(true,"Song-specific EQ session open");releasePlayer();
         final Uri originalUri=sourceUri;
         refinementDialog=new RefinementDialog(this,worker,new RefinementDialog.Host(){
             public void chooseExport(boolean flac){
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(flac?"audio/flac":"audio/wav");
-                i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("[.][^.]+$","")+" - Refined research 24bit."+(flac?"flac":"wav"));startActivityForResult(i,flac?13:12);
+                i.putExtra(Intent.EXTRA_TITLE,fileName.replaceFirst("[.][^.]+$","")+" - Song-specific EQ 24bit."+(flac?"flac":"wav"));startActivityForResult(i,flac?13:12);
             }
             public String verifyExport(Uri uri,AudioEngine.Audio audio,boolean flac,double peak,double ceiling)throws Exception{
                 if(uri==null||originalUri==null||uri.equals(originalUri))throw new IOException("Choose a new destination, not the source.");
