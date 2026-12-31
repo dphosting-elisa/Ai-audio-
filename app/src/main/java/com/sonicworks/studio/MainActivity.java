@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
         target=spinner(auto,"Target loudness",new String[]{"-19","-16","-14","-12","-11"},2);
         ceiling=spinner(auto,"Estimated peak ceiling",new String[]{"-1","-1.5","-2","-3"},0);
         add(auto,text("Loudness is a goal, not a requirement. Peak safety takes priority. Auto modes compare conservative and adaptive DSP when justified; no neural model.",12,MUTED,false),-2);
-        buildDeliveryDashboard(studio);
+        buildDeliveryDashboard(advancedStudio);
         LinearLayout projectTools=foldout(advancedStudio,"Recording & project recovery");
         closeRecording=button("Save & close recording",false,this::confirmCloseRecording);add(projectTools,closeRecording,46);gap(projectTools,8);freshSession=button("Fresh Studio session",false,this::confirmFreshSession);add(projectTools,freshSession,46);gap(projectTools,8);LinearLayout project=row();checkpointSave=button("Save project",false,this::saveCheckpoint);checkpointOpen=button("Recent projects",false,this::recoverCheckpoint);weight(project,checkpointSave);weight(project,checkpointOpen);add(projectTools,project,48);gap(projectTools,6);resumeProjectRender=button("Re-render recovered project",false,this::resumeProjectRender);add(projectTools,resumeProjectRender,46);checkpointLabel=text(getPreferences(0).contains("checkpoint")?"Saved project available. Tap Recent projects.":"No saved project yet. Opening audio creates an automatic recovery checkpoint.",11,MUTED,false);add(projectTools,checkpointLabel,-2);gap(projectTools,12);
         LinearLayout listeningTools=foldout(advancedStudio,"Advanced listening & correction timeline");
