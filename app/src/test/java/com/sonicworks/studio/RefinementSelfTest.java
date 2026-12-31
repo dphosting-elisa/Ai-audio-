@@ -51,6 +51,12 @@ public final class RefinementSelfTest {
             }
         }
         check(RefinementRecipes.find("52eb3161d6255d3a1b21c0e5836fb86b2667c9aa475fb78e211bd18abde53c1a",48000,2)==null,"newer filename alias denied");
+        check(RefinementRecipes.findVerifiedTransfer("52eb3161d6255d3a1b21c0e5836fb86b2667c9aa475fb78e211bd18abde53c1a",
+            "531d9d51a0d32975151c34760ca61749e7fb9182a5e00dd0306bbdfe8588959d",48000,2)==RefinementRecipes.ANCHORS.get(3).recipe(),"phone source paired identity");
+        check(RefinementRecipes.findVerifiedTransfer("52eb3161d6255d3a1b21c0e5836fb86b2667c9aa475fb78e211bd18abde53c1a","wrong pcm",48000,2)==null,"transfer rejects different audio");
+        check(RefinementRecipes.findVerifiedTransfer("wrong file","531d9d51a0d32975151c34760ca61749e7fb9182a5e00dd0306bbdfe8588959d",48000,2)==null,"transfer rejects different file");
+        check(RefinementRecipes.findVerifiedTransfer("52eb3161d6255d3a1b21c0e5836fb86b2667c9aa475fb78e211bd18abde53c1a",
+            "531d9d51a0d32975151c34760ca61749e7fb9182a5e00dd0306bbdfe8588959d",44100,2)==null,"transfer rejects resampling");
         check(RefinementRecipes.find("One Step Closer.wav",48000,2)==null,"title rejected");
         boolean invalid=false;try{new State(new Recipe("invalid",List.of(new Filter(Kind.PEAK,24000,1,1)),List.of(),0,0),48000);}catch(IllegalArgumentException e){invalid=true;}check(invalid,"Nyquist validation");
         invalid=false;try{new Filter(Kind.PEAK,100,Double.NaN,1);}catch(IllegalArgumentException e){invalid=true;}check(invalid,"nonfinite Q rejected");

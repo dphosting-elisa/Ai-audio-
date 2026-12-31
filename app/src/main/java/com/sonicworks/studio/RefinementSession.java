@@ -19,7 +19,7 @@ final class RefinementSession {
         }
         String describe(){
             StringBuilder b=new StringBuilder("Adaptive Audio Refinement 0.2\nSource file SHA-256: "+sourceFileSha+"\nDecoded source PCM SHA-256: "+sourcePcm+"\n");
-            b.append(anchor?"Exact recording fingerprint matched; historical listening-approved static recipe. Not yet Android full-track parity.\n":"Not an exact reference route. Experimental plan, no automatic mastering decision.\n");
+            b.append(anchor?"Known source fingerprint matched; historical reference recipe selected. Listen before approval. Not yet Android full-track parity.\n":"Not an exact reference route. Experimental plan, no automatic mastering decision.\n");
             b.append("Plan selected: ").append(selection).append("\nIndependent narrow-band diagnostic (does not override the selected plan): ").append(analysis.reason()).append("\nDistributed FFT windows: ").append(analysis.windows());
             b.append("\nProposed route: ").append(recipe.name()).append("\nOrdered stereo EQ:");
             for(var f:recipe.eq())b.append(String.format(Locale.US,"\n%s %.0f Hz, Q %.8f, %+.2f dB",f.kind(),f.hz(),f.q(),f.db()));
@@ -41,10 +41,13 @@ final class RefinementSession {
         if(source.channels()!=2||source.frames()<1)throw new IOException("Refinement trial requires stereo audio.");
         String pcm=PcmFingerprint.sha256(source);
         var anchor=RefinementRecipes.find(rawHash,source.rate(),source.channels());
+        var transfer=RefinementRecipes.findVerifiedTransfer(rawHash,pcm,source.rate(),source.channels());
         var advice=RefinementAdvisor.analyse(source.pcm(),source.rate());
         var broad=RefinementBroadAdvisor.analyse(source.pcm(),source.rate());
         if(!pcm.equals(PcmFingerprint.sha256(source)))throw new IOException("Source PCM changed during analysis.");
         if(anchor!=null)return new Proposal(anchor,true,advice,pcm,rawHash,broad,"Exact source-bound reference");
+        if(transfer!=null)return new Proposal(transfer,true,advice,pcm,rawHash,broad,
+            "Verified alternate One Step Closer source; transferred historical stereo and side EQ with fixed reference gains. Compare with the earlier preferred result.");
         var trial=RefinementTrialRecipes.find(rawHash,source.rate(),source.channels());
         if(trial!=null)return new Proposal(trial,false,advice,pcm,rawHash,broad,
             "Exact recording matched a provisional song-specific listening trial. Gain will be measured; compare against Original.");

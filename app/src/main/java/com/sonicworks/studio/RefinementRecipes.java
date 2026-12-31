@@ -22,4 +22,14 @@ final class RefinementRecipes {
         if(rawFileSha==null||rate!=48000||channels!=2)return null;
         for(Anchor a:ANCHORS)if(a.sha256().equals(rawFileSha))return a.recipe();return null;
     }
+
+    /** Separately verified phone source: near-identical audio to the approved One Step Closer source.
+     * Both the file and decoded PCM must match; a title or one hash alone never selects this transfer.
+     */
+    static Recipe findVerifiedTransfer(String rawFileSha,String pcmSha,int rate,int channels){
+        if(rate!=48000||channels!=2||
+            !"52eb3161d6255d3a1b21c0e5836fb86b2667c9aa475fb78e211bd18abde53c1a".equals(rawFileSha)||
+            !"531d9d51a0d32975151c34760ca61749e7fb9182a5e00dd0306bbdfe8588959d".equals(pcmSha))return null;
+        return ANCHORS.get(3).recipe();
+    }
 }
