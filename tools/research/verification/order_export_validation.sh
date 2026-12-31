@@ -224,22 +224,23 @@ name=SonicWorks-Refinement-Input.wav
 source_hash="$(sha256sum "$work/$name" | awk '{print $1}')"
 sleep 1
 tap_walk unified-home 'Open Research Audition'
-tap_wait unified-open 'Choose WAV recording'
+tap_wait unified-open 'Choose or change WAV recording'
 pick_input "$name" unified
 wait_point unified-import "$name • 12.00 s" >/dev/null
-spinner aar-menu 'Adaptive Audio Refinement'
-tap_wait aar-exact 'Exact reference / guided'
+tap_walk advanced-options 'More options: analogue, digital and processing order'
+spinner aar-menu "Sound option • Natural clarity uses the recording's own analysis"
+tap_wait aar-exact 'Natural clarity (AAR guided / exact reference)'
 spinner dsr-menu 'Digital Sound Reconstruction'
 tap_wait dsr-e 'E — Reconstruction'
 tap_walk order-enable 'Processing order (compare both directions)'
 spinner order-profile 'Order analogue profile'
 tap_wait order-tape 'Hybrid Tape K'
-tap_walk order-invalid 'Prepare matched audition'
+tap_walk order-invalid 'Prepare same-passage comparison'
 walk_control invalid-selection 'Order comparison: select exactly one EQ or DSR route. Set the other to None.' up >/dev/null
 [[ -z "$(a shell run-as "$app" find cache -name 'slot-*.wav' | tr -d '\r')" ]]
 spinner dsr-clear 'Digital Sound Reconstruction'
 tap_wait dsr-none 'None'
-tap_walk unified-render 'Prepare matched audition'
+tap_walk unified-render 'Prepare same-passage comparison'
 # Full-track DSR and the original pinned ACR self-check run before excerpt
 # matching. Poll the private synthetic slot files without loading the UI loop.
 for i in $(seq 1 130);do
@@ -294,7 +295,7 @@ print(f'Independent loudness spread {spread:.3f} LU; 5 distinct aligned PCM24 WA
 PYVERIFY
 # Confirm the five admitted labels are available, and inspect the visible
 # receipt. The name prefixes denote current selection, not actual DSP changes.
-for label in '▶ Original' 'AAR guided trial' 'ACR Hybrid Tape K' 'AAR → ACR Hybrid Tape K' 'ACR Hybrid Tape K → AAR';do
+for label in '▶ Original' 'Natural clarity • AAR guided trial' 'ACR Hybrid Tape K' 'AAR → ACR Hybrid Tape K' 'ACR Hybrid Tape K → AAR';do
  walk_control unified-named "$label" >/dev/null
 done
 walk_control unified-play 'Play' >/dev/null
@@ -357,19 +358,22 @@ dump export-selected
 ui_point export-selected '▶ ACR Hybrid Tape K → AAR' >/dev/null
 # Export the selected reverse order through Android DocumentsUI. This is a new
 # provider document and must independently match app-local WAV SHA readback.
-tap_walk export-order 'Export selected order route • 24-bit WAV' up
-sleep 1;dump order-save-picker
-if ! ui_point order-save-picker Save >/dev/null 2>&1;then
-  echo 'No Save control in document picker' >&2;exit 2
-fi
+tap_walk export-order 'Save selected full song • 24-bit WAV' up
+# Rendering and local readback must finish before Android creates a destination.
+for i in $(seq 1 110);do
+  dump order-save-picker
+  if ui_point order-save-picker Save >/dev/null 2>&1;then break;fi
+  if grep -q 'Not completed:' "$evidence/order-save-picker.xml";then cat "$evidence/order-save-picker.xml";exit 2;fi
+  sleep 2
+done
 tap_wait order-save 'Save'
 for i in $(seq 1 100);do
   dump export-progress
-  if grep -q 'Verified full recording saved. Original unchanged.' "$evidence/export-progress.xml";then break;fi
+  if grep -q 'Verified full song saved. Original unchanged.' "$evidence/export-progress.xml";then break;fi
   if grep -q 'Not completed:' "$evidence/export-progress.xml";then cat "$evidence/export-progress.xml";exit 2;fi
   sleep 2
 done
-walk_control export-success 'Verified full recording saved. Original unchanged.' up >/dev/null
+walk_control export-success 'Verified full song saved. Original unchanged.' up >/dev/null
 # Pull actual provider destination; never rely on success UI alone.
 # ACTION_CREATE_DOCUMENT controls the provider directory; do not assume it
 # writes beside the imported recording. Find the one newly named document.
@@ -393,6 +397,54 @@ for item in ['export.wavSha256='+sha,'export.destinationReadback=PASS','export.o
  assert item in text,item
 print('Independent provider SHA, original readback and selected-route export PASS')
 PYEXPORTRECEIPT
+# Switch recordings inside the same research activity. The chooser resets to
+# independent guided AAR; no analogue or order route is needed for this save.
+tap_walk change-source 'Choose or change WAV recording' up
+pick_input "$name" second-import
+wait_point second-loaded "$name • 12.00 s" >/dev/null
+tap_walk independent-prepare 'Prepare same-passage comparison'
+for i in $(seq 1 90);do
+  dump independent-progress
+  if grep -q 'Matched audition ready. Compare the same passage.' "$evidence/independent-progress.xml";then break;fi
+  if grep -q 'Not completed:' "$evidence/independent-progress.xml";then cat "$evidence/independent-progress.xml";exit 2;fi
+  sleep 2
+done
+tap_walk independent-select 'Natural clarity • AAR guided trial'
+tap_walk independent-save 'Save selected full song • 24-bit WAV'
+aar_export_name='SonicWorks-Refinement-Input - AAR guided trial - research 24bit.wav'
+for i in $(seq 1 90);do
+  dump independent-picker
+  if ui_point independent-picker Save >/dev/null 2>&1;then break;fi
+  if grep -q 'Not completed:' "$evidence/independent-picker.xml";then cat "$evidence/independent-picker.xml";exit 2;fi
+  sleep 2
+done
+# The destination is not created until the verified private WAV is ready and
+# the user confirms Save in DocumentsUI.
+if a shell find /storage/emulated/0/ -type f 2>/dev/null | tr -d '\r' | grep -F "/$aar_export_name";then
+  echo 'Destination exists before the user confirmed Save' >&2;exit 2
+fi
+tap_wait independent-confirm Save
+for i in $(seq 1 100);do
+  dump independent-delivery
+  if grep -q 'Verified full song saved. Original unchanged.' "$evidence/independent-delivery.xml";then break;fi
+  if grep -q 'Not completed:' "$evidence/independent-delivery.xml";then cat "$evidence/independent-delivery.xml";exit 2;fi
+  sleep 2
+done
+walk_control independent-success 'Verified full song saved. Original unchanged.' up >/dev/null
+a shell find /storage/emulated/0/ -type f 2>/dev/null | tr -d '\r' > "$evidence/device-files-after-aar.txt"
+mapfile -t matches < <(grep -F "/$aar_export_name" "$evidence/device-files-after-aar.txt" || true)
+[[ ${#matches[@]} == 1 ]] || { echo "Expected one saved AAR WAV, found ${#matches[@]}" >&2;exit 2; }
+a pull "${matches[0]}" "$work/export-aar.wav" >/dev/null
+python3 - "$work/export-aar.wav" "$evidence/independent-delivery.xml" <<'PYAAR'
+import wave,sys,hashlib,xml.etree.ElementTree as ET
+p=sys.argv[1]
+with wave.open(p,'rb') as w:assert (w.getnchannels(),w.getsampwidth(),w.getframerate(),w.getnframes())==(2,3,48000,576000)
+sha=hashlib.sha256(open(p,'rb').read()).hexdigest()
+text='\n'.join(n.get('text','') for n in ET.parse(sys.argv[2]).iter('node'))
+for item in ['export.wavSha256='+sha,'export.destinationReadback=PASS','export.originalProviderReadback=PASS','exportVerification=PASS','route=AAR guided trial']:
+ assert item in text,item
+print('Independent AAR-only full-track provider readback PASS',sha)
+PYAAR
 tap_walk unified-close 'Close research audition' up
 for i in $(seq 1 30);do
   active="$(a shell run-as "$app" find cache -maxdepth 1 -name 'unified-audition-private-*' | tr -d '\r')"
@@ -403,4 +455,4 @@ a pull "/sdcard/Download/$name" "$work/returned-$name" >/dev/null
 cmp "$work/$name" "$work/returned-$name"
 sleep .5
 a shell pidof "$app" > "$evidence/main-after-close.txt"
-printf 'ORDER_EXPORT_EMULATOR_GATE=PASS\nProvider source preserved and scratch cleaned. Internal emulator only; no subjective/physical-device claim.\n' | tee "$evidence/result.txt"
+printf 'ORDER_AND_INDEPENDENT_EXPORT_EMULATOR_GATE=PASS\nProvider source preserved and scratch cleaned. Internal emulator only; no subjective/physical-device claim.\n' | tee "$evidence/result.txt"

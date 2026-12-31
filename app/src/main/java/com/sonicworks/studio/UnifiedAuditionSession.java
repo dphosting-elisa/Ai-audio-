@@ -151,5 +151,25 @@ final class UnifiedAuditionSession implements AutoCloseable {
             verify();return new OrderDelivery.Verified(saved,result.sha(),result.pcmSha(),result.bytes(),result.frames(),result.lufs(),result.peakDb(),result.maxError(),result.sourceSha(),result.candidateSha());
         }finally{DsrWorkbenchSession.remove(scratch);}
     }
+    OrderDelivery.Verified exportIndependent(Choices choice,Prepared admitted,int slot,DsrWorkbenchSession.Progress progress)throws Exception{
+        if(choice==null||admitted==null||slot<1||slot>=admitted.plan().clips().size())
+            throw new IOException("Select a processed route from the current audition");
+        String name=admitted.plan().clips().get(slot).name();
+        AAR aar=name.startsWith("AAR ")?choice.aar():AAR.NONE;
+        DSR dsr=name.startsWith("DSR ")?choice.dsr():DSR.NONE;
+        if((aar==AAR.NONE)==(dsr==DSR.NONE))throw new IOException("This route cannot be exported from the independent audition");
+        verify();
+        Path scratch=Files.createTempDirectory(root,"independent-export-private-");
+        try{
+            var raw=ProcessingOrderAudition.renderIndependent(source.original,source.wavSha,aar,dsr,scratch,progress);
+            ProcessingOrderAudition.verifyAgainstAudition(raw,admitted.range(),admitted.plan().clips().get(slot));
+            var result=OrderDelivery.verify(source.original,raw,source.originalWav,source.wavSha,scratch);
+            Path saved=root.resolve("verified-independent-export-"+java.util.UUID.randomUUID()+".wav");
+            try{Files.move(result.path(),saved,StandardCopyOption.ATOMIC_MOVE);}
+            catch(IOException e){Files.deleteIfExists(result.path());throw e;}
+            verify();
+            return new OrderDelivery.Verified(saved,result.sha(),result.pcmSha(),result.bytes(),result.frames(),result.lufs(),result.peakDb(),result.maxError(),result.sourceSha(),result.candidateSha());
+        }finally{DsrWorkbenchSession.remove(scratch);}
+    }
     @Override public void close()throws IOException{if(closed)return;closed=true;try{source.close();}finally{DsrWorkbenchSession.remove(root);}}
 }

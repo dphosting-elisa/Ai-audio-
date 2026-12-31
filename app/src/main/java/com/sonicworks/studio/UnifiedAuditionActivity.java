@@ -24,18 +24,22 @@ public final class UnifiedAuditionActivity extends Activity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private volatile boolean destroyed,cancelRequested;
     private volatile Thread active;
-    private boolean busy,foreground,picker,loaded,dragging,blind,resumeRequested,documentPending;
+    private boolean busy,foreground,picker,loaded,dragging,blind,resumeRequested,documentPending,advancedOpen;
+    private boolean openSaveWhenReady;
     private UnifiedAuditionSession session; // worker-owned
     private Uri pendingExport;
     private ProcessingOrderAudition.Choice admittedOrder;
+    private UnifiedAuditionSession.Choices admittedChoices;
+    private OrderDelivery.Verified verifiedDelivery;
+    private String verifiedRoute;
     private Uri sourceUri; // main thread; immutable for loaded session, captured by jobs
     private UnifiedAuditionSession.Prepared prepared;
     private String sourceName="",receipt="";
     private TextView status,details,clock,modeNote;
-    private Button pick,generate,cancel,play,blindButton,copy,close,export;
+    private Button pick,generate,cancel,play,blindButton,copy,close,export,advancedButton;
     private Spinner aar,dsr,orderProfile;
     private CheckBox acr,orderMode;
-    private LinearLayout variants;
+    private LinearLayout variants,advancedPanel;
     private SeekBar seek;
     private final List<Button> slots=new ArrayList<>();
     private final List<Integer> order=new ArrayList<>();
@@ -64,20 +68,23 @@ public final class UnifiedAuditionActivity extends Activity {
             .setWillPauseWhenDucked(true).setOnAudioFocusChangeListener(change->{if(change<0)pause();},handler).build();
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(15),dp(12),dp(15),dp(12));root.setBackground(StudioSkin.backdrop());
         label(root,"SonicWorks Research Audition",22);
-        label(root,"One recording • independent research options • same passage",14);
+        label(root,"Choose a song, compare at the same loudness, save what you prefer.",14);
         status=label(root,"Choose a 48 kHz stereo PCM16/PCM24 WAV (3–274.96 s).",13);
-        pick=button(root,"Choose WAV recording",this::pick);
-        aar=spinner(root,"Adaptive Audio Refinement",new String[]{"None","Exact reference / guided","Reference-informed clarity"});
-        dsr=spinner(root,"Digital Sound Reconstruction",new String[]{"None","E — Reconstruction","D — Historical dehiss","C — Expressive Clean"});
-        acr=new CheckBox(this);acr.setText("ACR Valve I + Hybrid Tape K");acr.setTextColor(0xffedf4ff);root.addView(acr,new LinearLayout.LayoutParams(-1,dp(48)));
-        orderMode=new CheckBox(this);orderMode.setText("Processing order (compare both directions)");orderMode.setTextColor(0xffedf4ff);root.addView(orderMode,new LinearLayout.LayoutParams(-1,dp(48)));
+        pick=button(root,"Choose or change WAV recording",this::pick);
+        aar=spinner(root,"Sound option • Natural clarity uses the recording's own analysis",new String[]{"None","Natural clarity (AAR guided / exact reference)","Alternative clarity trial"});
+        aar.setSelection(1);
+        advancedButton=button(root,"More options: analogue, digital and processing order",()->{advancedOpen=!advancedOpen;refresh();});
+        advancedPanel=new LinearLayout(this);advancedPanel.setOrientation(LinearLayout.VERTICAL);root.addView(advancedPanel);
+        dsr=spinner(advancedPanel,"Digital Sound Reconstruction",new String[]{"None","E — Reconstruction","D — Historical dehiss","C — Expressive Clean"});
+        acr=new CheckBox(this);acr.setText("ACR Valve I + Hybrid Tape K");acr.setTextColor(0xffedf4ff);advancedPanel.addView(acr,new LinearLayout.LayoutParams(-1,dp(48)));
+        orderMode=new CheckBox(this);orderMode.setText("Processing order (compare both directions)");orderMode.setTextColor(0xffedf4ff);advancedPanel.addView(orderMode,new LinearLayout.LayoutParams(-1,dp(48)));
         // Explicit opt-in: exactly one EQ or DSR route, plus one selected analogue profile.
         // Both protected ACR renders still process the complete Valve/Tape pair.
         orderProfile=new Spinner(this);ArrayAdapter<String> profiles=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Valve I — Analogue Valve","Hybrid Tape K"});orderProfile.setAdapter(profiles);
-        orderProfile.setContentDescription("Order analogue profile");root.addView(orderProfile,new LinearLayout.LayoutParams(-1,dp(48)));
-        modeNote=label(root,"",12);
+        orderProfile.setContentDescription("Order analogue profile");advancedPanel.addView(orderProfile,new LinearLayout.LayoutParams(-1,dp(48)));
+        modeNote=label(advancedPanel,"",12);
         orderMode.setOnCheckedChangeListener((b,checked)->refresh());
-        generate=button(root,"Prepare matched audition",this::prepare);
+        generate=button(root,"Prepare same-passage comparison",this::prepare);
         cancel=button(root,"Cancel processing",this::cancel);
         variants=new LinearLayout(this);variants.setOrientation(LinearLayout.VERTICAL);root.addView(variants);
         seek=new SeekBar(this);seek.setMax(1000);seek.setContentDescription("Matched excerpt playback position");root.addView(seek);
@@ -92,7 +99,7 @@ public final class UnifiedAuditionActivity extends Activity {
             android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
             if(!blind&&prepared!=null&&cm!=null)cm.setPrimaryClip(ClipData.newPlainText("SonicWorks unified audition",receipt));
         });
-        export=button(root,"Export selected order route • 24-bit WAV",this::chooseExport);
+        export=button(root,"Save selected full song • 24-bit WAV",this::chooseExport);
         close=button(root,"Close research audition",()->{cancel();finish();});
         details=label(root,"",12);details.setTextIsSelectable(true);
         ScrollView view=new ScrollView(this);view.setFillViewport(true);view.addView(root);setContentView(view);refresh();
@@ -105,15 +112,25 @@ public final class UnifiedAuditionActivity extends Activity {
         }catch(IOException ignored){}
     }
     private void pick(){
-        if(busy||picker||loaded)return;picker=true;refresh();
+        if(busy||picker||documentPending)return;picker=true;refresh();
         try{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("audio/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);startActivityForResult(i,PICK);}
         catch(ActivityNotFoundException e){picker=false;status.setText("Document picker unavailable.");refresh();}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==EXPORT){documentPending=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)pendingExport=data.getData();dispatchExport();refresh();return;}
+        if(request==EXPORT){
+            documentPending=false;
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null){pendingExport=data.getData();dispatchExport();}
+            else status.setText("Save cancelled. Verified audio is still ready; tap Save to choose a location.");
+            refresh();return;
+        }
         if(request!=PICK)return;picker=false;
-        if(result==RESULT_OK&&data!=null&&data.getData()!=null){Uri uri=data.getData();sourceUri=uri;sourceName=displayName(uri);load(uri);}
+        if(result==RESULT_OK&&data!=null&&data.getData()!=null){
+            pause();release();dropVerified();prepared=null;admittedOrder=null;admittedChoices=null;receipt="";
+            variants.removeAllViews();slots.clear();order.clear();selected=position=0;blind=false;loaded=false;
+            aar.setSelection(1);dsr.setSelection(0);acr.setChecked(false);orderMode.setChecked(false);
+            Uri uri=data.getData();sourceUri=uri;sourceName=displayName(uri);load(uri);
+        }
         else refresh();
     }
     private String displayName(Uri uri){
@@ -126,6 +143,10 @@ public final class UnifiedAuditionActivity extends Activity {
             if(in==null||!s.sha().equals(DsrWorkbenchSession.hash(in,DsrWorkbenchSession.MAX_WAV)))throw new IOException("Provider source changed or no longer readable.");
         }
     }
+    private void dropVerified(){
+        if(verifiedDelivery!=null)try{Files.deleteIfExists(verifiedDelivery.path());}catch(IOException ignored){}
+        verifiedDelivery=null;verifiedRoute=null;openSaveWhenReady=false;
+    }
     private interface Job{void run()throws Exception;}
     private void ui(Runnable r){runOnUiThread(()->{if(!destroyed)r.run();});}
     private void progress(String s){ui(()->{if(busy&&!cancelRequested)status.setText(s);});}
@@ -135,7 +156,10 @@ public final class UnifiedAuditionActivity extends Activity {
             active=Thread.currentThread();
             try{if(cancelRequested)throw new InterruptedIOException("Cancelled");job.run();}
             catch(Exception|OutOfMemoryError e){ui(()->status.setText(cancelRequested?"Cancelled. Original unchanged.":"Not completed: "+(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage())));}
-            finally{active=null;Thread.interrupted();ui(()->{busy=false;cancelRequested=false;refresh();});}
+            finally{active=null;Thread.interrupted();ui(()->{
+                busy=false;cancelRequested=false;refresh();
+                if(openSaveWhenReady&&verifiedDelivery!=null&&foreground)launchSavePicker();
+            });}
         });
     }
     private void load(Uri uri){
@@ -162,7 +186,7 @@ public final class UnifiedAuditionActivity extends Activity {
         final ProcessingOrderAudition.Choice orderChoice=compareOrder&&profileIndex>=0&&profileIndex<OrderAcrBridge.Profile.values().length?new ProcessingOrderAudition.Choice(choices.aar(),choices.dsr(),OrderAcrBridge.Profile.values()[profileIndex]):null;
         if(compareOrder&&(orderChoice==null||!orderChoice.valid())){status.setText("Order comparison: select exactly one EQ or DSR route. Set the other to None.");return;}
         if(!compareOrder&&!choices.any()){status.setText("Select a refinement or reconstruction option first.");return;}
-        pause();release();admittedOrder=null;prepared=null;receipt="";slots.clear();variants.removeAllViews();order.clear();position=selected=0;
+        pause();release();dropVerified();admittedOrder=null;admittedChoices=null;prepared=null;receipt="";slots.clear();variants.removeAllViews();order.clear();position=selected=0;
         final Uri uri=sourceUri;
         begin("Verifying original source",()->{
             if(session==null)throw new IOException("Source session unavailable.");
@@ -171,7 +195,8 @@ public final class UnifiedAuditionActivity extends Activity {
             try{verifyProvider(uri,session);DsrWorkbenchSession.check();if(cancelRequested)throw new InterruptedIOException("Cancelled");}
             catch(Exception e){session.clear();throw e;}
             String result=ready.report()+"\nProvider readback SHA-256 unchanged: PASS.";
-            ui(()->{prepared=ready;admittedOrder=compareOrder?orderChoice:null;receipt=result;details.setText(receipt);status.setText("Matched audition ready. Compare the same passage.");rebuild();refresh();});
+            ui(()->{prepared=ready;admittedOrder=compareOrder?orderChoice:null;admittedChoices=compareOrder?null:choices;
+                receipt=result;details.setText(receipt);status.setText("Matched audition ready. Compare the same passage.");rebuild();refresh();});
         });
     }
     private boolean aliases(Uri a,Uri b){
@@ -180,40 +205,77 @@ public final class UnifiedAuditionActivity extends Activity {
         return Objects.equals(a.getAuthority(),b.getAuthority())&&DocumentsContract.isDocumentUri(this,a)&&DocumentsContract.isDocumentUri(this,b)&&
             Objects.equals(DocumentsContract.getDocumentId(a),DocumentsContract.getDocumentId(b));
     }
-    private void chooseExport(){
-        if(prepared==null||admittedOrder==null||busy||blind||documentPending||picker)return;
-        pause();documentPending=true;refresh();
-        String safe=sourceName.replaceAll("(?i)\\.wav$","").replaceAll("[^A-Za-z0-9 ._-]","_");
-        if(safe.isBlank())safe="SonicWorks";
-        String name=safe+" - "+prepared.plan().clips().get(order.get(selected)).name().replaceAll("[^A-Za-z0-9 ._-]","_")+" - research 24bit.wav";
-        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name);
-        try{startActivityForResult(intent,EXPORT);}catch(ActivityNotFoundException e){documentPending=false;status.setText("Document picker unavailable");refresh();}
+    private boolean exportableSelection(){
+        if(prepared==null||order.isEmpty()||selected<0||selected>=order.size())return false;
+        if(admittedOrder!=null)return true;
+        if(admittedChoices==null)return false;
+        String name=prepared.plan().clips().get(order.get(selected)).name();
+        return name.startsWith("AAR ")||name.startsWith("DSR ");
     }
-    private void dispatchExport(){
-        if(!foreground||busy||pendingExport==null)return;
-        Uri destination=pendingExport;pendingExport=null;
-        final Uri source=sourceUri;final ProcessingOrderAudition.Choice choice=admittedOrder;
+    private void chooseExport(){
+        if(!exportableSelection()||busy||blind||documentPending||picker)return;
+        pause();
+        String route=prepared.plan().clips().get(order.get(selected)).name();
+        if(verifiedDelivery!=null&&route.equals(verifiedRoute)){launchSavePicker();return;}
+        dropVerified();
+        final Uri source=sourceUri;final ProcessingOrderAudition.Choice orderChoice=admittedOrder;
+        final UnifiedAuditionSession.Choices choices=admittedChoices;
         final UnifiedAuditionSession.Prepared admitted=prepared;
         final int slot=order.get(selected);
-        begin("Rendering and verifying selected full recording",()->{
-            if(session==null||admitted==null||choice==null||aliases(source,destination))throw new IOException("Export source or destination unavailable");
+        openSaveWhenReady=true;
+        begin("Preparing and verifying the full song before Save",()->{
+            if(session==null||admitted==null)throw new IOException("Audition source unavailable");
             verifyProvider(source,session);
-            // ACTION_CREATE_DOCUMENT must yield an empty new destination.
-            try(InputStream in=getContentResolver().openInputStream(destination)){if(in==null||in.read()!=-1)throw new IOException("Destination is not a new empty document");}
-            var result=session.exportOrder(choice,admitted,slot,this::progress);
+            var result=orderChoice!=null?session.exportOrder(orderChoice,admitted,slot,this::progress)
+                :session.exportIndependent(choices,admitted,slot,this::progress);
+            try{verifyProvider(source,session);DsrWorkbenchSession.check();}
+            catch(Exception e){Files.deleteIfExists(result.path());throw e;}
+            ui(()->{verifiedDelivery=result;verifiedRoute=route;
+                status.setText("Full song verified. Choose where to save it.");refresh();});
+        });
+    }
+    private void launchSavePicker(){
+        if(verifiedDelivery==null||busy||documentPending||!foreground)return;
+        openSaveWhenReady=false;documentPending=true;refresh();
+        String safe=sourceName.replaceAll("(?i)\\.wav$","").replaceAll("[^A-Za-z0-9 ._-]","_");
+        if(safe.isBlank())safe="SonicWorks";
+        String name=safe+" - "+verifiedRoute.replaceAll("[^A-Za-z0-9 ._-]","_")+" - research 24bit.wav";
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name);
+        try{startActivityForResult(intent,EXPORT);}
+        catch(ActivityNotFoundException e){documentPending=false;status.setText("Document picker unavailable; verified audio remains ready.");refresh();}
+    }
+    private void dispatchExport(){
+        if(!foreground||busy||pendingExport==null||verifiedDelivery==null)return;
+        Uri destination=pendingExport;pendingExport=null;
+        final Uri source=sourceUri;
+        final OrderDelivery.Verified result=verifiedDelivery;
+        final String route=verifiedRoute;
+        begin("Copying verified WAV and reading it back",()->{
+            if(session==null||result==null||route==null||aliases(source,destination))throw new IOException("Export source or destination unavailable");
+            verifyProvider(source,session);
+            boolean newEmpty=false;
             try{
+                // Do not touch a pre-existing document; the picker should return a new empty one.
+                try(InputStream in=getContentResolver().openInputStream(destination)){
+                    if(in==null||in.read()!=-1)throw new IOException("Destination is not a new empty document");
+                    newEmpty=true;
+                }
+                if(!result.sha().equals(DsrWorkbenchSession.hash(result.path())))throw new IOException("Verified private WAV changed before delivery");
                 verifyProvider(source,session);DsrWorkbenchSession.check();
-                try(OutputStream out=getContentResolver().openOutputStream(destination,"wt");InputStream in=Files.newInputStream(result.path())){
+                try(OutputStream out=getContentResolver().openOutputStream(destination,"w");InputStream in=Files.newInputStream(result.path())){
                     if(out==null)throw new IOException("Destination unavailable");DsrWorkbenchSession.copy(in,out,result.bytes());
                 }
                 try(InputStream in=getContentResolver().openInputStream(destination)){
                     if(in==null||!result.sha().equals(DsrWorkbenchSession.hash(in,result.bytes())))throw new IOException("Destination WAV readback differs");
                 }
                 verifyProvider(source,session);DsrWorkbenchSession.check();
-                String delivery="\n\n--- Selected full-route export ---\nroute="+admitted.plan().clips().get(slot).name()+"\nexport.wavSha256="+result.sha()+"\nexport.pcmSha256="+result.pcmSha()+"\nexport.candidateSha256="+result.candidateSha()+"\nexport.frames="+result.frames()+"\nexport.bits=24\nexport.lufs="+result.lufs()+"\nexport.peakEstimateDb="+result.peakDb()+"\nexport.maxQuantisationError="+result.maxError()+"\nexport.localReadback=PASS\nexport.destinationReadback=PASS\nexport.originalProviderReadback=PASS\nexportVerification=PASS\nproductionApproved=false";
-                ui(()->{receipt+=delivery;details.setText(receipt);status.setText("Verified full recording saved. Original unchanged.");refresh();});
-            }catch(Exception e){throw new IOException("Export unverified; discard the destination document. "+e.getMessage(),e);}
-            finally{Files.deleteIfExists(result.path());}
+                String delivery="\n\n--- Selected full-route export ---\nroute="+route+"\nexport.wavSha256="+result.sha()+"\nexport.pcmSha256="+result.pcmSha()+"\nexport.candidateSha256="+result.candidateSha()+"\nexport.frames="+result.frames()+"\nexport.bits=24\nexport.lufs="+result.lufs()+"\nexport.peakEstimateDb="+result.peakDb()+"\nexport.maxQuantisationError="+result.maxError()+"\nexport.localReadback=PASS\nexport.destinationReadback=PASS\nexport.originalProviderReadback=PASS\nexportVerification=PASS\nproductionApproved=false";
+                ui(()->{receipt+=delivery;details.setText(receipt);status.setText("Verified full song saved. Original unchanged.");dropVerified();refresh();});
+            }catch(Exception e){
+                boolean removed=false;
+                if(newEmpty)try{removed=DocumentsContract.deleteDocument(getContentResolver(),destination);}catch(Exception ignored){}
+                throw new IOException("Save unverified; "+(removed?"incomplete destination removed. ":"delete the incomplete destination. ")+e.getMessage(),e);
+            }
         });
     }
     private void rebuild(){
@@ -226,8 +288,9 @@ public final class UnifiedAuditionActivity extends Activity {
     }
     private int duration(){return prepared==null?0:(int)(prepared.plan().frames()*1000L/prepared.plan().rate());}
     private void select(int index){
-        if(busy||prepared==null||index<0||index>=order.size())return;
-        boolean playing=resumeRequested||playing();if(!resumeRequested)savePosition();release();selected=index;if(playing)startPlayback();refresh();
+        if(busy||documentPending||prepared==null||index<0||index>=order.size())return;
+        boolean playing=resumeRequested||playing();if(!resumeRequested)savePosition();release();
+        if(index!=selected)dropVerified();selected=index;if(playing)startPlayback();refresh();
     }
     private void toggle(){if(prepared==null||busy)return;if(resumeRequested||playing())pause();else startPlayback();refresh();}
     private void startPlayback(){
@@ -264,7 +327,7 @@ public final class UnifiedAuditionActivity extends Activity {
     private final Runnable ticker=new Runnable(){public void run(){if(destroyed||!foreground||player==null)return;savePosition();refresh();handler.postDelayed(this,200);}};
     private void blindAction(){
         if(prepared==null||busy)return;
-        pause();release();
+        pause();release();dropVerified();
         if(!blind){
             Collections.shuffle(order,new SecureRandom());selected=0;position=0;blind=true;
             details.setText("Labels and measurements hidden. Listen at the same position; reveal when ready.");
@@ -283,20 +346,24 @@ public final class UnifiedAuditionActivity extends Activity {
     private static String time(int ms){int s=Math.max(0,ms/1000);return String.format(Locale.US,"%02d:%02d",s/60,s%60);}
     private void refresh(){
         if(status==null||destroyed)return;boolean ready=prepared!=null&&!busy;
-        pick.setEnabled(!loaded&&!picker&&!busy);aar.setEnabled(!busy&&!blind&&loaded);dsr.setEnabled(!busy&&!blind&&loaded);
+        pick.setEnabled(!picker&&!busy&&!documentPending);aar.setEnabled(!busy&&!blind&&loaded&&!documentPending);dsr.setEnabled(!busy&&!blind&&loaded&&!documentPending);
+        advancedButton.setEnabled(!busy&&!documentPending);
+        advancedButton.setText(advancedOpen?"Hide advanced sound options":"More options: analogue, digital and processing order");
+        advancedPanel.setVisibility(advancedOpen?View.VISIBLE:View.GONE);
         boolean ordering=orderMode.isChecked(),editable=!busy&&!blind&&loaded;
         orderMode.setEnabled(editable);orderProfile.setEnabled(editable&&ordering);orderProfile.setVisibility(ordering?View.VISIBLE:View.GONE);
         acr.setEnabled(editable&&!ordering);acr.setVisibility(ordering?View.GONE:View.VISIBLE);
-        String note=ordering?"Choose exactly one EQ or DSR route and one analogue profile. Both orders render the full recording; may take several minutes. Five matched previews only.":"ACR and DSR process the whole recording when selected. The comparison is a short, loudness-matched audition only; no export or stacked chain.";
+        String note=ordering?"Choose one EQ or DSR route and one analogue profile. Both orders render the full recording; may take several minutes.":"Each selected route is compared with Original at matched loudness. Save a selected, verified processed route after listening.";
         if(!note.contentEquals(modeNote.getText()))modeNote.setText(note);
         generate.setEnabled(loaded&&!busy&&!blind&&!documentPending);cancel.setVisibility(busy?View.VISIBLE:View.GONE);cancel.setEnabled(busy&&!cancelRequested);
-        for(int i=0;i<slots.size();i++){slots.get(i).setEnabled(ready);if(ready)slots.get(i).setText((i==selected?"▶ ":"")+(blind?String.valueOf((char)('A'+i)):prepared.plan().clips().get(order.get(i)).name()));}
+        for(int i=0;i<slots.size();i++){slots.get(i).setEnabled(ready&&!documentPending);if(ready){String name=prepared.plan().clips().get(order.get(i)).name();
+            slots.get(i).setText((i==selected?"▶ ":"")+(blind?String.valueOf((char)('A'+i)):name.startsWith("AAR guided")?"Natural clarity • "+name:name));}}
         play.setEnabled(ready);play.setText(resumeRequested||playing()?"Pause":"Play");seek.setEnabled(ready);
         if(!dragging)seek.setProgress(duration()>0?(int)((long)position*1000/duration()):0);
         clock.setText(time(position)+" / "+time(duration()));blindButton.setEnabled(ready);blindButton.setText(blind?"Reveal / record preference":"Start blind comparison");
-        copy.setEnabled(ready&&!blind);export.setEnabled(ready&&!blind&&admittedOrder!=null&&!documentPending);
+        copy.setEnabled(ready&&!blind);export.setEnabled(ready&&!blind&&exportableSelection()&&!documentPending);
     }
-    @Override protected void onStart(){super.onStart();foreground=true;if(!receiverRegistered){IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(noisy,filter);receiverRegistered=true;}refresh();dispatchExport();}
+    @Override protected void onStart(){super.onStart();foreground=true;if(!receiverRegistered){IntentFilter filter=new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);if(Build.VERSION.SDK_INT>=33)registerReceiver(noisy,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(noisy,filter);receiverRegistered=true;}refresh();dispatchExport();if(openSaveWhenReady&&verifiedDelivery!=null)launchSavePicker();}
     @Override protected void onStop(){foreground=false;pause();if(busy)cancel();if(receiverRegistered){unregisterReceiver(noisy);receiverRegistered=false;}super.onStop();}
     @Override protected void onDestroy(){
         destroyed=true;cancelRequested=true;Thread t=active;if(t!=null)t.interrupt();release();

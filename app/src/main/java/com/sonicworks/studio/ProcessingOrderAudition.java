@@ -76,6 +76,31 @@ final class ProcessingOrderAudition {
     private static Stage stage(Choice choice,DsrGhResearchSession.Input input,RefinementSession.Proposal plan,Path scratch)throws Exception{
         return choice.refinement()?refine(input,plan.recipe(),scratch):digital(input,choice.dsr(),scratch);
     }
+    /** Re-render an independently auditioned AAR or DSR route without invoking ACR. */
+    static DsrGhResearchSession.Input renderIndependent(DsrGhResearchSession.Input original,String wavSha,
+            UnifiedAuditionSession.AAR aar,UnifiedAuditionSession.DSR dsr,Path work,DsrWorkbenchSession.Progress progress)throws Exception{
+        require(aar!=null&&dsr!=null&&((aar!=UnifiedAuditionSession.AAR.NONE)^(dsr!=UnifiedAuditionSession.DSR.NONE)),
+            "Select one independently auditioned AAR or DSR route");
+        unchanged(original);
+        require(work.toFile().getUsableSpace()>=32L*original.frames()+128L*1024*1024,
+            "Insufficient private delivery scratch; Original unchanged");
+        Path finalRaw=work.resolve("selected-full-track.f32");
+        require(!Files.exists(finalRaw),"Delivery scratch already occupied");
+        if(aar!=UnifiedAuditionSession.AAR.NONE){
+            progress.update("Rechecking Original-derived AAR plan");
+            var plan=plan(original,wavSha,aar);
+            try(var stage=refine(original,plan.recipe(),work)){
+                Files.copy(stage.raw().file(),finalRaw);unchanged(stage.raw());
+            }
+        }else{
+            progress.update("Rendering selected full-recording DSR route");
+            try(var stage=digital(original,dsr,work)){
+                Files.copy(stage.raw().file(),finalRaw);unchanged(stage.raw());
+            }
+        }
+        unchanged(original);
+        return identity(finalRaw,original.frames(),null);
+    }
     private static String stageName(Choice choice,RefinementSession.Proposal p){
         if(choice.refinement())return p.anchor()?"AAR exact reference":choice.aar()==UnifiedAuditionSession.AAR.CLARITY?"AAR clarity trial":"AAR guided trial";
         return switch(choice.dsr()){case RECONSTRUCTION->"DSR E";case DEHISS->"DSR D";case EXPRESSIVE_CLEAN->"DSR C";default->throw new IllegalArgumentException("DSR route");};
