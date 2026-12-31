@@ -106,5 +106,45 @@ public class ProcessingOrderAuditionTest {
             try(var entries=Files.list(cache)){assertEquals(List.of(wav),entries.collect(java.util.stream.Collectors.toList()));}
         }finally{DsrWorkbenchSession.remove(cache);}
     }
+    @Test public void independentAarOnlyReproducesAuditionBeforeDestinationExists()throws Exception{
+        Path cache=Files.createTempDirectory("independent-aar-export-"),wav=cache.resolve("source.wav");
+        try{
+            dense(wav);String sourceSha=DsrWorkbenchSession.hash(wav);
+            try(var in=Files.newInputStream(wav);var session=UnifiedAuditionSession.open(in,cache,x->{})){
+                var choice=new UnifiedAuditionSession.Choices(UnifiedAuditionSession.AAR.APPROVED_OR_GUIDED,UnifiedAuditionSession.DSR.NONE,false);
+                var admitted=session.prepare(choice,x->{});
+                assertEquals(List.of("Original","AAR guided trial"),admitted.plan().clips().stream().map(UnifiedAuditionMatch.Clip::name).collect(java.util.stream.Collectors.toList()));
+                Path destination=cache.resolve("user-chosen-destination.wav");
+                var verified=session.exportIndependent(choice,admitted,1,x->{});
+                assertFalse("Save picker should follow private verification",Files.exists(destination));
+                assertEquals(sourceSha,verified.sourceSha());assertEquals(verified.sha(),DsrWorkbenchSession.hash(verified.path()));
+                assertEquals(session.frames(),verified.frames());assertEquals(24,DsrWorkbenchSession.parse(verified.path()).bits());
+                assertTrue(verified.peakDb()<=-1.0);
+                assertEquals(sourceSha,DsrWorkbenchSession.hash(wav));session.source.verifySource();
+                Files.delete(verified.path());
+                try{session.exportIndependent(choice,admitted,0,x->fail("Original was exported"));fail("Original should not be a processed export");}
+                catch(IOException expected){}
+            }
+            try(var entries=Files.list(cache)){assertEquals(List.of(wav),entries.collect(java.util.stream.Collectors.toList()));}
+        }finally{DsrWorkbenchSession.remove(cache);}
+    }
+    @Test public void independentDsrExportKeepsSourceAndRejectsWrongSelection()throws Exception{
+        Path cache=Files.createTempDirectory("independent-dsr-export-"),wav=cache.resolve("source.wav");
+        try{
+            DsrWorkbenchSession.synthetic(wav);String sourceSha=DsrWorkbenchSession.hash(wav);
+            try(var in=Files.newInputStream(wav);var session=UnifiedAuditionSession.open(in,cache,x->{})){
+                var choice=new UnifiedAuditionSession.Choices(UnifiedAuditionSession.AAR.NONE,UnifiedAuditionSession.DSR.EXPRESSIVE_CLEAN,false);
+                var admitted=session.prepare(choice,x->{});
+                var verified=session.exportIndependent(choice,admitted,1,x->{});
+                assertEquals(verified.sha(),DsrWorkbenchSession.hash(verified.path()));
+                assertEquals(24,DsrWorkbenchSession.parse(verified.path()).bits());
+                assertEquals(sourceSha,DsrWorkbenchSession.hash(wav));session.source.verifySource();
+                Files.delete(verified.path());
+                try{session.exportIndependent(new UnifiedAuditionSession.Choices(UnifiedAuditionSession.AAR.APPROVED_OR_GUIDED,UnifiedAuditionSession.DSR.NONE,false),admitted,1,x->fail("wrong route rendered"));
+                    fail("wrong route admitted");}catch(IOException expected){}
+            }
+            try(var entries=Files.list(cache)){assertEquals(List.of(wav),entries.collect(java.util.stream.Collectors.toList()));}
+        }finally{DsrWorkbenchSession.remove(cache);}
+    }
 
 }
