@@ -52,3 +52,12 @@ jobs:
           assert len(tests)==1 and int(tests[0].attrib['tests'])>=2, 'Song-specific suite absent'
           print('JVM suites:',len(suites),'song-specific tests:',tests[0].attrib['tests'])
           PY
+      - name: Verify EQ audition and WAV export in Android emulator
+        run: bash tools/research/verification/song_specific_eq_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/song-specific-eq"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: song-specific-eq-synthetic-evidence
+          path: ${{ runner.temp }}/song-specific-eq/
+          if-no-files-found: warn
+          retention-days: 5
