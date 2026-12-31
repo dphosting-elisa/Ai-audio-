@@ -16,10 +16,6 @@
             android:exported="false" android:process=":dsr_workbench" android:launchMode="singleTop"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden"/>
-        <activity android:name=".UnifiedAuditionActivity"
-            android:exported="false" android:process=":unified_audition" android:launchMode="singleTop"
-            android:theme="@android:style/Theme.Material.NoActionBar"
-            android:configChanges="orientation|screenSize|keyboardHidden"/>
         <service android:name=".RestorationProcessingService" android:exported="false"
             android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
         <activity android:name=".SessionResetActivity" android:exported="false"

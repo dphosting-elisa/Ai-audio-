@@ -1,5 +1,23 @@
 # SonicWorks Studio — 1.0.0 Private Release
 
+## One-touch mastering candidate (unreleased)
+
+The Studio page now presents Open audio → Master recording → matched Original/Master
+listening → Export WAV or FLAC. The button calls the existing Auto Studio engine
+on the full recording with neutral manual edits, 80% strength, a −14 LUFS goal
+and a −1 dBTP estimated ceiling. Those are goals and guards, not a promise to
+reach exact loudness or apply unnecessary processing. It does not automatically
+run hiss restoration or digital reconstruction.
+
+The separate Adaptive Audio Refinement/Song-specific EQ processor, source-bound
+recipes, combined EQ streaming finish and dependent research audition UI are
+removed from this branch. Existing production mastering EQ, restoration,
+ACR/DSR workbenches, manual mastering, source protection and verified delivery
+remain available. Advanced controls are collapsed on the Studio page; the
+processing engine and exporter are unchanged. The Research 20 draft and earlier
+Git history retain the listening experiments for reference. No production
+release or device build is implied by this candidate.
+
 Offline Android audio mastering, restoration, editing and delivery verification. This private, sideloaded release freezes the tested v0.51.0 RC audio engine and fresh-session workflow. No new DSP, memory thresholds, checkpoint formats, native libraries, verification algorithms or Android permissions are introduced by the release promotion.
 
 ## Recommended workflow
