@@ -258,3 +258,21 @@ jobs:
           name: studio-test-reports
           path: app/build/reports/tests/
           if-no-files-found: ignore
+      - name: Build separately installable one-touch preview
+        if: github.ref == 'refs/heads/feature/one-touch-master'
+        run: |
+          gradle --no-daemon -PoneTouchPreview assembleDebug --stacktrace
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" > one-touch-apk-identity.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | tee -a one-touch-apk-identity.txt | grep -F "package: name='com.sonicworks.studio.research.onetouch'"
+          grep -F "application-label:'SonicWorks One Touch'" one-touch-apk-identity.txt
+          cp "$apk" SonicWorks-One-Touch-Preview.apk
+          sha256sum SonicWorks-One-Touch-Preview.apk >> one-touch-apk-identity.txt
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/one-touch-master'
+        with:
+          name: SonicWorks-One-Touch-Preview-APK
+          path: |
+            SonicWorks-One-Touch-Preview.apk
+            one-touch-apk-identity.txt
+          if-no-files-found: error

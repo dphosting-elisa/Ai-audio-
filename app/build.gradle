@@ -8,6 +8,16 @@ android {
         targetSdk 34
         versionCode 89
         versionName '1.3.0-research19'
+        manifestPlaceholders = [appLabel: 'SonicWorks Research']
+    }
+    buildTypes {
+        debug {
+            // A separately installable preview; normal builds keep their existing identity.
+            if (project.hasProperty('oneTouchPreview')) {
+                applicationIdSuffix '.onetouch'
+                manifestPlaceholders = [appLabel: 'SonicWorks One Touch']
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
