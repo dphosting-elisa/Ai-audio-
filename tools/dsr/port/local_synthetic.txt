@@ -1,0 +1,73 @@
+{"relative_residual_db": null, "max_abs_error": 0.0, "exact_samples": 20002, "name": "silent", "frames": 10001, "rate": 48000, "input_sha": "159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a", "java_report": "Report[frames=10001, stftFrames=12, sampledFrames=3, quietFrames=3, quietThreshold=0.0, maxBlockFrames=12, profileBytes=24588]\ninput_sha256=159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a\noutput_sha256=159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.203859246"}
+{"relative_residual_db": -142.61081725545145, "max_abs_error": 2.9802322387695312e-08, "exact_samples": 15377, "name": "edge impulses", "frames": 13108, "rate": 48000, "input_sha": "932d0cbd68e2bc6025c07f5fea308657ba7790601e5ceb30d0dacef869aea809", "java_report": "Report[frames=13108, stftFrames=15, sampledFrames=4, quietFrames=2, quietThreshold=0.0, maxBlockFrames=15, profileBytes=32784]\ninput_sha256=932d0cbd68e2bc6025c07f5fea308657ba7790601e5ceb30d0dacef869aea809\noutput_sha256=e1c1f0284bcf0be02569503c7d5518b1185837258c9c09c17834383f76814fa1\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.251910945"}
+{"relative_residual_db": -139.40318921053807, "max_abs_error": 5.960464477539063e-08, "exact_samples": 75876, "name": "nonaligned 44.1k", "frames": 132305, "rate": 44100, "input_sha": "434259dc30177826254dde377f78d1a3b3eb2686029fb79e7342121b37e99d88", "java_report": "Report[frames=132305, stftFrames=132, sampledFrames=33, quietFrames=6, quietThreshold=2.2186131682246923E-4, maxBlockFrames=132, profileBytes=270468]\ninput_sha256=434259dc30177826254dde377f78d1a3b3eb2686029fb79e7342121b37e99d88\noutput_sha256=69b2bc92efa64f2b07d55e0a09483faffc5e780eb5899642982ea5d27c345105\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.538641827"}
+{"relative_residual_db": -138.59497264865192, "max_abs_error": 7.450580596923828e-08, "exact_samples": 167870, "name": "cross-block 48k", "frames": 336017, "rate": 48000, "input_sha": "af86f4d38053f562ca1af64b7877f46a7fb5a3d02d7008ad92880325405962f1", "java_report": "Report[frames=336017, stftFrames=331, sampledFrames=83, quietFrames=15, quietThreshold=2.0138034946285189E-4, maxBlockFrames=272, profileBytes=680268]\ninput_sha256=af86f4d38053f562ca1af64b7877f46a7fb5a3d02d7008ad92880325405962f1\noutput_sha256=a5bd8331face4bf8a5553415bd28261937e9c4705d182d94a9232dfb67786b61\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.141360624"}
+{"relative_residual_db": -138.37669493319646, "max_abs_error": 7.450580596923828e-08, "exact_samples": 143046, "name": "96k cross-block", "frames": 288009, "rate": 96000, "input_sha": "e038deded701ba5842c72b095d68d84215b9e334a8b1347d2818456ff4444cf7", "java_report": "Report[frames=288009, stftFrames=284, sampledFrames=71, quietFrames=13, quietThreshold=2.111968060489744E-4, maxBlockFrames=272, profileBytes=581916]\ninput_sha256=e038deded701ba5842c72b095d68d84215b9e334a8b1347d2818456ff4444cf7\noutput_sha256=47c60bb5525c70dcee9a3f4d4d269aadc711641f9c3544e3132c2faa966849c0\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.828843519"}
+{"relative_residual_db": -138.62522529012872, "max_abs_error": 5.960464477539063e-08, "exact_samples": 48625, "name": "channel-swapped", "frames": 96003, "rate": 48000, "input_sha": "24e09ef018d4f854463a020657d714285d05aae61f8437a8ac39f6ba2ede783d", "java_report": "Report[frames=96003, stftFrames=96, sampledFrames=24, quietFrames=5, quietThreshold=4.544508748222142E-4, maxBlockFrames=96, profileBytes=196704]\ninput_sha256=24e09ef018d4f854463a020657d714285d05aae61f8437a8ac39f6ba2ede783d\noutput_sha256=17a109fe65a5d4de61ad3541ceae2ffd34e6e0e9f0ba4e0e4f8c65c7d1e6d9a2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.572321646"}
+{
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "results": [
+    {
+      "relative_residual_db": null,
+      "max_abs_error": 0.0,
+      "exact_samples": 20002,
+      "name": "silent",
+      "frames": 10001,
+      "rate": 48000,
+      "input_sha": "159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a",
+      "java_report": "Report[frames=10001, stftFrames=12, sampledFrames=3, quietFrames=3, quietThreshold=0.0, maxBlockFrames=12, profileBytes=24588]\ninput_sha256=159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a\noutput_sha256=159b29e36f69775076197093319766745cd268dc29bc22b7ca5305601d27cf2a\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.203859246"
+    },
+    {
+      "relative_residual_db": -142.61081725545145,
+      "max_abs_error": 2.9802322387695312e-08,
+      "exact_samples": 15377,
+      "name": "edge impulses",
+      "frames": 13108,
+      "rate": 48000,
+      "input_sha": "932d0cbd68e2bc6025c07f5fea308657ba7790601e5ceb30d0dacef869aea809",
+      "java_report": "Report[frames=13108, stftFrames=15, sampledFrames=4, quietFrames=2, quietThreshold=0.0, maxBlockFrames=15, profileBytes=32784]\ninput_sha256=932d0cbd68e2bc6025c07f5fea308657ba7790601e5ceb30d0dacef869aea809\noutput_sha256=e1c1f0284bcf0be02569503c7d5518b1185837258c9c09c17834383f76814fa1\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.251910945"
+    },
+    {
+      "relative_residual_db": -139.40318921053807,
+      "max_abs_error": 5.960464477539063e-08,
+      "exact_samples": 75876,
+      "name": "nonaligned 44.1k",
+      "frames": 132305,
+      "rate": 44100,
+      "input_sha": "434259dc30177826254dde377f78d1a3b3eb2686029fb79e7342121b37e99d88",
+      "java_report": "Report[frames=132305, stftFrames=132, sampledFrames=33, quietFrames=6, quietThreshold=2.2186131682246923E-4, maxBlockFrames=132, profileBytes=270468]\ninput_sha256=434259dc30177826254dde377f78d1a3b3eb2686029fb79e7342121b37e99d88\noutput_sha256=69b2bc92efa64f2b07d55e0a09483faffc5e780eb5899642982ea5d27c345105\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.538641827"
+    },
+    {
+      "relative_residual_db": -138.59497264865192,
+      "max_abs_error": 7.450580596923828e-08,
+      "exact_samples": 167870,
+      "name": "cross-block 48k",
+      "frames": 336017,
+      "rate": 48000,
+      "input_sha": "af86f4d38053f562ca1af64b7877f46a7fb5a3d02d7008ad92880325405962f1",
+      "java_report": "Report[frames=336017, stftFrames=331, sampledFrames=83, quietFrames=15, quietThreshold=2.0138034946285189E-4, maxBlockFrames=272, profileBytes=680268]\ninput_sha256=af86f4d38053f562ca1af64b7877f46a7fb5a3d02d7008ad92880325405962f1\noutput_sha256=a5bd8331face4bf8a5553415bd28261937e9c4705d182d94a9232dfb67786b61\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=1.141360624"
+    },
+    {
+      "relative_residual_db": -138.37669493319646,
+      "max_abs_error": 7.450580596923828e-08,
+      "exact_samples": 143046,
+      "name": "96k cross-block",
+      "frames": 288009,
+      "rate": 96000,
+      "input_sha": "e038deded701ba5842c72b095d68d84215b9e334a8b1347d2818456ff4444cf7",
+      "java_report": "Report[frames=288009, stftFrames=284, sampledFrames=71, quietFrames=13, quietThreshold=2.111968060489744E-4, maxBlockFrames=272, profileBytes=581916]\ninput_sha256=e038deded701ba5842c72b095d68d84215b9e334a8b1347d2818456ff4444cf7\noutput_sha256=47c60bb5525c70dcee9a3f4d4d269aadc711641f9c3544e3132c2faa966849c0\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.828843519"
+    },
+    {
+      "relative_residual_db": -138.62522529012872,
+      "max_abs_error": 5.960464477539063e-08,
+      "exact_samples": 48625,
+      "name": "channel-swapped",
+      "frames": 96003,
+      "rate": 48000,
+      "input_sha": "24e09ef018d4f854463a020657d714285d05aae61f8437a8ac39f6ba2ede783d",
+      "java_report": "Report[frames=96003, stftFrames=96, sampledFrames=24, quietFrames=5, quietThreshold=4.544508748222142E-4, maxBlockFrames=96, profileBytes=196704]\ninput_sha256=24e09ef018d4f854463a020657d714285d05aae61f8437a8ac39f6ba2ede783d\noutput_sha256=17a109fe65a5d4de61ad3541ceae2ffd34e6e0e9f0ba4e0e4f8c65c7d1e6d9a2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=0.572321646"
+    }
+  ]
+}
+DSR01 E direct numerical comparisons 6/6 PASS

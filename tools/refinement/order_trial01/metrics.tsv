@@ -1,0 +1,8 @@
+order_research/original.f64	-16.207605779375	-3.803995868735
+order_research/refined.f64	-16.213285241813	-3.637118863306
+order_research/acr_original/valve.f64	-16.207605779375	-4.685644681086
+order_research/acr_original/tape.f64	-16.207605779375	-4.950284571365
+order_research/acr_refined/valve.f64	-16.213285241813	-4.913215038140
+order_research/acr_refined/tape.f64	-16.213285241813	-5.583302868083
+order_research/valve_then_refined.f64	-16.223323592110	-4.879440852393
+order_research/tape_then_refined.f64	-16.239875666151	-5.568187519963

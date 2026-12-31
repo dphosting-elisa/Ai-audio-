@@ -1,0 +1,45 @@
+Exact WAV and decoded Float64 identity PASS; frames=13198080; heap limit=268435456
+Previously validated full-song Valve and Tape hashes PASS
+#ACR render completed; NOT a parity pass
+#Tue Dec 29 12:20:20 AEST 2026
+arch=amd64
+channels=2
+commonGainDb=0.0
+elapsedMs=43777
+frames=13198080
+heapLimitBytes=268435456
+rate=48000
+referenceLufs=-16.207605779374557
+referencePeakDb=-3.8039958687351967
+sampledUsedHeapBytes=249094704
+sourceSha256=18c1ce46044d63b0f473d51b032761d75e34326de08b365be30a34b6d1e622b7
+tapeGainDb=0.5511906777854669
+tapeMatchedPeakDb=-4.950284571365118
+tapeSha256=10034eaa623bea49d54cedbb802d7adb3a76fa7f677e7e5c2e24bb71a1636f83
+valveGainDb=0.22492734528773894
+valveMatchedPeakDb=-4.685644681086345
+valveSha256=16e60bf0238c300ae0c7442ad7562cff2b2aae4a1ebd21377f914f3bc47e3f31
+vm=OpenJDK 64-Bit Server VM
+vmVersion=21.0.13.1+2-1-deb13u1-Debian
+
+Measurements[originalLufs=-16.207605779374557, valveLufs=-16.207605779374557, tapeLufs=-16.207605779374564, originalPeakDb=-3.8039958687351967, valvePeakDb=-4.685644681086345, tapePeakDb=-4.950284571365118]
+profile=Valve I
+export.wavSha256=56702d5ddc36a70eeaf43b4ddd6c6ef65c8039a0cfe31067352ab1d0a8602096
+export.frames=13198080
+export.bits=24
+export.quantisation=nearest-even; no dither; no clamp
+export.maxAbsError=5.960464377965935E-8
+export.lufs=-16.20760577939334
+export.referencePeakEstimateDb=-4.6856451191124195
+export.localReadback=PASS
+profile=Hybrid Tape K
+export.wavSha256=d547be35a95b08fdc9e51ac1c6e306daab0b44bd8bae0426cde300c00a0df530
+export.frames=13198080
+export.bits=24
+export.quantisation=nearest-even; no dither; no clamp
+export.maxAbsError=5.9604644605387724E-8
+export.lufs=-16.207605779402943
+export.referencePeakEstimateDb=-4.950285034205446
+export.localReadback=PASS
+Source preservation PASS; full desktop boundary elapsed seconds=61.893981763
+SCRATCH_CLEANUP=PASS

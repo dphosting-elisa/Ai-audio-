@@ -1,0 +1,154 @@
+{
+  "Whiskey's My Friend": {
+    "eq": [
+      [
+        "peak",
+        500,
+        0.85,
+        -1.4
+      ],
+      [
+        "peak",
+        280,
+        1.05,
+        -0.7
+      ],
+      [
+        "peak",
+        2500,
+        0.8,
+        0.7
+      ]
+    ],
+    "side": [
+      [
+        "peak",
+        1600,
+        1.0,
+        0.8
+      ]
+    ],
+    "post_gain_dB": 0.5,
+    "source_sha256": "731ac9578db87e8f9fda648ef36188a6d10a96e4c459e78b7db877674dec23e5",
+    "dynamic_trial_Hz": 800
+  },
+  "Still Here": {
+    "eq": [
+      [
+        "low",
+        85,
+        0.707,
+        -0.8
+      ],
+      [
+        "peak",
+        800,
+        1.1,
+        -0.7
+      ],
+      [
+        "peak",
+        2100,
+        0.8,
+        1.1
+      ]
+    ],
+    "side": [
+      [
+        "peak",
+        2500,
+        0.9,
+        -0.8
+      ]
+    ],
+    "post_gain_dB": 0.09999999999999964,
+    "source_sha256": "a8c47304a6f775d754aa8b74e7e151a07b8650b164f7ee03f6e0fd566b6f316a",
+    "dynamic_trial_Hz": 400
+  },
+  "Raised on a Hard Road": {
+    "eq": [
+      [
+        "low",
+        100,
+        0.707,
+        -0.7
+      ],
+      [
+        "peak",
+        680,
+        1.1,
+        -1.6
+      ],
+      [
+        "peak",
+        3000,
+        0.9,
+        0.8
+      ]
+    ],
+    "side": [
+      [
+        "low",
+        150,
+        0.707,
+        -1.0
+      ],
+      [
+        "peak",
+        900,
+        0.9,
+        1.0
+      ]
+    ],
+    "post_gain_dB": 0.20000000000000107,
+    "source_sha256": "b8dfadc80cc71ddc8279e2828cb50f837764fe0ea9654947d54a12efc17bd74f",
+    "dynamic_trial_Hz": 630
+  },
+  "One Step Closer": {
+    "eq": [
+      [
+        "low",
+        100,
+        0.9998489885977783,
+        -1.5
+      ],
+      [
+        "peak",
+        285,
+        1.1,
+        -0.8
+      ],
+      [
+        "peak",
+        750,
+        0.95,
+        -1.8
+      ],
+      [
+        "peak",
+        2700,
+        0.8,
+        0.6
+      ]
+    ],
+    "side": [
+      [
+        "peak",
+        1800,
+        0.65,
+        1.8
+      ],
+      [
+        "peak",
+        4800,
+        0.9,
+        0.8
+      ]
+    ],
+    "pre_spatial_gain_dB": 0.5,
+    "post_gain_dB": -0.2,
+    "source_sha256": "476a3b3b0a99048079aef228efe6ceb944d81bc7cace99879725750bc75127f7",
+    "dynamic_trial_Hz": 6300,
+    "note": "The FFmpeg bass filter width q=0.707 maps to RBJ shelf Q=0.707*sqrt(2), verified using an impulse response. Other tracks used RBJ directly."
+  }
+}

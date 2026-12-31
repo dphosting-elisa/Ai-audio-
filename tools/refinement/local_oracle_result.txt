@@ -1,0 +1,87 @@
+[
+  {
+    "rate": 44100,
+    "recipe": "Whiskey's My Friend",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 44100,
+    "recipe": "Still Here",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 44100,
+    "recipe": "Raised on a Hard Road",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 44100,
+    "recipe": "One Step Closer",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 48000,
+    "recipe": "Whiskey's My Friend",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 48000,
+    "recipe": "Still Here",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 48000,
+    "recipe": "Raised on a Hard Road",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 48000,
+    "recipe": "One Step Closer",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 96000,
+    "recipe": "Whiskey's My Friend",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 96000,
+    "recipe": "Still Here",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 96000,
+    "recipe": "Raised on a Hard Road",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  },
+  {
+    "rate": 96000,
+    "recipe": "One Step Closer",
+    "max_abs_error": 0.0,
+    "exact": true,
+    "relative_residual_dB": null
+  }
+]
+Float64 synthetic Python/Java parity: 12/12 PASS

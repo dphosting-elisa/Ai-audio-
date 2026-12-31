@@ -7,6 +7,15 @@
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <!-- Same application, private process/heap, no external launch or live PCM handoff. -->
+        <activity android:name="com.sonicworks.studio.acr.WorkbenchActivity"
+            android:exported="false" android:process=":acr_workbench" android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <activity android:name=".DsrWorkbenchActivity"
+            android:exported="false" android:process=":dsr_workbench" android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden"/>
         <service android:name=".RestorationProcessingService" android:exported="false"
             android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
         <activity android:name=".SessionResetActivity" android:exported="false"

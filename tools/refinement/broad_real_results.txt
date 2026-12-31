@@ -1,0 +1,44 @@
+
+authorized_recordings/One Step Closer.wav
+Broad shape research: 253/256 active distributed windows. Optional broad tonal trial (not a defect diagnosis): 630 Hz -0.65 dB (Q 0.90);
+250 Hz broad contrast -1.17 dB, 36/185 eligible windows above 1.75 dB
+315 Hz broad contrast -0.65 dB, 51/196 eligible windows above 1.75 dB
+397 Hz broad contrast -1.02 dB, 52/204 eligible windows above 1.75 dB
+500 Hz broad contrast +1.17 dB, 87/213 eligible windows above 1.75 dB
+630 Hz broad contrast +2.02 dB, 118/214 eligible windows above 1.75 dB
+794 Hz broad contrast +1.54 dB, 101/217 eligible windows above 1.75 dB
+1000 Hz broad contrast -0.44 dB, 59/221 eligible windows above 1.75 dB
+1260 Hz broad contrast -1.17 dB, 35/220 eligible windows above 1.75 dB
+Frequency-dependent stereo (sampled energy; not psychoacoustic width):
+20–100 Hz: energy 27.2%, side/mid -19.6 dB
+100–200 Hz: energy 13.7%, side/mid -12.2 dB
+200–500 Hz: energy 13.9%, side/mid -6.2 dB
+500–1200 Hz: energy 19.7%, side/mid -7.5 dB
+1200–4000 Hz: energy 17.0%, side/mid -4.6 dB
+4000–8000 Hz: energy 5.7%, side/mid -6.9 dB
+Opening/focusing is an explicit creative audition intent, never an automatic widening decision.
+Default unbound plan: Broad tonal trial; explicit audition required [Filter[kind=PEAK, hz=629.96, q=0.9, db=-0.65]]
+Broad gates: true; loudness delta 0.000000 LU; peak -3.828271 dBTP estimated; candidate 615bf76a02ff23eb87e09f37002ad93ce549a2a9a5eef408b9f268d22551997c
+Combined creative trial gates: true; loudness delta 0.000000 LU, peak -3.870902; candidate cf8aad9cb6cc863b0c34596baf6eafe55f6baf8275b32000059d3355ee52977a
+
+next_recordings/Music Production/Whiskey's My Friend.wav
+Broad shape research: 255/256 active distributed windows. Optional broad tonal trial (not a defect diagnosis): 630 Hz -0.68 dB (Q 0.90);
+250 Hz broad contrast -0.72 dB, 63/238 eligible windows above 1.75 dB
+315 Hz broad contrast +0.06 dB, 76/235 eligible windows above 1.75 dB
+397 Hz broad contrast +1.53 dB, 107/235 eligible windows above 1.75 dB
+500 Hz broad contrast +1.99 dB, 112/211 eligible windows above 1.75 dB
+630 Hz broad contrast +2.14 dB, 100/181 eligible windows above 1.75 dB
+794 Hz broad contrast +1.30 dB, 61/141 eligible windows above 1.75 dB
+1000 Hz broad contrast -0.34 dB, 40/120 eligible windows above 1.75 dB
+1260 Hz broad contrast -0.21 dB, 28/114 eligible windows above 1.75 dB
+Frequency-dependent stereo (sampled energy; not psychoacoustic width):
+20–100 Hz: energy 25.3%, side/mid -15.1 dB
+100–200 Hz: energy 23.2%, side/mid -11.1 dB
+200–500 Hz: energy 23.3%, side/mid -6.6 dB
+500–1200 Hz: energy 19.0%, side/mid -7.0 dB
+1200–4000 Hz: energy 6.8%, side/mid -6.1 dB
+4000–8000 Hz: energy 1.5%, side/mid -4.4 dB
+Opening/focusing is an explicit creative audition intent, never an automatic widening decision.
+Default unbound plan: Broad tonal trial; explicit audition required [Filter[kind=PEAK, hz=629.96, q=0.9, db=-0.68]]
+Broad gates: true; loudness delta 0.000000 LU; peak -3.771551 dBTP estimated; candidate 8406dec61d4dbba6e0592c7548ccf31f78131dba70a0b27a343c98f319025f78
+Combined creative trial gates: true; loudness delta 0.000000 LU, peak -3.772373; candidate 4b2ed770c52a424184e267dc06b6edc6d2afd9680f6ff5db85973b51f67beda2

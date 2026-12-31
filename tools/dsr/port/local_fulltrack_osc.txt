@@ -1,0 +1,18 @@
+{"relative_residual_db": -138.71986155023194, "max_abs_error": 1.7881393432617188e-07, "exact_samples": 6367540, "name": "authorized full recording (raw Float32)", "frames": 13198080, "rate": 48000, "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406", "java_report": "Report[frames=13198080, stftFrames=12891, sampledFrames=3223, quietFrames=580, quietThreshold=0.0025543234683573245, maxBlockFrames=288, profileBytes=26415708]\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=34514c1f87f702e0f294bb310700794c7b1ce8919f22d37c8c42a5dca55b4ec2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=25.898698391"}
+{
+  "numpy": "2.3.5",
+  "scipy": "1.17.0",
+  "results": [
+    {
+      "relative_residual_db": -138.71986155023194,
+      "max_abs_error": 1.7881393432617188e-07,
+      "exact_samples": 6367540,
+      "name": "authorized full recording (raw Float32)",
+      "frames": 13198080,
+      "rate": 48000,
+      "input_sha": "c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406",
+      "java_report": "Report[frames=13198080, stftFrames=12891, sampledFrames=3223, quietFrames=580, quietThreshold=0.0025543234683573245, maxBlockFrames=288, profileBytes=26415708]\ninput_sha256=c626e517e02a889302f7e168a84a558e1958d0bc67234bfd7e0a722c32e3b406\noutput_sha256=34514c1f87f702e0f294bb310700794c7b1ce8919f22d37c8c42a5dca55b4ec2\nsource_unchanged=PASS\nheap_limit_bytes=134217728\nelapsed_seconds=25.898698391"
+    }
+  ]
+}
+DSR01 E direct numerical comparisons 1/1 PASS
