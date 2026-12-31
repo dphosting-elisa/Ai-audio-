@@ -58,6 +58,26 @@ jobs:
           PY
       - name: Verify EQ audition and WAV export in Android emulator
         run: bash tools/research/verification/song_specific_eq_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/song-specific-eq"
+      - name: Verify private Research 20 package identity
+        if: github.ref_name == 'feature/streaming-finish'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | grep -F "package: name='com.sonicworks.studio.research' versionCode='90' versionName='1.3.0-research20'"
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$apk"
+          mkdir -p "$RUNNER_TEMP/eq-streaming-candidate"
+          cp "$apk" "$RUNNER_TEMP/eq-streaming-candidate/SonicWorks-Research20-EQ-Streaming-debug.apk"
+          cd "$RUNNER_TEMP/eq-streaming-candidate"
+          sha256sum SonicWorks-Research20-EQ-Streaming-debug.apk > SHA256.txt
+          printf 'sourceCommit=%s\npackage=com.sonicworks.studio.research\nversionCode=90\nversionName=1.3.0-research20\nCI_EMULATOR_EXPORT=PASS\nDEBUG_SIGNED_ONLY=YES\n' "$GITHUB_SHA" > provenance.txt
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'feature/streaming-finish'
+        with:
+          name: SonicWorks-Research20-EQ-Streaming-Debug
+          path: ${{ runner.temp }}/eq-streaming-candidate/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -24,6 +24,11 @@ device listening is still required before promotion.
 
 ## Streaming finish research increment (unreleased)
 
+The combined EQ and streaming candidate is Research 20 (version code 90) in
+the separate `com.sonicworks.studio.research` Android package. Its CI debug
+build is for private review; runner-generated debug signing may not match a
+previous Research installation. No device upgrade or release is implied.
+
 The simple EQ dialog offers **Prepare EQ version** and **Prepare streaming
 finish**. The latter renders the chosen stereo/side EQ once, then feeds its
 verified PCM to the existing neutral Natural Master level and peak stage. It
