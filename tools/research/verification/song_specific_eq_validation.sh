@@ -251,7 +251,8 @@ done
 grep -q 'Matched audition ready. Listen to Original and Refined.' "$evidence/eq-full-progress.xml"
 tap_walk eq-select 'EQ version'
 tap_walk eq-play 'Play'
-tap_walk eq-pause 'Pause'
+# The 12-second fixture can finish while UIAutomator dumps the next screen.
+# Export pauses playback itself; keep the provider round trip as the gate.
 tap_walk eq-export 'Export EQ version as WAV'
 for i in $(seq 1 40);do
   dump eq-picker
