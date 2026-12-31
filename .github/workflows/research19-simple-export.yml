@@ -1,0 +1,157 @@
+name: Research 19 simple audition and verified export gate
+on:
+  push:
+    branches: ['research/research19-simple-audition-export']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: research19-export-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check exact change allowlist against Research 18
+        run: |
+          python - <<'PY'
+          import subprocess
+          base='aee599e2724f75b282d7ee8956b37421ac2344d6'
+          actual=set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          allowed={'app/build.gradle','app/src/main/java/com/sonicworks/studio/ProcessingOrderAudition.java','app/src/main/java/com/sonicworks/studio/UnifiedAuditionSession.java','app/src/main/java/com/sonicworks/studio/UnifiedAuditionActivity.java','app/src/test/java/com/sonicworks/studio/ProcessingOrderAuditionTest.java','tools/research/verification/order_export_validation.sh','docs/research19-simple-audition-export.md','.github/workflows/research19-simple-export.yml'}
+          assert actual == allowed, (actual-allowed,allowed-actual)
+          assert len(actual)>0
+          print('Exact change allowlist PASS; protected algorithms and Studio DSP unchanged')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Reproduce guided refinement and preview controls
+        run: |
+          mkdir -p /tmp/r11
+          javac --release 17 -d /tmp/r11 app/src/main/java/com/sonicworks/studio/Refinement{Dsp,Advisor,BroadAdvisor,Guidance,BlindTrial,CalibratedAdvisor,Excerpt,Recipes}.java tools/refinement/Research10GuidanceTest.java tools/refinement/Research11CalibrationTest.java tools/refinement/Research11MusicProbe.java
+          java -cp /tmp/r11 com.sonicworks.studio.Research10GuidanceTest
+          java -cp /tmp/r11 com.sonicworks.studio.Research11CalibrationTest
+      - name: Ensure Android SDK 34
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+      - name: Install checksum-pinned Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Compile Android, run JVM regressions and build runner-only debug APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - name: Count actual JVM results and require all export tests
+        run: |
+          python - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET
+          totals={k:0 for k in ('tests','failures','errors','skipped')}
+          order={}
+          for p in pathlib.Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'):
+              s=ET.parse(p).getroot()
+              for k in totals:totals[k]+=int(s.attrib.get(k,0))
+              if s.attrib['name'].endswith(('ProcessingOrderAuditionTest','OrderAcrBridgeTest')):
+                  order[s.attrib['name']]=int(s.attrib['tests'])
+                  assert all(int(s.attrib.get(k,0))==0 for k in ('failures','errors','skipped'))
+          print('Complete JVM test totals',totals,'new order test suites',order)
+          assert sum(order.values())>=6 and totals['failures']==totals['errors']==0
+          PY
+      - name: Verify independent research package and FFmpeg
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.sonicworks.studio.research' versionCode='89' versionName='1.3.0-research19'"
+          if ! command -v ffmpeg >/dev/null;then sudo apt-get update && sudo apt-get install -y ffmpeg;fi
+      - name: Verify actual Android provider order audition and cleanup
+        run: bash tools/research/verification/order_export_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/research19-export"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research19-export-synthetic-evidence
+          path: ${{ runner.temp }}/research19-export/
+          if-no-files-found: warn
+          retention-days: 5
+  unsigned-release:
+    needs: source-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensure Android SDK and pinned Gradle
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-34/android.jar" || ! -d "$sdk/build-tools/34.0.0" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0"
+          fi
+          path="$RUNNER_TEMP/gradle-8.7-bin.zip"
+          curl -fsSL --retry 2 --max-time 180 https://downloads.gradle.org/distributions/gradle-8.7-bin.zip -o "$path" ||
+            curl -fsSL --retry 2 --max-time 180 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$path"
+          echo "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d  $path" | sha256sum -c -
+          unzip -q "$path" -d "$RUNNER_TEMP/gradle-tool"
+          echo "$RUNNER_TEMP/gradle-tool/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Build checksum-pinned native libraries
+        shell: bash
+        run: |
+          manager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)"
+          test -n "$manager"
+          if [[ ! -d "$ANDROID_HOME/ndk/27.2.12479018/toolchains" ]]; then
+            "$manager" --sdk_root="$ANDROID_HOME" 'ndk;27.2.12479018'
+          fi
+          bash scripts/build-native-mp3.sh
+          bash scripts/build-native-float-decoder.sh
+      - name: Build unsigned non-debuggable Research release
+        run: gradle --no-daemon :app:assembleRelease --stacktrace
+      - name: Verify package, native entries and unsigned identity
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          sdk="$ANDROID_HOME/build-tools/34.0.0"
+          "$sdk/aapt" dump badging "$apk" | grep -F "package: name='com.sonicworks.studio.research' versionCode='89' versionName='1.3.0-research19'"
+          ! "$sdk/aapt" dump badging "$apk" | grep -q '^application-debuggable'
+          ! "$sdk/apksigner" verify "$apk" >/dev/null 2>&1
+          "$sdk/zipalign" -c -p 4 "$apk"
+          python3 - "$apk" <<'PY'
+          import hashlib,json,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=z.namelist();assert len(names)==len(set(names))
+              for n in ('lib/arm64-v8a/libstudio_mp3.so','lib/arm64-v8a/libstudio_float_decoder.so'):assert n in names,n
+              manifest={i.filename:hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist()}
+          with open('unsigned-manifest.json','w') as out:json.dump(manifest,out,sort_keys=True,indent=2)
+          PY
+          mkdir -p handoff
+          cp "$apk" handoff/SonicWorks-Research19-unsigned.apk
+          cp unsigned-manifest.json handoff/
+          sha256sum handoff/SonicWorks-Research19-unsigned.apk | tee handoff/SHA256.txt
+          wc -c handoff/SonicWorks-Research19-unsigned.apk | tee handoff/SIZE.txt
+          printf 'sourceCommit=%s\npackage=com.sonicworks.studio.research\nversionCode=89\nversionName=1.3.0-research19\nUNSIGNED_RELEASE_IDENTITY=PASS\n' "$GITHUB_SHA" > handoff/provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SonicWorks-Research19-Unsigned-Handoff
+          path: handoff/
+          retention-days: 14
+          if-no-files-found: error
