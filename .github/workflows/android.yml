@@ -1,7 +1,7 @@
-name: SonicWorks Research side-by-side CI
+name: SonicWorks build and regression CI
 on:
   push:
-    branches: ['research/sonicworks-side-by-side']
+    branches: ['research/sonicworks-side-by-side', 'feature/one-touch-master']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: One-touch route and removed EQ source gate
+        if: github.ref == 'refs/heads/feature/one-touch-master'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('app/src/main/java/com/sonicworks/studio')
+          main=(root/'MainActivity.java').read_text()
+          assert 'ONE-TOUCH MASTER' in main and 'this::runOneTouchMaster' in main
+          assert 'new AudioEngine.Edit(0,source.frames(),0,0,0,0,0,.8,-14,-1,"Auto Studio")' in main
+          assert 'Export WAV or FLAC' in main and 'showPage(0);preparePlayer(0,false)' in main
+          assert 'RefinementDialog' not in main and 'UnifiedAuditionActivity' not in main
+          assert not list(root.glob('Refinement*.java'))
+          assert not (root/'StreamingFinish.java').exists()
+          assert 'UnifiedAuditionActivity' not in Path('app/src/main/AndroidManifest.xml').read_text()
+          print('One-touch UI and removed EQ source gate: PASS')
+          PY
       - name: Refinement cross-language synthetic parity
         if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         shell: bash
@@ -205,17 +221,19 @@ jobs:
           path: ${{ runner.temp }}/acr-integrated-evidence/
           if-no-files-found: ignore
       - name: Verify AAR actual provider export and independent PCM
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         run: |
           command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
           ffmpeg -version
           bash tools/research/verification/saf_validation.sh app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/side-by-side-saf-evidence" aar
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.ref == 'refs/heads/research/sonicworks-side-by-side'
         with:
           name: side-by-side-saf-evidence
           path: ${{ runner.temp }}/side-by-side-saf-evidence/
           if-no-files-found: ignore
       - name: Assemble non-debuggable unsigned research release (not installable)
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         run: |
           gradle --no-daemon assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
@@ -226,6 +244,7 @@ jobs:
           if "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk";then echo 'Unexpected signing'; exit 2;fi
           sha256sum "$apk" > release-sha256.txt
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/research/sonicworks-side-by-side'
         with:
           name: SonicWorks-Research9-UNSIGNED-NOT-INSTALLABLE
           path: |
@@ -239,3 +258,21 @@ jobs:
           name: studio-test-reports
           path: app/build/reports/tests/
           if-no-files-found: ignore
+      - name: Build separately installable one-touch preview
+        if: github.ref == 'refs/heads/feature/one-touch-master'
+        run: |
+          gradle --no-daemon -PoneTouchPreview assembleDebug --stacktrace
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$apk" > one-touch-apk-identity.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk" | tee -a one-touch-apk-identity.txt | grep -F "package: name='com.sonicworks.studio.research.onetouch'"
+          grep -F "application-label:'SonicWorks One Touch'" one-touch-apk-identity.txt
+          cp "$apk" SonicWorks-One-Touch-Preview.apk
+          sha256sum SonicWorks-One-Touch-Preview.apk >> one-touch-apk-identity.txt
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/feature/one-touch-master'
+        with:
+          name: SonicWorks-One-Touch-Preview-APK
+          path: |
+            SonicWorks-One-Touch-Preview.apk
+            one-touch-apk-identity.txt
+          if-no-files-found: error
